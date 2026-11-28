@@ -95,8 +95,10 @@ export default function BondQuality({ bonds, money, reserveRight = 0, initialGra
             <span className="db-legend bq-legend" role="group" aria-label="Credit grades: choose one to see the funds behind it">
               {rated.map(r => (
                 <button key={r.name} type="button" className="bq-grade"
-                  aria-pressed={chosen?.name === r.name} onClick={() => toggle(r.name)} title={money(r.value)}>
-                  <GradeLabel r={r} dim={!!chosen && chosen.name !== r.name} />
+                  aria-pressed={chosen?.name === r.name} onClick={() => toggle(r.name)}>
+                  {/* The dollars on hover sit on the content, not the button, so
+                      the button's name stays "AA 73%". */}
+                  <span title={money(r.value)}><GradeLabel r={r} dim={!!chosen && chosen.name !== r.name} /></span>
                 </button>
               ))}
             </span>

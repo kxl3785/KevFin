@@ -1413,7 +1413,7 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
 .inv-held-detail-head { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 4px; }
 .inv-held-detail ul { list-style: none; margin: 0; padding: 0; }
 .inv-held-detail li { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; font-size: 12px; padding: 3px 0; color: var(--muted); }
-.inv-held-detail-name { min-width: 0; flex: 1 1 8em; overflow-wrap: anywhere; }
+.inv-held-detail-name { min-width: 0; flex: 1 1 12em; overflow-wrap: anywhere; }
 .inv-held-detail-fig { white-space: nowrap; font-variant-numeric: tabular-nums; margin-left: auto; }
 .inv-held-detail-fig strong { color: var(--text); font-weight: 600; }
 /* Bond quality's grades, choosable: each legend entry is a pill button,

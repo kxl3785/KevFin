@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { fmtRatio } from '../../lib/feeDrag.ts';
+import { fmtMoney } from '../../lib/format.ts';
 import { feeGroups, foldList, freeLine, holdingLabel, namedList } from '../../lib/fundFees.ts';
 import { feeDragOver, fineMoney, sourceLabel, useForecastRates, type FeeCheckupData, type FeeRow, type Money } from './FeeCheckup.tsx';
 import { CARD, CardHeader, NOTE, StatTile, SubHeading } from './ui.tsx';
@@ -110,6 +111,9 @@ export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
   const [open, setOpen] = useState<string | null>(initialOpen);
   const listId = useId();
   const fine = fineMoney(privacy);
+  // An account's share of a fee, to the cent, so the parts visibly add up to
+  // the row ($15.60 + $12.87 is the $28 a year shown for it).
+  const cents: Money = n => (privacy ? '••••••' : fmtMoney(n, { cents: true }));
   const { shown, folds } = foldList(rows, all);
   const opens = rows.some(({ row }) => row.accounts?.length);
   return (
@@ -162,7 +166,7 @@ export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
                       <li key={a.name}>
                         <span className="inv-held-detail-name">{a.name}</span>
                         <span className="inv-held-detail-fig">
-                          <strong>{fine((r.expenseRatio ?? 0) * a.value)}</strong> a year on {money(a.value)}
+                          <strong>{cents((r.expenseRatio ?? 0) * a.value)}</strong> a year on {money(a.value)}
                         </span>
                       </li>
                     ))}
