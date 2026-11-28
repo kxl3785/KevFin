@@ -149,12 +149,14 @@ export function TransactionDetailProvider({ children, privacy, onChanged }: { ch
             ref={dialogRef} tabIndex={-1}
             // A changed amount that isn't saved yet: a stray backdrop click mustn't drop it.
             {...{ [UNSAVED_ATTR]: amtDraft != null && amtDraft !== String(Math.abs(Math.round(shownAmount * 100) / 100)) ? '' : undefined }}
-            style={{ outline: 'none', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, width: 440, maxWidth: '100%', maxHeight: '85vh', overflowY: 'auto', boxShadow: 'var(--shadow-modal)' }}>
+            // The shared shell (.modal); its sections carry their own padding so the
+            // header's divider runs edge to edge.
+            className="modal" style={{ maxWidth: 440, padding: 0, maxHeight: '85vh', overflowY: 'auto' }}>
             {/* Header: merchant, category, amount */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '18px 20px', borderBottom: '1px solid var(--border)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '20px 24px', borderBottom: '1px solid var(--border)' }}>
               <MerchantIcon merchant={txn.merchant || txn.payee} label={txn.payee} size={40} />
               <div style={{ minWidth: 0, flex: 1 }}>
-                <p style={{ fontSize: 16, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{txn.payee}</p>
+                <p className="modal-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{txn.payee}</p>
                 {txn.category && <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 1 }}>{txn.category}</p>}
               </div>
               {amtDraft != null && !privacy ? (
@@ -165,7 +167,7 @@ export function TransactionDetailProvider({ children, privacy, onChanged }: { ch
                     onKeyDown={e => { if (e.key === 'Enter') saveAmount(); if (e.key === 'Escape') { e.preventDefault(); setAmtDraft(null); } }}
                     aria-label="Amount"
                     style={{ width: 84, padding: '4px 6px', fontSize: 15, textAlign: 'right' }} />
-                  <button className="btn-primary" disabled={amtBusy} onClick={saveAmount} style={{ fontSize: 12, padding: '4px 9px' }}>{amtBusy ? '…' : 'Save'}</button>
+                  <button className="btn-primary btn-sm" disabled={amtBusy} onClick={saveAmount}>{amtBusy ? '…' : 'Save'}</button>
                 </div>
               ) : (
                 txn.id && !privacy ? (
@@ -183,7 +185,7 @@ export function TransactionDetailProvider({ children, privacy, onChanged }: { ch
               <DialogCloseButton onClick={close} style={{ marginTop: 0, marginRight: -8 }} />
             </div>
             {/* Detail rows — the extra data we normally hide per-row */}
-            <div style={{ padding: '6px 20px 8px' }}>
+            <div style={{ padding: '6px 24px 8px' }}>
               <DetailRow label="Account" value={txn.account} />
               <DetailRow label="Posted" value={txn.postedAt ? fmtDateTime(txn.postedAt) : fmtDate(txn.date)} />
               {showTransacted && <DetailRow label="Transacted" value={fmtDate(transDay)} />}
@@ -200,47 +202,46 @@ export function TransactionDetailProvider({ children, privacy, onChanged }: { ch
               )}
             </div>
             {isEdited && (
-              <div style={{ padding: '0 20px 4px' }}>
-                <button className="btn-ghost" disabled={amtBusy} onClick={resetAmount}
-                  style={{ fontSize: 12, padding: '5px 12px', color: 'var(--muted)' }}>
+              <div style={{ padding: '0 24px 4px' }}>
+                <button className="btn-ghost btn-sm" disabled={amtBusy} onClick={resetAmount}
+                  style={{ color: 'var(--muted)' }}>
                   ↩ Reset to original amount
                 </button>
               </div>
             )}
             {/* Mark as recurring: first say how often it bills, so the monthly equivalent is right. */}
             {(recurring === 'choosing' || recurring === 'saving' || recurring === 'error') && (
-              <div style={{ margin: '0 20px 10px', padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10 }}>
+              <div style={{ margin: '0 24px 10px', padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10 }}>
                 <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>How often is this {money(Math.abs(shownAmount))} charge billed?</p>
-                <div role="radiogroup" aria-label="Billing cadence" style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                {/* A pick-one switch: the app's .seg. */}
+                <div className="seg" role="radiogroup" aria-label="Billing cadence" style={{ display: 'flex', marginBottom: 8 }}>
                   {CADENCES.map(c => (
                     <button key={c.key} type="button" role="radio" aria-checked={cadence === c.key} onClick={() => setCadence(c.key)}
-                      style={{ flex: 1, fontSize: 12, padding: '6px 4px', borderRadius: 8, cursor: 'pointer',
-                        background: cadence === c.key ? 'var(--accent-dim)' : 'transparent', color: 'var(--text)',
-                        border: `1px solid ${cadence === c.key ? 'var(--accent)' : 'var(--border)'}` }}>{c.label}</button>
+                      className={`seg-btn${cadence === c.key ? ' active' : ''}`} style={{ flex: 1 }}>{c.label}</button>
                   ))}
                 </div>
                 <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>Will be added at <strong style={{ color: 'var(--text)' }}>{money(monthlyEquiv)}/mo</strong>.</p>
-                {recurring === 'error' && <p style={{ fontSize: 12, color: 'var(--red)', marginBottom: 8 }}>Couldn’t add it — try again.</p>}
+                {recurring === 'error' && <p style={{ fontSize: 12, color: 'var(--red)', marginBottom: 8 }}>Couldn’t add it. Try again.</p>}
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                  <button className="btn-ghost" disabled={recurring === 'saving'} onClick={() => setRecurring('idle')} style={{ fontSize: 12, padding: '5px 12px' }}>Cancel</button>
-                  <button className="btn-primary" disabled={recurring === 'saving'} onClick={markRecurring} style={{ fontSize: 12, padding: '5px 12px' }}>
+                  <button className="btn-ghost btn-sm" disabled={recurring === 'saving'} onClick={() => setRecurring('idle')}>Cancel</button>
+                  <button className="btn-primary btn-sm" disabled={recurring === 'saving'} onClick={markRecurring}>
                     {recurring === 'saving' ? 'Adding…' : 'Add to Recurring'}
                   </button>
                 </div>
               </div>
             )}
-            <div style={{ padding: '4px 20px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <div style={{ padding: '4px 24px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               {recurring === 'done' ? (
-                <span role="status" style={{ fontSize: 12, color: 'var(--green)' }}>✓ Added at {money(addedMonthly)}/mo — edit in Recurring</span>
+                <span role="status" style={{ fontSize: 12, color: 'var(--green)' }}>✓ Added at {money(addedMonthly)}/mo. Edit it in Recurring.</span>
               ) : (
-                <button className="btn-ghost" style={{ fontSize: 13, padding: '6px 14px' }}
+                <button className="btn-ghost"
                   disabled={recurring === 'choosing' || recurring === 'saving' || recurring === 'error'}
                   title="Track this merchant on the Recurring page"
                   onClick={() => setRecurring('choosing')}>
                   🔁 Mark as recurring
                 </button>
               )}
-              <button className="btn-ghost" style={{ fontSize: 13, padding: '6px 16px' }} onClick={close}>Close</button>
+              <button className="btn-ghost" onClick={close}>Close</button>
             </div>
           </div>
         </div>,

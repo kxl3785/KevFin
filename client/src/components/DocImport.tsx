@@ -5,6 +5,7 @@ import { writePersistent } from '../hooks/usePersistentState.ts';
 import { DATA_CHANGED_EVENT } from './Setup.tsx';
 import { useClaudeAuth, ClaudeLoginPrompt, prefetchClaudeAuth, getClaudeAuth, reportLoggedIn, reportLoggedOut } from './ClaudeLoginGate.tsx';
 import CsvImportWizard from './csv/CsvImportWizard.tsx';
+import DialogCloseButton from './DialogCloseButton.tsx';
 
 // Cross-component signal: dispatch this with `{ file }` to hand a dropped file to
 // the (always-mounted) importer — used by the AI assistant's drag-and-drop.
@@ -385,14 +386,8 @@ export default function DocImport() {
               const file = e.dataTransfer.files?.[0];
               if (file) handleFile(file);
             }}
-            style={{
-              position: 'relative',
-              width: '100%', maxWidth: 560,
-              background: 'var(--surface)',
-              border: `1px solid ${dragging ? 'var(--accent)' : 'var(--border)'}`,
-              borderRadius: 14, boxShadow: 'var(--shadow-modal)',
-              padding: 24,
-            }}
+            className="modal"
+            style={{ position: 'relative', ...(dragging ? { borderColor: 'var(--accent)' } : {}) }}
           >
             {dragging && (
               <div style={{
@@ -404,14 +399,9 @@ export default function DocImport() {
                 Drop to import
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 4 }}>
-              <h2 style={{ fontSize: 18, fontWeight: 700 }}>Import a document</h2>
-              <button
-                onClick={close}
-                disabled={busy}
-                aria-label="Close"
-                style={{ background: 'transparent', color: 'var(--muted)', fontSize: 22, lineHeight: 1, padding: 0, cursor: busy ? 'default' : 'pointer', width: 32, height: 32, display: 'grid', placeItems: 'center', borderRadius: 8, flex: 'none', marginTop: -4, marginRight: -6 }}
-              >×</button>
+            <div className="modal-head" style={{ marginBottom: 4 }}>
+              <h2 className="modal-title">Import a document</h2>
+              <DialogCloseButton onClick={close} disabled={busy} />
             </div>
             <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 18 }}>
               Drop in a statement, receipt, or tax return. KevFin proposes entries for you to review and edit, then deletes the file. A tax return also fills in your Forecast income and tax rate. A transactions CSV (e.g. a Monarch export) goes straight into your Budget for review.

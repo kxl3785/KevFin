@@ -14,6 +14,7 @@ import { assistantStatusLine } from '../lib/assistantStatus.ts';
 import AssistantPrivacyNote from './AssistantPrivacy.tsx';
 import CsvExport from './csv/CsvExport.tsx';
 import CsvImportWizard from './csv/CsvImportWizard.tsx';
+import DialogCloseButton from './DialogCloseButton.tsx';
 
 // Other parts of the app (the dashboard's data hooks) listen for this so they
 // re-pull after Setup changes something — no full page reload needed.
@@ -874,20 +875,11 @@ export default function Setup() {
             aria-label="Setup"
             ref={dialogRef}
             tabIndex={-1}
-            style={{
-              width: '100%', maxWidth: 560,
-              background: 'var(--surface)', border: '1px solid var(--border)',
-              borderRadius: 14, boxShadow: 'var(--shadow-modal)',
-              padding: 20,
-            }}
+            className="modal"
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-              <h2 style={{ fontSize: 18, fontWeight: 700 }}>Setup</h2>
-              <button
-                onClick={() => setOpen(false)}
-                aria-label="Close"
-                style={{ background: 'transparent', color: 'var(--muted)', fontSize: 22, lineHeight: 1, padding: 0, cursor: 'pointer', width: 32, height: 32, display: 'grid', placeItems: 'center', borderRadius: 8, flex: 'none', marginTop: -4, marginRight: -6 }}
-              >×</button>
+            <div className="modal-head">
+              <h2 className="modal-title">Setup</h2>
+              <DialogCloseButton onClick={() => setOpen(false)} />
             </div>
             <SetupSections onChanged={afterChange} />
           </div>

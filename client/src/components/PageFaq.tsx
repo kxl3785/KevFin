@@ -4,6 +4,7 @@ import { backdropProps } from '../lib/modalStack.ts';
 import type { View } from './TopNav.tsx';
 import { useApi } from '../hooks/useApi.ts';
 import { MONTE_CARLO_RUNS } from '../lib/forecastConfig.ts';
+import DialogCloseButton from './DialogCloseButton.tsx';
 
 // Shape served by GET /api/meta/assumptions (server/src/util/assumptions.ts) —
 // the same maps the look-through engine uses, so this FAQ can't drift from it.
@@ -293,20 +294,11 @@ export default function PageFaq({ view }: { view: View }) {
             aria-label="How this page works"
             ref={dialogRef}
             tabIndex={-1}
-            style={{
-              width: '100%', maxWidth: 560,
-              background: 'var(--surface)', border: '1px solid var(--border)',
-              borderRadius: 14, boxShadow: 'var(--shadow-modal)',
-              padding: 24,
-            }}
+            className="modal"
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 4 }}>
-              <h2 style={{ fontSize: 18, fontWeight: 700 }}>{content.title}</h2>
-              <button
-                onClick={() => setOpen(false)}
-                aria-label="Close"
-                style={{ background: 'transparent', color: 'var(--muted)', fontSize: 22, lineHeight: 1, padding: 0, cursor: 'pointer', width: 32, height: 32, display: 'grid', placeItems: 'center', borderRadius: 8, flex: 'none', marginTop: -4, marginRight: -6 }}
-              >×</button>
+            <div className="modal-head" style={{ marginBottom: 4 }}>
+              <h2 className="modal-title">{content.title}</h2>
+              <DialogCloseButton onClick={() => setOpen(false)} />
             </div>
             <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 18 }}>{content.intro}</p>
             <div style={{ display: 'grid', gap: 16 }}>

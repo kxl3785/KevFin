@@ -1,4 +1,5 @@
-// The ✕ in a dialog's top-right corner, as Setup, help and Import draw it.
+// The ✕ in a dialog's top-right corner: the shared .modal-close (index.css),
+// used by every dialog on the one .modal shell.
 export default function DialogCloseButton({ onClick, disabled, style }: {
   onClick: () => void;
   disabled?: boolean;
@@ -7,10 +8,11 @@ export default function DialogCloseButton({ onClick, disabled, style }: {
   return (
     <button
       type="button"
+      aria-label="Close"
+      className="modal-close"
       onClick={onClick}
       disabled={disabled}
-      aria-label="Close"
-      style={{ background: 'transparent', color: 'var(--muted)', fontSize: 22, lineHeight: 1, padding: 0, cursor: disabled ? 'default' : 'pointer', width: 32, height: 32, display: 'grid', placeItems: 'center', borderRadius: 8, flex: 'none', marginTop: -4, marginRight: -6, ...style }}
+      style={{ cursor: disabled ? 'default' : 'pointer', ...style }}
     >×</button>
   );
 }

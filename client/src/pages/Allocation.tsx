@@ -22,6 +22,7 @@ import { RISK_PROFILES, assetClassLabel, type ProfileId } from '../lib/riskProfi
 import { DEFAULT_RANGE, type PerfRange } from '../lib/perfWindow.ts';
 import { isCompleteTargets } from '../lib/allocationTargets.ts';
 import { combineServed, updatedLabel } from '../lib/served.ts';
+import DialogCloseButton from '../components/DialogCloseButton.tsx';
 import {
   investedSummary, unrealizedGain, splitPositions, offTarget, migrateOrder, migrateWidths, cardWidth, cardsFillingRow, rowPartners, jumpLinks, feesJumpTarget, INV_ANCHORS, type CardWidth,
 } from '../lib/investments.ts';
@@ -119,10 +120,10 @@ function ClassifyModal({ target, classes, onClose, onSaved }: {
 
   return (
     <div {...backdropProps(onClose)} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 3500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="classify-title" ref={dialogRef} tabIndex={-1} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20, width: 'min(420px, 100%)', boxShadow: 'var(--shadow-modal)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 4 }}>
-          <p id="classify-title" style={{ fontSize: 16, fontWeight: 700 }}>Classify asset</p>
-          <button className="btn-ghost" onClick={onClose} title="Close (Esc)" aria-label="Close" style={{ fontSize: 16, lineHeight: 1, padding: '4px 10px' }}>×</button>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="classify-title" ref={dialogRef} tabIndex={-1} className="modal" style={{ maxWidth: 420 }}>
+        <div className="modal-head" style={{ marginBottom: 4 }}>
+          <h2 id="classify-title" className="modal-title">Classify asset</h2>
+          <DialogCloseButton onClick={onClose} />
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>
           <strong style={{ color: 'var(--text)' }}>{target.symbol || target.name}</strong>
@@ -191,10 +192,10 @@ function CostBasisModal({ target, money, privacy, onClose, onSaved }: {
     <div {...backdropProps(onClose)} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 3500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="cost-basis-title" ref={dialogRef} tabIndex={-1}
         // A typed basis that isn't saved yet: a stray backdrop click mustn't drop it.
-        {...{ [UNSAVED_ATTR]: val !== initialVal ? '' : undefined }} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20, width: 'min(420px, 100%)', boxShadow: 'var(--shadow-modal)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 4 }}>
-          <p id="cost-basis-title" style={{ fontSize: 16, fontWeight: 700 }}>Edit cost basis</p>
-          <button className="btn-ghost" onClick={onClose} title="Close (Esc)" aria-label="Close" style={{ fontSize: 16, lineHeight: 1, padding: '4px 10px' }}>×</button>
+        {...{ [UNSAVED_ATTR]: val !== initialVal ? '' : undefined }} className="modal" style={{ maxWidth: 420 }}>
+        <div className="modal-head" style={{ marginBottom: 4 }}>
+          <h2 id="cost-basis-title" className="modal-title">Edit cost basis</h2>
+          <DialogCloseButton onClick={onClose} />
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>
           <strong style={{ color: 'var(--text)' }}>{target.symbol || target.name}</strong>

@@ -391,12 +391,13 @@ function EntryDetail({ entry: e, money, onClose, children }: {
       style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 5000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div onClick={ev => ev.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Recurring: ${e.payee}`}
         ref={dialogRef} tabIndex={-1}
-        style={{ outline: 'none', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, width: 480, maxWidth: '100%', maxHeight: '85vh', overflowY: 'auto', boxShadow: 'var(--shadow-modal)' }}>
+        // The shared shell (.modal), sections padded so the dividers run edge to edge.
+        className="modal" style={{ maxWidth: 480, padding: 0, maxHeight: '85vh', overflowY: 'auto' }}>
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '18px 20px', borderBottom: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '20px 24px', borderBottom: '1px solid var(--border)' }}>
           <MerchantIcon merchant={e.merchant} label={e.payee} size={40} />
           <div style={{ minWidth: 0, flex: 1 }}>
-            <p style={{ fontSize: 16, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.payee}</p>
+            <p className="modal-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.payee}</p>
             <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 1 }}>{sub}</p>
           </div>
           {sugg && (
@@ -411,7 +412,7 @@ function EntryDetail({ entry: e, money, onClose, children }: {
 
         {/* Why it's a suggestion (suggestions only) */}
         {sugg && (
-          <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
+          <div style={{ padding: '14px 24px', borderBottom: '1px solid var(--border)' }}>
             <p style={{ fontSize: 13, color: 'var(--text)' }}>{sugg.reason}</p>
             {sugg.aliases?.length ? (
               <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>Also seen as: {sugg.aliases.map(a => `"${a}"`).join(', ')}</p>
@@ -420,7 +421,7 @@ function EntryDetail({ entry: e, money, onClose, children }: {
         )}
 
         {/* The charges behind it */}
-        <div style={{ padding: '12px 20px' }}>
+        <div style={{ padding: '12px 24px' }}>
           {txns.length === 0 ? (
             <p style={{ fontSize: 13, color: 'var(--muted)' }}>Added manually: no charge history.</p>
           ) : (
@@ -445,7 +446,7 @@ function EntryDetail({ entry: e, money, onClose, children }: {
         </div>
 
         {/* Actions (supplied by caller) */}
-        <div style={{ padding: '4px 20px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <div style={{ padding: '4px 24px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           {children}
         </div>
       </div>

@@ -74,9 +74,9 @@ export default function RuleSuggestModal({ ctx, onClose, onApplied, zIndex = 420
       style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="rule-suggest-title"
         ref={dialogRef} tabIndex={-1}
-        style={{ outline: 'none', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, width: 'min(460px, 94vw)', boxShadow: 'var(--shadow-modal)', padding: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 6 }}>
-          <h3 id="rule-suggest-title" style={{ fontSize: 16, fontWeight: 700 }}>Apply to similar transactions?</h3>
+        className="modal" style={{ maxWidth: 460 }}>
+        <div className="modal-head" style={{ marginBottom: 6 }}>
+          <h3 id="rule-suggest-title" className="modal-title">Apply to similar transactions?</h3>
           <DialogCloseButton onClick={onClose} disabled={busy} />
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16, lineHeight: 1.5 }}>

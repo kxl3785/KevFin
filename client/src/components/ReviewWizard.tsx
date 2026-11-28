@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import DialogCloseButton from './DialogCloseButton.tsx';
 import MerchantIcon from './MerchantIcon.tsx';
 import CategoryPicker, { type PickerGroup } from './CategoryPicker.tsx';
 import { openTxnDetail } from './TransactionDetail.tsx';
@@ -280,20 +281,17 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
     position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 4000,
     display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
   };
-  const card: React.CSSProperties = {
-    background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16,
-    width: 'min(560px, 94vw)', maxHeight: '90vh', overflowY: 'auto',
-    boxShadow: 'var(--shadow-modal)', padding: 24,
-  };
+  // The shared dialog shell (.modal), scrolling inside when the queue is long.
+  const card: React.CSSProperties = { maxHeight: '90vh', overflowY: 'auto' };
 
   return createPortal(
     <div style={overlay} {...backdropProps(onClose)}>
-      <div style={card} onClick={e => e.stopPropagation()} data-wizard="" role="dialog" aria-modal="true" aria-labelledby="quick-review-title"
+      <div className="modal" style={card} onClick={e => e.stopPropagation()} data-wizard="" role="dialog" aria-modal="true" aria-labelledby="quick-review-title"
         ref={dialogRef} tabIndex={-1}>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <div>
-            <h2 id="quick-review-title" style={{ fontSize: 18, fontWeight: 700 }}>⚡ Quick review</h2>
+            <h2 id="quick-review-title" className="modal-title">⚡ Quick review</h2>
             {/* The wizard is all-time, unlike the month-scoped card that opens it. */}
             {queue !== null && !loadError && total > 0 && (
               <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
@@ -308,7 +306,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                 {Math.min(idx + 1, total)} / {total}
               </span>
             )}
-            <button onClick={onClose} title="Close (Esc)" aria-label="Close" style={{ background: 'transparent', color: 'var(--muted)', fontSize: 20, lineHeight: 1 }}>✕</button>
+            <DialogCloseButton onClick={onClose} />
           </div>
         </div>
 

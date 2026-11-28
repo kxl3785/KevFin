@@ -69,11 +69,11 @@ export default function RiskQuestionnaire({ initialProfile, onClose, onApply, on
     <div {...backdropProps(close)}
       style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 4300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="risk-q-title" tabIndex={-1} onClick={e => e.stopPropagation()}
-        style={{ outline: 'none', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, width: 'min(520px, 95vw)', maxHeight: '90vh', overflowY: 'auto', boxShadow: 'var(--shadow-modal)', padding: 24 }}>
+        className="modal" style={{ maxWidth: 520, maxHeight: '90vh', overflowY: 'auto' }}>
 
         {/* Header + progress */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12 }}>
-          <h3 id="risk-q-title" style={{ fontSize: 16, fontWeight: 700 }}>Risk tolerance</h3>
+          <h3 id="risk-q-title" className="modal-title">Risk tolerance</h3>
           <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>
               {onResult ? 'Your result' : `Question ${step + 1} of ${total}`}

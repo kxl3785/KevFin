@@ -96,11 +96,11 @@ interface DialogProps {
 export function WelcomeDialog({ helpOpen, onToggleHelp, onConnect, onClose, dialogRef }: DialogProps) {
   return (
     <div className="wel-overlay" {...backdropProps(onClose)}>
-      <div className="wel-dialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true"
+      <div className="modal wel-dialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true"
         aria-labelledby="welcome-title" ref={dialogRef} tabIndex={-1}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+        <div className="modal-head">
           <div>
-            <h2 id="welcome-title" className="wel-title">Welcome to KevFin</h2>
+            <h2 id="welcome-title" className="modal-title">Welcome to KevFin</h2>
             <p className="wel-sub">Your accounts, investments, home and spending in one private place.</p>
           </div>
           <DialogCloseButton onClick={onClose} />
