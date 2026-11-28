@@ -461,6 +461,8 @@ a.link-btn:hover { text-decoration: underline; }
 .db-kpi {
   flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px; text-align: left;
   font-family: inherit; font-size: inherit; font-weight: inherit; color: inherit; cursor: pointer;
+  /* A card, not a button label: its text keeps the page's line height. */
+  line-height: normal;
   transition: opacity 0.12s, border-color 0.15s;
 }
 .db-kpi:hover:not(:disabled) { border-color: var(--muted); }
@@ -530,6 +532,7 @@ a.link-btn:hover { text-decoration: underline; }
   display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%;
   margin-top: 12px; padding: 10px 0 2px; border-top: 1px solid var(--border); border-radius: 0;
   background: transparent; color: var(--text); font-family: inherit; font-size: 13px; font-weight: 400; text-align: left;
+  line-height: normal;
 }
 .db-fold-row:hover:not(:disabled) { color: var(--accent); }
 .db-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 12px; }
