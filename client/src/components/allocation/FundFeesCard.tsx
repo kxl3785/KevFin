@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { fmtRatio } from '../../lib/feeDrag.ts';
 import { fmtMoney } from '../../lib/format.ts';
+import { displayName } from '../../lib/nameCase.ts';
 import { feeGroups, foldList, freeLine, holdingLabel, namedList } from '../../lib/fundFees.ts';
 import { feeDragOver, fineMoney, sourceLabel, useForecastRates, type FeeCheckupData, type FeeRow, type Money } from './FeeCheckup.tsx';
 import { CARD, CardHeader, NOTE, StatTile, SubHeading } from './ui.tsx';
@@ -136,9 +137,9 @@ export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
           const cells = (
             <>
               <span className="inv-rank-label">
-                {accounts && <span aria-hidden="true" style={{ display: 'inline-block', width: 12, color: 'var(--muted)', fontSize: 10 }}>{isOpen ? '▾' : '▸'}</span>}
+                {accounts && <span aria-hidden="true" className="inv-marker">{isOpen ? '▾' : '▸'}</span>}
                 <strong style={{ fontWeight: 600 }}>{label}</strong>
-                {r.symbol && r.name && r.name !== r.symbol && <small>{r.name}</small>}
+                {r.symbol && r.name && r.name !== r.symbol && <small>{displayName(r.name)}</small>}
               </span>
               <span className="inv-rank-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, s * 100)}%` }} /></span>
               <span className="inv-rank-pct">

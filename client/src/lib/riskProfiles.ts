@@ -15,13 +15,27 @@ export type AssetClassKey =
 // order rows render in. Colours are the theme's asset-class tokens (--cls-1 …
 // --cls-6 in index.css), so they follow Midnight, Mist and Ember.
 export const ASSET_CLASS_META: { key: AssetClassKey; label: string; color: string }[] = [
-  { key: 'Domestic Stock', label: 'U.S. Stocks', color: 'var(--cls-1)' },
-  { key: 'Foreign Stock', label: 'Intl. Stocks', color: 'var(--cls-2)' },
+  { key: 'Domestic Stock', label: 'U.S. stocks', color: 'var(--cls-1)' },
+  { key: 'Foreign Stock', label: 'Intl. stocks', color: 'var(--cls-2)' },
   { key: 'Bonds', label: 'Bonds', color: 'var(--cls-3)' },
-  { key: 'Short Term', label: 'Cash & Short-Term', color: 'var(--cls-4)' },
+  { key: 'Short Term', label: 'Cash & short-term', color: 'var(--cls-4)' },
   { key: 'Commodities', label: 'Commodities', color: 'var(--cls-5)' },
   { key: 'Crypto', label: 'Crypto', color: 'var(--cls-6)' },
 ];
+
+// The kinds the allocation service emits outside the targeted six (real
+// estate, a private fund, an option…), in the same sentence case.
+const OTHER_CLASS_LABELS: Record<string, string> = {
+  'Real Estate': 'Real estate', 'Private Equity': 'Private equity', Alternatives: 'Alternatives',
+  Options: 'Options', Uncategorized: 'Uncategorized',
+};
+
+// The one display name for an asset class, wherever the page shows one (the
+// allocation bars, the worksheet, Positions' Class column, the classify
+// dialog). The stored keys ("Domestic Stock", "Short Term") never change.
+export function assetClassLabel(key: string): string {
+  return ASSET_CLASS_META.find(m => m.key === key)?.label ?? OTHER_CLASS_LABELS[key] ?? key;
+}
 
 export type ProfileId = 'conservative' | 'moderately-conservative' | 'moderate' | 'growth' | 'aggressive';
 

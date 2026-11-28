@@ -5,7 +5,7 @@ import { fmtMoney } from '../../lib/format.ts';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, type Assumptions, type Earner } from '../../lib/forecastConfig.ts';
 import { forecastRates, parseRatioInput, portfolioFeeDrag, type ForecastRates } from '../../lib/feeDrag.ts';
 import { LOCATION_BUCKET_LABELS, bucketLabel, observationText, type LocationBucket, type LocationObservation } from '../../lib/assetLocation.ts';
-import { ASSET_CLASS_META } from '../../lib/riskProfiles.ts';
+import { assetClassLabel } from '../../lib/riskProfiles.ts';
 import { locationFit, measuredTableWidth, type LocationLayout } from '../../lib/investments.ts';
 import InfoTip from './InfoTip.tsx';
 import { CARD, CardHeader, NOTE, NUM, TH } from './ui.tsx';
@@ -96,9 +96,7 @@ async function putJson(url: string, body: unknown): Promise<void> {
   }
 }
 
-function classLabel(key: string): string {
-  return ASSET_CLASS_META.find(m => m.key === key)?.label ?? key;
-}
+const classLabel = assetClassLabel;
 
 // Inline editor for one holding's fee, typed as a percent ("0.25"). Shown in
 // the Positions table, in a row under the holding.

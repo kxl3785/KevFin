@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { namedList } from '../../lib/fundFees.ts';
+import { displayName } from '../../lib/nameCase.ts';
 import { CARD, CardHeader, NOTE, SubHeading } from './ui.tsx';
 
 // Credit quality of the bonds inside the user's funds (Investments page),
@@ -175,9 +176,9 @@ function HeldIn({ rows, total, money, grade, onClear, note }: {
           const label = r.symbol || r.name;
           return (
             <li key={label} className="inv-held-row">
-              <span className="inv-rank-label" title={r.symbol && r.name ? `${r.symbol} · ${r.name}` : label}>
+              <span className="inv-rank-label" title={r.symbol && r.name ? `${r.symbol} · ${displayName(r.name)}` : label}>
                 <strong style={{ fontWeight: 600 }}>{label}</strong>
-                {r.symbol && r.name && r.name !== r.symbol && <small>{r.name}</small>}
+                {r.symbol && r.name && r.name !== r.symbol && <small>{displayName(r.name)}</small>}
               </span>
               <span className="inv-rank-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, pct * 100)}%` }} /></span>
               <span className="inv-rank-pct">{share(pct)}</span>

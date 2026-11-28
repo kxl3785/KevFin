@@ -6,6 +6,7 @@
 // rules are unit-tested (investments.test.ts); the components only format.
 
 import type { RebalanceResult, RebalanceRow } from './rebalance.ts';
+import { assetClassLabel } from './riskProfiles.ts';
 
 // ---- Invested money vs other assets ---------------------------------------
 
@@ -229,7 +230,8 @@ export function sortValue(
 ): number | string | null {
   switch (key) {
     case 'name': return (h.symbol || h.name).toLowerCase();
-    case 'class': return h.assetClass.toLowerCase();
+    // By the name on screen ("U.S. stocks"), not the stored key.
+    case 'class': return assetClassLabel(h.assetClass).toLowerCase();
     case 'value': return h.value;
     case 'cost': return h.costBasis;
     case 'gain': return h.costBasis != null ? h.costBasisCoveredValue - h.costBasis : null;

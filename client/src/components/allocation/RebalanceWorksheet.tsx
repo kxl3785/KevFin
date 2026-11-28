@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ASSET_CLASS_META, type RiskProfile } from '../../lib/riskProfiles.ts';
+import { ASSET_CLASS_META, assetClassLabel, type RiskProfile } from '../../lib/riskProfiles.ts';
 import { BAND_CHOICES, effectiveTargets, isCompleteTargets } from '../../lib/allocationTargets.ts';
 import {
   rebalance, newMoneySplit, driftDisplay, deltaText, newMoneyHelp, negativeClasses, parseNewMoney,
@@ -30,8 +30,7 @@ interface HomeLot { id: number; address: string; equity: number; excluded: boole
 
 const META_KEYS = ASSET_CLASS_META.map(m => m.key as string);
 const metaOf = (key: string) => ASSET_CLASS_META.find(m => m.key === key);
-const labelOf = (key: string) => metaOf(key)?.label ?? key;
-const OUTSIDE_LABELS: Record<string, string> = { 'Real Estate': 'Real estate', 'Private Equity': 'Private equity' };
+const labelOf = assetClassLabel;
 
 // "12.3%" — one decimal, never NaN.
 const pctText = (p: number) => `${Number.isFinite(p) ? p.toFixed(1) : '0.0'}%`;
@@ -338,7 +337,7 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
                   {outside.map((c, i) => (
                     <span key={c.name}>
                       {i > 0 ? (i === outside.length - 1 ? ' and ' : ', ') : ''}
-                      {OUTSIDE_LABELS[c.name] ?? c.name} ({money(c.value)})
+                      {labelOf(c.name)} ({money(c.value)})
                     </span>
                   ))}
                   {' '}{outside.length === 1 ? 'sits' : 'sit'} outside the targets, so the worksheet leaves {outside.length === 1 ? 'it' : 'them'} out, the same as the bars above.{' '}

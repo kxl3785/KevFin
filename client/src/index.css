@@ -1448,6 +1448,9 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
 .inv-rank-pct { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .inv-rank-amt { color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .inv-rank-row.muted .inv-rank-bar > i { background: var(--muted); }
+/* The disclosure marker (▸ closed, ▾ open) before a row that opens, at the
+   page's one size. */
+.inv-marker { display: inline-block; flex-shrink: 0; width: 14px; color: var(--muted); font-size: 12px; font-weight: 400; }
 /* Bond quality → "Held in": the same ranked columns as a static list, with the
    accounts holding each fund on a muted line under it. */
 .inv-held { list-style: none; margin: 0; padding: 0; }

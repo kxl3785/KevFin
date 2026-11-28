@@ -52,7 +52,7 @@ describe('RebalanceWorksheet', () => {
 describe('TargetsEditor', () => {
   it('names each target box after its kind (COORD-4)', () => {
     const html = renderToStaticMarkup(<TargetsEditor initial={{}} riskProfile={null} onSave={() => {}} onCancel={() => {}} />);
-    expect(html).toContain('aria-label="U.S. Stocks target, in percent"');
+    expect(html).toContain('aria-label="U.S. stocks target, in percent"');
     expect((html.match(/target, in percent"/g) ?? []).length).toBe(6);
   });
 });

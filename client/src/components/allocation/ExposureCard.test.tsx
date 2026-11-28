@@ -52,8 +52,44 @@ describe('ExposureCard stock rows', () => {
 
   it('lists two companies under one symbol as two rows', () => {
     const html = render([stock('BN', 'BROOKFIELD CORP', 65), stock('BN', 'DANONE', 38), stock('AAPL', 'Apple', 900)]);
-    expect(html).toContain('BROOKFIELD CORP');
-    expect(html).toContain('DANONE');
+    expect(html).toContain('Brookfield Corp');
+    expect(html).toContain('Danone');
     expect(html.match(/<strong class="inv-rank-sym" style="font-weight:600">BN<\/strong>/g)).toHaveLength(2);
+  });
+});
+
+describe('ExposureCard names, accounts and footnotes', () => {
+  it('shows a name sent in capitals in title case, and the ticker as sent', () => {
+    const html = render([stock('GOOGL', 'ALPHABET INC-A', 900), stock('AAPL', 'Apple Inc', 800)]);
+    expect(html).toContain('<strong class="inv-rank-sym" style="font-weight:600">GOOGL</strong><small class="inv-rank-name">Alphabet Inc-A</small>');
+    expect(html).toContain('<small class="inv-rank-name">Apple Inc</small>');
+  });
+
+  it('lists the accounts on a quiet line when a stock is opened, with no hover card', () => {
+    const s = { ...stock('AAPL', 'Apple', 900), accounts: [{ name: 'Brokerage', value: 600 }, { name: 'Roth IRA', value: 300 }] };
+    const closed = render([s]);
+    expect(closed).not.toContain('Held in');
+    expect(closed).toContain('Click for the accounts and the breakdown');
+    const open = renderToStaticMarkup(<ExposureCard byCountry={[]} bySector={[]} byStock={[s]} money={usd} onLookThroughSaved={() => {}} initialOpen="AAPL|Apple" />);
+    const text = open.replace(/<[^>]+>/g, '');
+    expect(text).toContain('Held in Brokerage $600 · Roth IRA $300');
+    expect(open).toContain('aria-expanded="true"');
+  });
+
+  it('words the not-a-member footnote the same way on every tab, with no dash', () => {
+    const pseudo = [
+      { symbol: '— non-equity —', name: 'x', value: 590, pct: 0.059, accounts: [], sources: [] },
+      { symbol: '— diversified —', name: 'y', value: 150, pct: 0.015, accounts: [], sources: [] },
+    ];
+    const stocks = render([stock('AAPL', 'Apple', 900), ...pseudo] as ReturnType<typeof stock>[]).replace(/<[^>]+>/g, '');
+    expect(stocks).toContain('Also in your funds: bonds, commodities and cash 5.9% and the part beyond their published holdings 1.5% (7.4% in all). These aren’t single stocks.');
+    expect(stocks).not.toContain('—');
+    const slices = (names: [string, number][]) => names.map(([name, pct]) => ({ name, value: pct * 10000, pct, contributors: [] }));
+    store.set('mon.exposureTab', JSON.stringify('sectors'));
+    const sectors = renderToStaticMarkup(<ExposureCard byCountry={[]} bySector={slices([['Technology', 0.3], ['Bonds', 0.055], ['Cash / Other', 0.005]])} byStock={[]} money={usd} onLookThroughSaved={() => {}} />).replace(/<[^>]+>/g, '');
+    expect(sectors).toContain('Also in your funds: bonds 5.5% and cash and other 0.5% (6.0% in all). These aren’t company shares, so they have no sector.');
+    store.set('mon.exposureTab', JSON.stringify('regions'));
+    const regions = renderToStaticMarkup(<ExposureCard byCountry={slices([['United States', 0.8], ['Bonds / Commodities / Cash', 0.059]])} bySector={[]} byStock={[]} money={usd} onLookThroughSaved={() => {}} />).replace(/<[^>]+>/g, '');
+    expect(regions).toContain('Also in your funds: bonds, commodities and cash 5.9%. These aren’t places on the map.');
   });
 });

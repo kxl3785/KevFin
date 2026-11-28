@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState.ts';
 import { fmtMoneyCompact } from '../../lib/format.ts';
 import { fmtRatio } from '../../lib/feeDrag.ts';
+import { displayName } from '../../lib/nameCase.ts';
 import type { MixPart } from '../../lib/holdingProfile.ts';
 import {
   splitPositions, unrealizedGain, sortPositions, defaultSortDir, type PositionSort, type PositionSortKey,
@@ -121,16 +122,16 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
           {expandable && (
             <button type="button" className="inv-cell-btn" onClick={() => setExpanded(e => !e)} aria-expanded={expanded}
               aria-label={`${expanded ? 'Hide' : 'Show'} accounts holding ${h.symbol || h.name}`}
-              style={{ color: 'var(--muted)', fontSize: 10, width: 16 }}>{expanded ? '▾' : '▸'}</button>
+              style={{ color: 'var(--muted)', fontSize: 12, width: 16 }}>{expanded ? '▾' : '▸'}</button>
           )}
         </td>
         <td className="l">
           <span className="inv-pos-holding">
             {h.symbol && <span className="tk">{h.symbol}</span>}
-            <span className="nm" title={h.name} style={!h.symbol ? { color: 'var(--text)' } : undefined}>
+            <span className="nm" title={displayName(h.name)} style={!h.symbol ? { color: 'var(--text)' } : undefined}>
               {h.profile?.length ? <span title="You described what this tracks" style={{ color: 'var(--accent)', marginRight: 5 }}>◆</span>
                 : limited && expandable ? <span title={`${LOOK_THROUGH[h.lookThrough!]} Open the row to describe what it tracks.`} style={{ color: 'var(--amber)', marginRight: 5 }}>◇</span> : null}
-              {h.name}
+              {displayName(h.name)}
             </span>
           </span>
         </td>
@@ -138,7 +139,7 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
           <button type="button" className="inv-cell-btn edit" onClick={() => onClassify(id)}
             title={h.overridden ? 'Manually set — click to change asset class' : 'Click to change asset class'}
             style={{ fontSize: 12, color: h.overridden ? 'var(--accent)' : 'var(--muted)' }}>
-            {h.assetClass}{h.overridden ? ' •' : ''} <span aria-hidden="true" style={{ opacity: 0.5 }}>✎</span>
+            {classLabel(h.assetClass)}{h.overridden ? ' •' : ''} <span aria-hidden="true" style={{ opacity: 0.5 }}>✎</span>
           </button>
         </td>
         <td>{money(h.value)}</td>

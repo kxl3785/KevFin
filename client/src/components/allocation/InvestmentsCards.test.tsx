@@ -70,8 +70,8 @@ describe('PositionsCard', () => {
 
   it('shows one "no results" message, and the class by its display name', () => {
     const html = positions({ selectedClass: 'Short Term' });
-    expect(html).toContain('Cash &amp; Short-Term <span');
-    expect(html).toContain('No positions classified as Cash &amp; Short-Term.');
+    expect(html).toContain('Cash &amp; short-term <span');
+    expect(html).toContain('No positions classified as Cash &amp; short-term.');
     expect(html).not.toContain('No investments match.');
     const searched = positions({ selectedClass: null });
     expect(searched).not.toContain('No positions match');

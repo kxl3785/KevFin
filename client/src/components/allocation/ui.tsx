@@ -44,7 +44,7 @@ function CollapseTitle({ title, open, onToggle, controls, ariaLabel }: {
           background: 'none', border: 'none', padding: 0, borderRadius: 4, color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer',
         }}>
         <span>{title}</span>
-        <span aria-hidden="true" style={{ fontSize: 13, fontWeight: 400, color: 'var(--muted)', userSelect: 'none', whiteSpace: 'nowrap' }}>{open ? '▾ Hide' : '▸ Show'}</span>
+        <span aria-hidden="true" style={{ fontSize: 12, fontWeight: 400, color: 'var(--muted)', userSelect: 'none', whiteSpace: 'nowrap' }}>{open ? '▾ Hide' : '▸ Show'}</span>
       </button>
     </h2>
   );
@@ -141,7 +141,7 @@ export function DisclosureButton({ open, onToggle, controls, children }: {
   return (
     <button type="button" className="btn-ghost btn-sm" aria-expanded={open} aria-controls={controls} onClick={onToggle}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, background: open ? 'var(--surface-2)' : undefined }}>
-      <span aria-hidden="true" style={{ fontSize: 10, color: 'var(--muted)' }}>{open ? '▾' : '▸'}</span>
+      <span aria-hidden="true" className="inv-marker">{open ? '▾' : '▸'}</span>
       {children}
     </button>
   );

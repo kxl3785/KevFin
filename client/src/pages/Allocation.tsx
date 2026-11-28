@@ -16,7 +16,7 @@ import PositionsCard, { idOf, type HoldingRow } from '../components/allocation/P
 import { useAllocationTargets } from '../components/allocation/useAllocationTargets.ts';
 import { useAllocationStatus, META_KEYS } from '../components/allocation/useAllocationStatus.ts';
 import { CARD, SkeletonCard, SkeletonStyles } from '../components/allocation/ui.tsx';
-import { RISK_PROFILES, type ProfileId } from '../lib/riskProfiles.ts';
+import { RISK_PROFILES, assetClassLabel, type ProfileId } from '../lib/riskProfiles.ts';
 import { DEFAULT_RANGE, type PerfRange } from '../lib/perfWindow.ts';
 import { isCompleteTargets } from '../lib/allocationTargets.ts';
 import { combineServed, updatedLabel } from '../lib/served.ts';
@@ -133,7 +133,7 @@ function ClassifyModal({ target, classes, onClose, onSaved }: {
         <select value={choice} onChange={e => setChoice(e.target.value)}
           style={{ width: '100%', marginTop: 6, marginBottom: 6, padding: '8px 10px', fontSize: 14, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)' }}>
           <option value="auto">Auto (detect from security data)</option>
-          {classes.map(c => <option key={c} value={c}>{c}</option>)}
+          {classes.map(c => <option key={c} value={c}>{assetClassLabel(c)}</option>)}
         </select>
         <p style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 18 }}>
           {choice === 'auto'
