@@ -6,7 +6,7 @@
 /**
  * The row's new scrollLeft so the selected button is wholly in view, with
  * `margin` px to spare where there is room; unchanged when it already is.
- * Positions are in the row's own content coordinates (offsetLeft).
+ * `offsetLeft` is the button's position in the row's own scrolled content.
  */
 export function scrollLeftToShow(
   row: { scrollLeft: number; clientWidth: number; scrollWidth: number },

@@ -9,7 +9,10 @@ import { scrollLeftToShow } from '../lib/scrollRow.ts';
 function show(row: HTMLElement | null) {
   const child = row?.querySelector<HTMLElement>('.active');
   if (!row || !child || row.scrollWidth <= row.clientWidth) return;
-  row.scrollLeft = scrollLeftToShow(row, child);
+  // Where the button sits in the row's own scrolled content (offsetLeft is
+  // measured from the nearest positioned ancestor, not from the row).
+  const offsetLeft = child.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+  row.scrollLeft = scrollLeftToShow(row, { offsetLeft, offsetWidth: child.offsetWidth });
 }
 
 export function useActiveInView<T extends HTMLElement>(selected: unknown): (el: T | null) => void {
