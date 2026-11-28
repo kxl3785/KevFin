@@ -3,7 +3,7 @@ import {
   splitPositions, investedSummary, unrealizedGain, driftPill, offTarget, driftWords, movesText, roundAbout,
   topConcentration, isDirectSource, isPseudoStock, isRealSector, aliasCue, aliasWords, sortPositions, migrateOrder, migrateWidths, cardWidth, cardsFillingRow,
   jumpLinks, feesJumpTarget, INV_ANCHORS, INV_CARDS, measuredTableWidth, locationFit,
-  type PositionLike, sharesText, rowPartners,
+  type PositionLike, sharesText, rowPartners, estimateNote,
 } from './investments.ts';
 import { rebalance } from './rebalance.ts';
 
@@ -256,5 +256,38 @@ describe('rowPartners', () => {
     expect(p.get('location')).toBe('fees');
     expect(p.has('bonds')).toBe(false);
     expect(p.has('positions')).toBe(false);
+  });
+});
+
+describe('estimateNote (finding 8: "Estimate missing (≈)" says what it did)', () => {
+  const pos = (symbol: string, costBasis: number | null, costBasisSource: string | null = costBasis == null ? null : 'reported') =>
+    ({ symbol, name: symbol, costBasis, costBasisSource, accounts: [{ name: 'Brokerage' }] });
+  // The demo household: nine positions with a cost, NVDA without one.
+  const demo = [...['AAPL', 'MSFT', 'VTI', 'VOO', 'BND', 'QQQ', 'VXUS', 'DFEMX', 'BRK-B'].map(s => pos(s, 1000)), pos('NVDA', null)];
+  it('says why NVDA could not be estimated and how to fix it', () => {
+    expect(estimateNote([{ id: 'NVDA', label: 'NVDA', reason: 'no-lots' }], demo))
+      .toBe("Couldn't estimate NVDA: the feed has no purchase date or share count. Add its cost by hand.");
+  });
+  it('when some were estimated and some not, says both', () => {
+    const rows = [...demo.slice(0, 8), pos('BRK-B', 900, 'estimated'), pos('NVDA', null), pos('AMD', null)];
+    expect(estimateNote([
+      { id: 'AMD', label: 'AMD', reason: 'no-price' }, { id: 'NVDA', label: 'NVDA', reason: 'no-lots' },
+    ], rows)).toBe("Estimated 1 cost, shown with ≈. Couldn't estimate NVDA: the feed has no purchase date or share count. " +
+      "Couldn't estimate AMD: no price history covers its purchase date. Add their costs by hand.");
+  });
+  it('all estimated, or nothing to estimate', () => {
+    expect(estimateNote([], [pos('A', 10, 'estimated'), pos('B', 10, 'estimated')])).toBe('Estimated 2 costs, shown with ≈.');
+    expect(estimateNote([], demo.slice(0, 9))).toBe('Every position already has a cost, so there is nothing to estimate.');
+  });
+  it('lists many names briefly, and drops a position given a cost since', () => {
+    const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    const rows = names.map(n => pos(n, null));
+    expect(estimateNote(names.map(n => ({ id: n, label: n, reason: 'no-lots' as const })), rows))
+      .toBe("Couldn't estimate A, B, C, D, E and 3 more: the feed has no purchase date or share count. Add their costs by hand.");
+    expect(estimateNote([{ id: 'NVDA', label: 'NVDA', reason: 'no-lots' }], [pos('NVDA', 500, 'manual')]))
+      .toBe('Every position already has a cost, so there is nothing to estimate.');
+  });
+  it('nothing while no estimate is on hand', () => {
+    expect(estimateNote(undefined, demo)).toBeNull();
   });
 });

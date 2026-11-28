@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { broadNonEquity, fallbackSector, looksInternational, looksDomesticEquityFund, lookThroughNotice, bondHolding, sortBondHoldings, bondRatings, type RatedBondFund } from './allocation.js';
+import { broadNonEquity, fallbackSector, looksInternational, looksDomesticEquityFund, lookThroughNotice, estimateEligibility, bondHolding, sortBondHoldings, bondRatings, type RatedBondFund } from './allocation.js';
 
 describe('allocation name classification', () => {
   // "Treasury Wine Estates" still matches by name; getAllocation guards that by
@@ -126,5 +126,24 @@ describe('bond card grades and the funds behind each', () => {
   it('has no grades when no fund publishes ratings, or there are no bonds', () => {
     expect(bondRatings([fund('AOR', 25_000, 60_000, { IRA: 60_000 }, null)], 25_000)).toEqual([]);
     expect(bondRatings([], 0)).toEqual([]);
+  });
+});
+
+describe('estimateEligibility (which positions "Estimate missing" can price)', () => {
+  const base = { isCrypto: false, lotsWithBasis: 0, lotsTotal: 1, estLots: [] as unknown[], hasOverride: false };
+  it('a position with no share count or date in the feed cannot be estimated (the demo NVDA)', () => {
+    expect(estimateEligibility(base)).toBe('no-lots');
+    // Two lots, only one with shares and a date: still not the whole position.
+    expect(estimateEligibility({ ...base, lotsTotal: 2, estLots: [{}] })).toBe('no-lots');
+  });
+  it('every lot with shares and a date is a candidate', () => {
+    expect(estimateEligibility({ ...base, lotsTotal: 2, estLots: [{}, {}] })).toBe('candidate');
+  });
+  it('crypto is never estimated', () => {
+    expect(estimateEligibility({ ...base, isCrypto: true, estLots: [{}] })).toBe('crypto');
+  });
+  it('a position with a basis already needs none', () => {
+    expect(estimateEligibility({ ...base, lotsWithBasis: 1 })).toBeNull();
+    expect(estimateEligibility({ ...base, hasOverride: true })).toBeNull();
   });
 });

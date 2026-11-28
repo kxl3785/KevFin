@@ -81,6 +81,51 @@ export function unrealizedGain(rows: Pick<PositionLike, 'value' | 'costBasis' | 
   };
 }
 
+// ---- "Estimate missing (≈)" -------------------------------------------------
+
+// A position the server could not estimate a cost for, and why (see
+// EstimateMiss in server/src/services/allocation.ts).
+export interface EstimateMiss { id: string; label: string; reason: 'no-lots' | 'no-price' | 'crypto' }
+
+const MISS_WHY: Record<EstimateMiss['reason'], [one: string, many: string]> = {
+  'no-lots': ['the feed has no purchase date or share count', 'the feed has no purchase date or share count'],
+  'no-price': ['no price history covers its purchase date', 'no price history covers their purchase dates'],
+  crypto: ['crypto is not estimated', 'crypto is not estimated'],
+};
+
+// "NVDA", "NVDA and AAPL", "A, B and C", "A, B, C, D, E and 3 more".
+function nameList(names: string[]): string {
+  const shown = names.length > 6 ? names.slice(0, 5) : names;
+  const rest = names.length - shown.length;
+  const parts = rest ? [...shown, `${rest} more`] : shown;
+  return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+// The line under "Estimate missing (≈)" once an estimate has come back, so the
+// control never looks as if it did nothing. Says how many costs were estimated
+// (they show as ≈ in the table), which positions could not be and why, or that
+// every position already has a cost. null while no estimate is on hand (the
+// box is off, or the estimated payload has not arrived).
+export function estimateNote(
+  misses: EstimateMiss[] | undefined,
+  rows: Pick<PositionLike, 'symbol' | 'name' | 'costBasis' | 'costBasisSource' | 'accounts'>[],
+): string | null {
+  if (!misses) return null;
+  const invested = rows.filter(isInvestment);
+  const estimated = invested.filter(h => h.costBasisSource === 'estimated').length;
+  // Only positions still shown without a cost (a cost saved since is not a miss).
+  const open = new Set(invested.filter(h => h.costBasis == null).map(h => (h.symbol && h.symbol.trim() ? h.symbol.trim() : h.name.trim())));
+  const left = misses.filter(m => open.has(m.id));
+  const done = estimated ? `Estimated ${estimated} ${estimated === 1 ? 'cost' : 'costs'}, shown with ≈.` : '';
+  if (!left.length) return estimated ? done : 'Every position already has a cost, so there is nothing to estimate.';
+  const groups = (['no-lots', 'no-price', 'crypto'] as const)
+    .map(reason => ({ reason, names: left.filter(m => m.reason === reason).map(m => m.label) }))
+    .filter(g => g.names.length);
+  const why = groups.map(g => `Couldn't estimate ${nameList(g.names)}: ${MISS_WHY[g.reason][g.names.length === 1 ? 0 : 1]}.`);
+  const fix = left.length === 1 ? 'Add its cost by hand.' : 'Add their costs by hand.';
+  return [done, ...why, fix].filter(Boolean).join(' ');
+}
+
 // ---- Allocation against targets --------------------------------------------
 
 // How far a kind sits outside the band, as text: one decimal ("5.5"), the

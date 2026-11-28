@@ -135,7 +135,8 @@ export interface RealEstateLot { id: number; address: string; equity: number; ex
 // 2: a described holding's sector follows its description; a fund's published
 //    weights that sum past 100% are scaled to its value.
 // 3: share classes of one company listed abroad are one stock row
-//    (companyIdentity.ts R4: INVE-A / INVE-B, MAERSK-A / MAERSK-B).
+//    (companyIdentity.ts R4: INVE-A / INVE-B, MAERSK-A / MAERSK-B); an
+//    estimate lists the positions it could not estimate (estimateMisses).
 export const ALLOCATION_FORMAT = 3;
 export interface Allocation {
   total: number;
@@ -150,6 +151,27 @@ export interface Allocation {
   // email configured, or SEC is refusing us) — the client offers a fix inline.
   lookThrough?: LookThroughIssue;
   bonds?: BondSummary; // only when the portfolio holds bond funds
+  // Only when an estimate was asked for: the positions with no cost at all that
+  // still have none, and why, so the page can say so instead of nothing.
+  estimateMisses?: EstimateMiss[];
+}
+
+// Why a position with no cost could not have one estimated:
+//  no-lots   some lot in the feed lacks a share count or a purchase date
+//  no-price  no price history covers a purchase date
+//  crypto    crypto is never estimated
+export type EstimateMissReason = 'no-lots' | 'no-price' | 'crypto';
+export interface EstimateMiss { id: string; label: string; reason: EstimateMissReason }
+
+// Whether a position can be estimated, and if not, why. `null` when it needs no
+// estimate (it has a basis from the feed, the user or an import). Pure so the
+// rule can be unit-tested.
+export function estimateEligibility(r: {
+  isCrypto: boolean; lotsWithBasis: number; lotsTotal: number; estLots: unknown[]; hasOverride: boolean;
+}): 'candidate' | 'no-lots' | 'crypto' | null {
+  if (r.lotsWithBasis > 0 || r.hasOverride) return null;
+  if (r.isCrypto) return 'crypto';
+  return r.estLots.length > 0 && r.estLots.length === r.lotsTotal ? 'candidate' : 'no-lots';
 }
 
 // Combine "did any fund lack deep holdings" with the EDGAR module's own view of
@@ -409,13 +431,16 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
   // feed-reported basis and where every lot carries shares + a date — so the
   // estimate spans the whole position. Best-effort: any unpriceable lot → skip.
   const estimated = new Map<string, number>();
+  const estimateMisses: EstimateMiss[] = [];
   if (opts.estimate) {
     const today = new Date().toISOString().slice(0, 10);
-    const candidates = rows.filter(r => {
+    const candidates: typeof rows = [];
+    for (const r of rows) {
       const id = holdingId(r.displaySymbol, r.name);
-      return !r.isCrypto && r.lotsWithBasis === 0 && !cbOverrides.has(id) && !importedCb.has(id)
-        && r.estLots.length > 0 && r.estLots.length === r.lotsTotal;
-    });
+      const e = estimateEligibility({ ...r, hasOverride: cbOverrides.has(id) || importedCb.has(id) });
+      if (e === 'candidate') candidates.push(r);
+      else if (e) estimateMisses.push({ id, label: r.displaySymbol || r.name, reason: e });
+    }
     await Promise.all(candidates.map(async r => {
       const id = holdingId(r.displaySymbol, r.name);
       const from = r.estLots.map(l => l.acquired).sort()[0];
@@ -431,6 +456,11 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
         if (ok && basis > 0) { estimated.set(id, basis); return; }
       }
     }));
+    for (const r of candidates) {
+      const id = holdingId(r.displaySymbol, r.name);
+      if (!estimated.has(id)) estimateMisses.push({ id, label: r.displaySymbol || r.name, reason: 'no-price' });
+    }
+    estimateMisses.sort((a, b) => a.label.localeCompare(b.label));
   }
 
   // --- Real estate (home equity) + manually-tracked assets, folded into the
@@ -892,6 +922,7 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
   return {
     lookThrough: lookThroughNotice(anyFundMissingDeep, getLookThroughIssue()),
     ...(bonds ? { bonds } : {}),
+    ...(opts.estimate ? { estimateMisses } : {}),
     total: grandTotal, holdings, byStock,
     // Equity look-throughs stay relative to invested (brokerage) total so their
     // shares still sum to ~100% of the stock portfolio.

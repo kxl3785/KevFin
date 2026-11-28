@@ -25,6 +25,7 @@ import { combineServed, updatedLabel } from '../lib/served.ts';
 import DialogCloseButton from '../components/DialogCloseButton.tsx';
 import {
   investedSummary, unrealizedGain, splitPositions, offTarget, migrateOrder, migrateWidths, cardWidth, cardsFillingRow, rowPartners, jumpLinks, feesJumpTarget, INV_ANCHORS, type CardWidth,
+  estimateNote, type EstimateMiss,
 } from '../lib/investments.ts';
 
 // The Investments page: headline figures, the performance chart, the
@@ -39,7 +40,7 @@ interface Contributor { label: string; value: number }
 interface Slice { name: string; value: number; pct: number; contributors: Contributor[]; code?: string }
 interface StockExposure { symbol: string; name: string; value: number; pct: number; sources: Contributor[]; accounts: { name: string; value: number }[] }
 interface RealEstateLot { id: number; address: string; equity: number; excluded: boolean }
-interface AllocationData { total: number; holdings: HoldingRow[]; bySector: Slice[]; byStock: StockExposure[]; byCountry: Slice[]; byAssetClass: Slice[]; assetClasses: string[]; realEstate: RealEstateLot[]; lookThrough?: { issue: 'no-contact' | 'blocked'; detail: string }; bonds?: BondSummary }
+interface AllocationData { total: number; holdings: HoldingRow[]; bySector: Slice[]; byStock: StockExposure[]; byCountry: Slice[]; byAssetClass: Slice[]; assetClasses: string[]; realEstate: RealEstateLot[]; lookThrough?: { issue: 'no-contact' | 'blocked'; detail: string }; bonds?: BondSummary; estimateMisses?: EstimateMiss[] }
 
 type Money = (n: number) => string;
 
@@ -393,6 +394,7 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
       <PositionsCard holdings={holdings} realEstateNames={realEstateNames}
         selectedClass={selectedClass} onClearClass={() => setSelectedClass(null)}
         money={money} privacy={privacy} estimateBasis={estimateBasis} onEstimateBasis={setEstimateBasis}
+        estimateNote={estimateBasis ? estimateNote(data.estimateMisses, holdings) : null}
         onClassify={setClassifyId} onEditBasis={setEditBasisId} onProfileSaved={refreshAll} onFeeSaved={refreshAll} fees={fees} reserveRight={reserve} />
     ),
     ...(hasAccounts ? { location: <AccountTypesCard fees={fees} money={money} moneyShort={moneyShort} reserveRight={reserve} /> } : {}),
