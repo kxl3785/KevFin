@@ -97,18 +97,25 @@ export default function FundFeesCard({ fees, money, privacy, onShowPositions, re
 
 // "Where the fees go": each holding that charges a fee, largest yearly cost
 // first, with its fee, its yearly cost and (a bar) its share of all yearly
-// fees, in Bond quality's "Held in" columns.
-function FeeList({ rows, total, money, privacy }: {
+// fees, in Bond quality's "Held in" columns. A row opens, as "What you own"
+// rows do, onto the accounts holding it: the value in each and the fee that
+// value pays (value × the fee, so they add up to the row). One open at a time.
+// A stored result from before rows carried accounts shows plain rows.
+export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
   rows: { row: FeeRow; share: number }[]; total: number; money: Money; privacy: boolean;
+  /** The row open on first render (the tests start with one open). */
+  initialOpen?: string | null;
 }) {
   const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<string | null>(initialOpen);
   const listId = useId();
   const fine = fineMoney(privacy);
   const { shown, folds } = foldList(rows, all);
+  const opens = rows.some(({ row }) => row.accounts?.length);
   return (
     <>
       <SubHeading tipLabel="Where the fees go" style={{ margin: '18px 0 6px' }}
-        tip={`The holdings that charge a fee, largest yearly cost first. The bar is each one’s share of the ${money(total)} a year.`}>
+        tip={`The holdings that charge a fee, largest yearly cost first. The bar is each one’s share of the ${money(total)} a year.${opens ? ' Click a holding to see the accounts it’s in and the fee paid in each.' : ''}`}>
         Where the fees go
       </SubHeading>
       <div className="inv-held-row" aria-hidden="true" style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4, paddingTop: 0 }}>
@@ -120,9 +127,12 @@ function FeeList({ rows, total, money, privacy }: {
       <ul id={listId} className="inv-held">
         {shown.map(({ row: r, share: s }) => {
           const label = holdingLabel(r);
-          return (
-            <li key={r.id} className="inv-held-row" title={`${label} · ${sourceLabel(r)}`}>
+          const accounts = r.accounts?.length ? r.accounts : null;
+          const isOpen = !!accounts && open === r.id;
+          const cells = (
+            <>
               <span className="inv-rank-label">
+                {accounts && <span aria-hidden="true" style={{ display: 'inline-block', width: 12, color: 'var(--muted)', fontSize: 10 }}>{isOpen ? '▾' : '▸'}</span>}
                 <strong style={{ fontWeight: 600 }}>{label}</strong>
                 {r.symbol && r.name && r.name !== r.symbol && <small>{r.name}</small>}
               </span>
@@ -135,6 +145,30 @@ function FeeList({ rows, total, money, privacy }: {
               <span className="inv-rank-amt">
                 {fine(r.annualCost ?? 0)}<span style={SR_ONLY}> a year, {share(s)} of your fund fees</span>
               </span>
+            </>
+          );
+          if (!accounts) return <li key={r.id} className="inv-held-row" title={`${label} · ${sourceLabel(r)}`}>{cells}</li>;
+          return (
+            <li key={r.id} className="inv-held-item">
+              <button type="button" className="inv-held-row inv-held-toggle" aria-expanded={isOpen}
+                onClick={() => setOpen(isOpen ? null : r.id)} title={`${label} · ${sourceLabel(r)}`}>
+                {cells}
+              </button>
+              {isOpen && (
+                <div className="inv-held-detail">
+                  <p className="inv-held-detail-head">Held in</p>
+                  <ul>
+                    {accounts.map(a => (
+                      <li key={a.name}>
+                        <span className="inv-held-detail-name">{a.name}</span>
+                        <span className="inv-held-detail-fig">
+                          <strong>{fine((r.expenseRatio ?? 0) * a.value)}</strong> a year on {money(a.value)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </li>
           );
         })}
