@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { runForecastSim, type SimInput } from './forecastSim.ts';
 import {
   solvePlan, solveScenarioRow, maxSpendWhere, minBalanceWhere, runToEnd, runInSlices, Evaluator,
-  withInvestable, withSpending, investableOf, spendingOf, shiftRetirement, stopWorkNow, normalizeTargets,
+  withInvestable, withSpending, investableOf, spendingOf, shiftRetirement, stopWorkNow, normalizeTargets, changeTargets,
   hashInputs, AnswerCache, DEFAULT_TARGETS, SPEND_STEP, handleSolveJob, jobGenerator, answerRule, type SolveMessage,
 } from './forecastSolve.ts';
 import { DEFAULT_WITHDRAWAL_RULE } from './withdrawalRules.ts';
@@ -551,5 +551,18 @@ describe('solve jobs (XR-7: run off the page\'s thread)', () => {
     const err: SolveMessage[] = [];
     handleSolveJob({ kind: 'plan', input: null as unknown as SimInput, targets: DEFAULT_TARGETS }, m => err.push(m));
     expect(err.map(m => m.type)).toEqual(['error']);
+  });
+});
+
+describe('changeTargets', () => {
+  it('a round trip of Confidence restores the guardrails picked before (95% and back to 85%)', () => {
+    const at95 = changeTargets(DEFAULT_TARGETS, { target: 0.95 });
+    expect(at95.upper).toBe(0.975);
+    const back = changeTargets(at95, { target: 0.85 });
+    expect(normalizeTargets(back)).toEqual(DEFAULT_TARGETS);
+  });
+  it('a guardrail the user picks is the one restored', () => {
+    const t = changeTargets(DEFAULT_TARGETS, { upper: 0.99 });
+    expect(normalizeTargets(changeTargets(changeTargets(t, { target: 0.75 }), { target: 0.85 })).upper).toBe(0.99);
   });
 });

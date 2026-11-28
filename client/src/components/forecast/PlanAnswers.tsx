@@ -1,5 +1,4 @@
 import type { SimInput } from '../../lib/forecastSim.ts';
-import { normalizeTargets } from '../../lib/forecastSolve.ts';
 import { MONTE_CARLO_RUNS } from '../../lib/forecastConfig.ts';
 import { answerTiles, guardrailLines, answersNote, sourceNote, type Words, type AnswerTile } from '../../lib/planAnswersText.ts';
 import { usePersistentState } from '../../hooks/usePersistentState.ts';
@@ -34,7 +33,7 @@ export default function PlanAnswers({ input, money, answers, shownAbove = [] }: 
   shownAbove?: AnswerTile['key'][];     // answers already in the page's headline tiles
 }) {
   const [open, setOpen] = usePersistentState('mon.fcAnswersOpen', true);
-  const { targets, setTargets, progress, failed } = answers;
+  const { targets, changeTargets, progress, failed } = answers;
 
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   // Amounts inside a guardrail callout are emphasised.
@@ -81,11 +80,11 @@ export default function PlanAnswers({ input, money, answers, shownAbove = [] }: 
       <CardMeta tipLabel="About these answers"
         tip="Everything here is worked out from your current forecast, including any what-if levers and your tax, market and spending-rule settings."
         controls={<>
-          {select('Confidence', targets.target, TARGET_OPTS, v => setTargets(normalizeTargets({ ...targets, target: v })),
+          {select('Confidence', targets.target, TARGET_OPTS, v => changeTargets({ target: v }),
             'The share of simulated futures that must last for an answer to count. Higher is more cautious and gives smaller amounts.')}
-          {select('Cut below', targets.lower, LOWER_OPTS.filter(v => v < targets.target), v => setTargets(normalizeTargets({ ...targets, lower: v })),
+          {select('Cut below', targets.lower, LOWER_OPTS.filter(v => v < targets.target), v => changeTargets({ lower: v }),
             'The chance at which the lower guardrail says to spend less.')}
-          {select('Raise above', targets.upper, UPPER_OPTS.filter(v => v > targets.target), v => setTargets(normalizeTargets({ ...targets, upper: v })),
+          {select('Raise above', targets.upper, UPPER_OPTS.filter(v => v > targets.target), v => changeTargets({ upper: v }),
             'The chance at which the upper guardrail says spending could rise.')}
         </>}>
         Your chance of success as amounts and ages you can plan around.{aboveCount > 0 && ' The main answers are in the tiles at the top of the page; this card holds their settings and the rest.'}

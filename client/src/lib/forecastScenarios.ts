@@ -147,6 +147,65 @@ export function deleteScenario<E extends SimEvent>(list: SavedScenario<E>[], id:
   return list.filter(s => s.id !== id);
 }
 
+// --- The what-if levers ---------------------------------------------------------------
+// The levers under the chart are temporary overrides on the plan: earner 0's
+// retirement age, a spending multiplier, extra yearly saving and the return.
+// Extra saving means spending that much less each working year. The plan already
+// invests every year's surplus, so adding it as a contribution only re-routed
+// money that was being saved anyway, and once it exceeded the surplus it forced
+// penalised pre-tax withdrawals, so more "saving" lowered the result. It can't
+// exceed what you spend. `ignoreReturn`: the return lever is not used (replaying
+// past markets).
+export function extraSavingCut(l: ScenarioLevers, annualSpending: number, spendAdj: number): number {
+  return Math.min(l.extraSave, annualSpending * spendAdj);
+}
+export function applyLevers(input: SimInput, l: ScenarioLevers, spendAdj: number, opts: { ignoreReturn?: boolean } = {}): SimInput {
+  const retireAt = l.retireAge ?? input.earners[0]?.retireAge ?? 65;
+  const cut = extraSavingCut(l, input.A.annualSpending, spendAdj);
+  const ret = opts.ignoreReturn ? null : l.investReturn;
+  return {
+    ...input,
+    spendingAdjust: spendAdj,
+    A: ret != null ? { ...input.A, investReturn: ret } : input.A,
+    earners: l.retireAge != null ? input.earners.map((e, i) => (i === 0 ? { ...e, retireAge: l.retireAge as number } : e)) : input.earners,
+    events: cut > 0 && retireAt > input.currentAge0
+      ? [...input.events, { type: 'recurring', age: input.currentAge0, untilAge: retireAt - 1, amount: -cut }]
+      : input.events,
+  };
+}
+
+// "Save to plan": the plan's own inputs with every moved lever written into them,
+// so the saved plan (levers cleared, spending multiplier 1) simulates exactly as
+// the preview did. Extra saving becomes an editable "spend less until you retire"
+// life event, as the lever models it, and nothing else: it used to add a matching
+// account contribution too, which the preview never had.
+export function leversToPlan<A extends { annualSpending: number; investReturn: number }, R extends { retireAge: number }, E extends SimEvent>(
+  plan: { assumptions: A; earners: R[]; events: E[] }, l: ScenarioLevers, spendAdj: number,
+  opts: { currentAge0: number; ignoreReturn?: boolean; saveEvent: (amount: number, untilAge: number) => E },
+): { assumptions: A; earners: R[]; events: E[] } {
+  const retireAt = l.retireAge ?? plan.earners[0]?.retireAge ?? 65;
+  const cut = extraSavingCut(l, plan.assumptions.annualSpending, spendAdj);
+  const ret = opts.ignoreReturn ? null : l.investReturn;
+  return {
+    assumptions: {
+      ...plan.assumptions,
+      ...(ret != null ? { investReturn: ret } : {}),
+      // Not rounded: the box shows whole dollars, and the forecast must match the preview.
+      ...(Math.abs(spendAdj - 1) > 1e-9 ? { annualSpending: plan.assumptions.annualSpending * spendAdj } : {}),
+    },
+    earners: l.retireAge != null ? plan.earners.map((e, i) => (i === 0 ? { ...e, retireAge: l.retireAge as number } : e)) : plan.earners,
+    events: cut > 0 && retireAt > opts.currentAge0 ? [...plan.events, opts.saveEvent(-cut, retireAt - 1)] : plan.events,
+  };
+}
+
+// A lever set to the plan's own value is "not set": it then follows the plan when
+// the plan changes, instead of holding the old value as an override.
+export function leversAgainstPlan(l: ScenarioLevers, plan: { retireAge: number; investReturn: number }): ScenarioLevers {
+  const retireAge = l.retireAge != null && l.retireAge === plan.retireAge ? null : l.retireAge;
+  const investReturn = l.investReturn != null && Math.abs(l.investReturn - plan.investReturn) < 1e-9 ? null : l.investReturn;
+  return retireAge === l.retireAge && investReturn === l.investReturn ? l : { ...l, retireAge, investReturn };
+}
+
 // The simulation input for a scenario: today's balances, holdings and property
 // model from `base` (the page's current plan input), with every plan setting taken
 // from the scenario. `contribFor` turns the scenario's per-account contributions

@@ -34,7 +34,7 @@ import { ScenarioChips, ScenarioTable, SaveAsScenarioButton } from '../component
 import { useScenarios } from '../components/forecast/useScenarios.ts';
 import { successStatus } from '../lib/forecastHeadline.ts';
 import { makePin, canTrack, type PinnedBaseline } from '../lib/planTrack.ts';
-import { withTodaysAges, withScenarioLines, type ScenarioSettings } from '../lib/forecastScenarios.ts';
+import { withTodaysAges, withScenarioLines, applyLevers, leversToPlan, leversAgainstPlan, type ScenarioSettings } from '../lib/forecastScenarios.ts';
 import { DEFAULT_BACKTEST_SETTINGS, normalizeBacktestSettings, simExtrasFor, summarizeCuts, type BacktestSettings } from '../lib/backtest.ts';
 import { DEFAULT_WITHDRAWAL_RULE, normalizeWithdrawalRule, RULE_LABELS, type WithdrawalRule } from '../lib/withdrawalRules.ts';
 import { monthlyMortgagePayment, payoffYearsFromNow } from '../lib/mortgage.ts';
@@ -259,9 +259,10 @@ function XButton({ onClick, label, color = 'var(--muted)', style }: {
 
 // One what-if slider: label + current value and the range input. The combined
 // effect of every moved slider is one sentence under them (whatIfSentence).
-function Lever({ id, label, valueText, min, max, step, value, onChange, active, note }: {
+function Lever({ id, label, valueText, min, max, step, value, onChange, active, note, disabled = false }: {
   id: string; label: string; valueText: string; min: number; max: number; step: number; value: number;
   onChange: (n: number) => void; active: boolean;
+  disabled?: boolean; // the lever has no effect right now (the return lever while replaying past markets)
   note?: string; // a standing caveat (the return lever while replaying past markets)
 }) {
   return (
@@ -272,9 +273,9 @@ function Lever({ id, label, valueText, min, max, step, value, onChange, active, 
         <label htmlFor={id} style={{ fontSize: 13, color: 'var(--muted)' }}>{label}</label>
         <span style={{ fontSize: 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{valueText}</span>
       </div>
-      <input id={id} type="range" min={min} max={max} step={step} value={value}
+      <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled}
         onChange={e => onChange(parseFloat(e.target.value))}
-        style={{ width: '100%', accentColor: 'var(--accent)', cursor: 'pointer', margin: 0 }} />
+        style={{ width: '100%', accentColor: 'var(--accent)', cursor: disabled ? 'not-allowed' : 'pointer', margin: 0, opacity: disabled ? 0.5 : 1 }} />
       {note && <span style={{ fontSize: 12, color: 'var(--muted)' }}>{note}</span>}
     </div>
   );
@@ -718,39 +719,26 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     ...simExtras,
   }), [A, currentAge0, infl, costPerKid, kidIndependentAge, kidAges, events, earners, pools0, contribByBucket, effBaseRE, hsaLast, collegeOn, gradOn, glidePath, realEstate, manualRated, simTax, simExtras, yearNow, taxYear0]);
   // Apply lever overrides: retirement age (earner 0), a spending multiplier,
-  // extra yearly saving and the return.
-  // Extra saving means spending that much less each working year. The plan
-  // already invests every year's surplus, so adding it as a contribution only
-  // re-routed money that was being saved anyway — and once it exceeded the
-  // surplus it forced penalised pre-tax withdrawals, so more "saving" lowered
-  // the result. It can't exceed what you spend.
-  const withLevers = useCallback((l: Levers, spendAdj: number): SimInput => {
-    const retireAt = l.retireAge ?? planInput.earners[0]?.retireAge ?? 65;
-    const cut = Math.min(l.extraSave, planInput.A.annualSpending * spendAdj);
-    return {
-      ...planInput,
-      spendingAdjust: spendAdj,
-      A: l.investReturn != null ? { ...planInput.A, investReturn: l.investReturn } : planInput.A,
-      earners: l.retireAge != null ? planInput.earners.map((e, i) => (i === 0 ? { ...e, retireAge: l.retireAge as number } : e)) : planInput.earners,
-      events: cut > 0 && retireAt > planInput.currentAge0
-        ? [...planInput.events, { type: 'recurring', age: planInput.currentAge0, untilAge: retireAt - 1, amount: -cut }]
-        : planInput.events,
-    };
-  }, [planInput]);
+  // extra yearly saving and the return (lib/forecastScenarios.ts applyLevers).
+  // The plan's own simulation, without levers: whether it replays past markets,
+  // which the return lever then has no part in.
+  const planSim = useMemo<SimResult>(() => (dataReady ? runForecastSim(planInput) : { bands: [], successPct: 0 }),
+    [planInput, dataReady]);
+  const pastMarkets = !!planSim.historical && !planSim.historical.fallback;
+  const withLevers = useCallback((l: Levers, spendAdj: number): SimInput => applyLevers(planInput, l, spendAdj, { ignoreReturn: pastMarkets }),
+    [planInput, pastMarkets]);
 
   // Sliders update every tick while dragged; let the sims trail a frame behind so
   // the thumb stays smooth.
   const dLevers = useDeferredValue(levers);
   const dSpendAdj = useDeferredValue(spendingAdjust);
   const retireLeverOn = dLevers.retireAge != null && dLevers.retireAge !== (earners[0]?.retireAge ?? 65);
-  const returnLeverOn = dLevers.investReturn != null && Math.abs(dLevers.investReturn - A.investReturn) > 1e-9;
+  const returnLeverOn = !pastMarkets && dLevers.investReturn != null && Math.abs(dLevers.investReturn - A.investReturn) > 1e-9;
   const saveLeverOn = dLevers.extraSave > 0;
   const spendLeverOn = Math.abs(dSpendAdj - 1) > 1e-9;
   const anyLever = retireLeverOn || returnLeverOn || saveLeverOn || spendLeverOn;
 
   const EMPTY_SIM: SimResult = { bands: [], successPct: 0 };
-  const planSim = useMemo<SimResult>(() => (dataReady ? runForecastSim(planInput) : EMPTY_SIM),
-    [planInput, dataReady]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the page shows: the plan with every active lever applied.
   const sim = useMemo<SimResult>(() => (!dataReady ? EMPTY_SIM : anyLever ? runForecastSim(withLevers(dLevers, dSpendAdj)) : planSim),
     [withLevers, dLevers, dSpendAdj, anyLever, planSim, dataReady]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -967,41 +955,26 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
 
   // --- What-if levers -------------------------------------------------------
   const leverRetire = levers.retireAge ?? earners[0]?.retireAge ?? 65;
-  const leverReturn = levers.investReturn ?? A.investReturn;
-  const leversDirty = levers.retireAge != null || levers.investReturn != null || levers.extraSave > 0 || Math.abs(spendingAdjust - 1) > 1e-9;
-  // Where "Save to plan" puts the extra saving: the first included taxable
-  // account (else any included account). With no accounts there's nowhere to
-  // put it, so that lever stays as a what-if.
-  const saveTargetAcct = (() => {
-    const accs = (taxData?.accounts ?? []).filter(acc => !excludedAccounts[acc.id]);
-    return accs.find(acc => (bucketOverrides[acc.id] ?? acc.bucket) === 'taxable') ?? accs[0] ?? null;
-  })();
+  const leverReturn = (pastMarkets ? null : levers.investReturn) ?? A.investReturn;
+  const leversDirty = levers.retireAge != null || (levers.investReturn != null && !pastMarkets) || levers.extraSave > 0 || Math.abs(spendingAdjust - 1) > 1e-9;
+  // A lever left at the plan's own value is not set (leversAgainstPlan): clear it,
+  // so a later change to the plan is followed rather than overridden.
+  useEffect(() => {
+    const next = leversAgainstPlan(levers, { retireAge: earners[0]?.retireAge ?? 65, investReturn: A.investReturn });
+    if (next !== levers) setLevers(next);
+  }, [levers, earners, A.investReturn, setLevers]);
   function resetLevers() { setLevers(NO_LEVERS); setSpendingAdjust(1); }
   // Commit every moved lever into the plan's own inputs, then clear the levers.
+  // The saved plan simulates exactly as the preview did (leversToPlan).
   function saveLevers() {
-    if (levers.retireAge != null) updateEarner(0, { retireAge: levers.retireAge });
-    if (levers.investReturn != null) setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, investReturn: levers.investReturn as number }));
-    if (Math.abs(spendingAdjust - 1) > 1e-9) {
-      setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, annualSpending: Math.round((prev.annualSpending ?? DEFAULT_ASSUMPTIONS.annualSpending) * spendingAdjust) }));
-      setSpendingAdjust(1);
-    }
-    // Extra saving becomes an editable life event ("spend less until you retire",
-    // as the lever models it) plus, where there's an account to name, a matching
-    // contribution so the money lands there rather than in general savings.
-    if (levers.extraSave > 0) {
-      const retireAt = levers.retireAge ?? earners[0]?.retireAge ?? 65;
-      const cut = Math.min(levers.extraSave, A.annualSpending * spendingAdjust);
-      if (cut > 0 && retireAt > currentAge0) {
-        setEvents(prev => [...prev, {
-          id: 's' + Date.now(), label: 'Save more', icon: '💰', type: 'recurring',
-          age: currentAge0, untilAge: retireAt - 1, amount: -Math.round(cut),
-        }]);
-        if (saveTargetAcct) {
-          const id = saveTargetAcct.id;
-          setAccountContribs(prev => ({ ...prev, [id]: (prev[id] || 0) + Math.round(cut) }));
-        }
-      }
-    }
+    const next = leversToPlan({ assumptions: A, earners, events }, levers, spendingAdjust, {
+      currentAge0, ignoreReturn: pastMarkets,
+      saveEvent: (amount, untilAge): LifeEvent => ({ id: 's' + Date.now(), label: 'Save more', icon: '💰', type: 'recurring', age: currentAge0, untilAge, amount }),
+    });
+    if (next.earners !== earners) { setEarnersEdited(true); setEarners(next.earners); }
+    if (next.assumptions !== A) setA(next.assumptions);
+    if (next.events !== events) setEvents(next.events);
+    setSpendingAdjust(1);
     setLevers(NO_LEVERS);
   }
 
@@ -1958,13 +1931,13 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
               <button type="button" className="btn-ghost btn-sm" disabled={!leversDirty} onClick={resetLevers}>Reset</button>
               <button type="button" className="btn-primary btn-sm" disabled={!leversDirty} onClick={saveLevers}
-                title={`Make these the plan: sets your retirement age, annual spending and return${saveTargetAcct ? `, and adds the extra saving to ${saveTargetAcct.name}` : ''}`}>Save to plan</button>
+                title="Make these the plan: sets your retirement age, annual spending and return, and adds any extra saving as a “Save more” life event (spending that much less until you retire)">Save to plan</button>
               <SaveAsScenarioButton scn={scn} disabled={!leversDirty} />
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
             <Lever id="fc-lever-retire" label="Retire at" valueText={String(leverRetire)} min={leverRetireMin} max={leverRetireMax} step={1}
-              value={leverRetire} onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, retireAge: n }))} active={retireLeverOn} />
+              value={leverRetire} onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, retireAge: n === (earners[0]?.retireAge ?? 65) ? null : n }))} active={retireLeverOn} />
             <Lever id="fc-lever-spend" min={-50} max={50} step={5} value={leverSpendPct}
               label="Living spending"
               valueText={`${leverSpendPct ? `${leverSpendPct > 0 ? '+' : MINUS}${Math.abs(leverSpendPct)}% · ` : ''}${moneyM(A.annualSpending * spendingAdjust)}/yr`}
@@ -1974,8 +1947,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, extraSave: n }))} active={saveLeverOn} />
             <Lever id="fc-lever-return" label="Return" min={Math.min(3, leverReturn * 100)} max={Math.max(11, leverReturn * 100)} step={0.5}
               value={Math.round(leverReturn * 1000) / 10} valueText={pctTxt(leverReturn)}
-              onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, investReturn: n / 100 }))}
-              note={histOn ? 'Not used with past markets' : undefined} active={returnLeverOn && !histOn} />
+              onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, investReturn: Math.abs(n / 100 - A.investReturn) < 1e-9 ? null : n / 100 }))}
+              disabled={pastMarkets} note={pastMarkets ? 'Not used with past markets' : undefined} active={returnLeverOn} />
           </div>
           {/* One line for the combined effect of whatever was moved. */}
           <p className={'fc-whatif' + (whatIfText ? ' on' : '')} role="status" aria-live="polite">

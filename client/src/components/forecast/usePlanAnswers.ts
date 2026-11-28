@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { SimInput } from '../../lib/forecastSim.ts';
 import {
-  hashInputs, AnswerCache, normalizeTargets,
+  hashInputs, AnswerCache, normalizeTargets, changeTargets,
   DEFAULT_TARGETS, ESTIMATED_SIMS, SOLVER_RUNS, type PlanAnswersResult, type SolveTargets,
 } from '../../lib/forecastSolve.ts';
 import { runSolveJob } from '../../lib/solveDriver.ts';
@@ -27,6 +27,8 @@ export interface PlanAnswersState {
   failed: boolean;
   targets: SolveTargets;
   setTargets: (t: SolveTargets) => void;
+  // Change one setting, keeping the guardrails the user picked (changeTargets).
+  changeTargets: (patch: Partial<SolveTargets>) => void;
   ready: boolean;                    // the inputs have loaded
 }
 
@@ -58,5 +60,6 @@ export function usePlanAnswers(input: SimInput | null): PlanAnswersState {
     result: result?.value ?? null,
     stale: !!result && result.key !== key,
     progress, failed, targets, setTargets, ready: !!input,
+    changeTargets: patch => setTargets(prev => changeTargets(prev, patch)),
   };
 }
