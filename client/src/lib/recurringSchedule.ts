@@ -38,6 +38,9 @@ export function nextChargeDate(dates: string[], annual: boolean, today: string):
 export function billingCadenceLabel(dates: string[], annual = false): string | null {
   const fast = annual ? null : subMonthlyCadence(dates);
   if (fast) return fast.label;
+  // Less often than monthly: the same words as its Usually column ("about every 4 months").
+  const sparse = sparseCadenceLabel(dates, annual);
+  if (sparse) return sparse;
   const cycle = billingCycleMonths(dates, annual);
   return cycle == null ? null : monthCycleLabel(cycle);
 }
