@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
 import { fmtRatio } from '../../lib/feeDrag.ts';
-import { fmtMoney } from '../../lib/format.ts';
 import { displayName } from '../../lib/nameCase.ts';
 import { sharesText } from '../../lib/investments.ts';
+import { roundToSum } from '../../lib/rebalance.ts';
 import { feeGroups, foldList, freeLine, holdingLabel, namedList } from '../../lib/fundFees.ts';
 import { feeDragOver, fineMoney, sourceLabel, useForecastRates, type FeeCheckupData, type FeeRow, type Money } from './FeeCheckup.tsx';
 import { CARD, CardHeader, NOTE, StatTile, SubHeading } from './ui.tsx';
@@ -111,9 +111,13 @@ export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
   const [open, setOpen] = useState<string | null>(initialOpen);
   const listId = useId();
   const fine = fineMoney(privacy);
-  // An account's share of a fee, to the cent, so the parts visibly add up to
-  // the row ($15.60 + $12.87 is the $28 a year shown for it).
-  const cents: Money = n => (privacy ? '••••••' : fmtMoney(n, { cents: true }));
+  // An account's share of a fee in whole dollars, as the row's own figure,
+  // split by the largest-remainder method so the parts add up to exactly the
+  // row's dollars ($90 + $30 is the $120 a year shown for it).
+  const parts = (r: FeeRow, accounts: { value: number }[]) => roundToSum(
+    accounts.map(a => (r.expenseRatio ?? 0) * a.value),
+    Math.round(r.annualCost ?? accounts.reduce((t, a) => t + (r.expenseRatio ?? 0) * a.value, 0)),
+  );
   const { shown, folds } = foldList(rows, all);
   const opens = rows.some(({ row }) => row.accounts?.length);
   // Each holding's share of the fees, as text that adds up across the list.
@@ -164,14 +168,17 @@ export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
                 <div className="inv-held-detail">
                   <p className="inv-held-detail-head">Held in</p>
                   <ul>
-                    {accounts.map(a => (
-                      <li key={a.name}>
-                        <span className="inv-held-detail-name">{a.name}</span>
-                        <span className="inv-held-detail-fig">
-                          <strong>{cents((r.expenseRatio ?? 0) * a.value)}</strong> a year on {money(a.value)}
-                        </span>
-                      </li>
-                    ))}
+                    {(() => {
+                      const split = parts(r, accounts);
+                      return accounts.map((a, i) => (
+                        <li key={a.name}>
+                          <span className="inv-held-detail-name">{a.name}</span>
+                          <span className="inv-held-detail-fig">
+                            <strong>{fine(split[i])}</strong> a year on {money(a.value)}
+                          </span>
+                        </li>
+                      ));
+                    })()}
                   </ul>
                 </div>
               )}

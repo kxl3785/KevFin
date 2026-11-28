@@ -169,10 +169,18 @@ describe('Where the fees go: the accounts behind a row', () => {
     const html = list(withAccounts, { initialOpen: 'VTI' });
     expect(html).toMatch(/aria-expanded="true"[^>]*>.*?VTI/);
     const t = text(html);
-    // $300k × 0.03% = $90 and $100k × 0.03% = $30, to the cent: the row's $120.
-    expect(t).toContain('Held in Joint Brokerage at a Very Long Institution Name $90.00 a year on $300,000 Roth IRA $30.00 a year on $100,000');
+    // $300k × 0.03% = $90 and $100k × 0.03% = $30, whole dollars: the row's $120.
+    expect(t).toContain('Held in Joint Brokerage at a Very Long Institution Name $90 a year on $300,000 Roth IRA $30 a year on $100,000');
     expect(t).toContain('$120');
     expect((html.match(/class="inv-held-detail"/g) ?? []).length).toBe(1);
+  });
+
+  it('splits a fee in whole dollars that add up to the row exactly', () => {
+    const rows = [fee('VTI', 94_900, 0.0003, 'provider', { accounts: [{ name: 'A', value: 52_000 }, { name: 'B', value: 42_900 }] })];
+    const t = text(list(rows, { initialOpen: 'VTI' }));
+    // 52,000 × 0.03% = 15.60 and 42,900 × 0.03% = 12.87: $15 + $13 = the row's $28.
+    expect(t).toContain('$28');
+    expect(t).toContain('A $15 a year on $52,000 B $13 a year on $42,900');
   });
 
   it('privacy mode masks the accounts’ dollars, keeps their names', () => {
