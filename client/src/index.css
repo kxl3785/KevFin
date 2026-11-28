@@ -31,6 +31,10 @@
   --danger-fill: var(--red);
   /* Secondary series colour (529 bucket, college markers) — distinct from accent. */
   --accent-2: #a78bfa;
+  /* The Dashboard's "Cash & banking" slice of the Accounts & assets bar. It is
+     the secondary colour, except in Ember, whose secondary is a blue outside
+     its warm palette (Ember sets its own below). */
+  --mix-cash: var(--accent-2);
   /* Mortgage paid-off marker on the Forecast chart. */
   --teal: #2dd4bf;
   /* Spending as a series: this month's line on the Budget pace chart and the
@@ -187,6 +191,7 @@
   --spend: #0369a1;
   --cf-spend: #0284c7;
   --budget-open: var(--accent-2);
+  --mix-cash: var(--chart-2);
   /* Mist's light steps, except the second: its orange would pass for the
      accent, so a plum takes that slot (still apart from its neighbours for
      red-green colour-blind readers). */

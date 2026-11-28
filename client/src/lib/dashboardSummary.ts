@@ -105,7 +105,7 @@ export interface MixSlice { key: MixKey; label: string; value: number; share: nu
 // --accent-2, a bright blue that sits outside Ember's warm palette.
 export const MIX_COLORS: Record<MixKey, string> = {
   investing: 'var(--accent)',
-  cash: 'var(--chart-2)',
+  cash: 'var(--mix-cash)',
   other: 'var(--muted)',
 };
 
