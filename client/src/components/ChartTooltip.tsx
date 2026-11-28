@@ -8,14 +8,23 @@ import {
   type TipRowData,
 } from '../lib/chartTooltip.ts';
 
-/** Swatch, name on the left, value on the right. */
+/**
+ * Swatch, name on the left, value on the right. When the two don't fit on one
+ * line (a narrow plot on a phone) the value drops to its own line, still
+ * right-aligned, rather than squeezing the name into a sliver.
+ */
 export function TipRow({ name, value, color, muted }: TipRowData) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-      {color && <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 2, background: color, flexShrink: 0 }} />}
-      <span style={{ color: 'var(--muted)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 12 }}>
+      <span style={{ flex: '1 1 auto', color: 'var(--muted)' }}>
+        {color && <span aria-hidden="true" style={{
+          display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: color,
+          marginRight: 6, verticalAlign: 'middle', position: 'relative', top: -1,
+        }} />}
+        {name}
+      </span>
       <span style={{
-        marginLeft: 'auto', paddingLeft: 12, fontWeight: muted ? 400 : 600, color: muted ? 'var(--muted)' : 'var(--text)',
+        marginLeft: 'auto', fontWeight: muted ? 400 : 600, color: muted ? 'var(--muted)' : 'var(--text)',
         fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
       }}>{value}</span>
     </div>

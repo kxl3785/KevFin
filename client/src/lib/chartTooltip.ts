@@ -7,8 +7,9 @@
 // - Type: 12px at 1.5 line height in --text. The title (a date, an age, a label)
 //   is 600 weight; a footnote ("today's dollars") is 11px --muted.
 // - Rows: an 8px colour swatch, the series name in --muted on the left, the value
-//   on the right in 600 weight tabular figures, never wrapped. A long name
-//   ellipsises rather than pushing the value out of the box.
+//   on the right in 600 weight tabular figures, never broken. When the two don't
+//   fit side by side the value drops to its own line, still right-aligned, and a
+//   long name wraps; nothing is cut off.
 // - Numbers: the app's own formatters (lib/format.ts): whole dollars on chart
 //   points, a true minus sign (−$1,234), dates as "Oct 24, 2026". Each chart keeps
 //   its privacy rule by handing in its masking money function.
@@ -26,7 +27,7 @@ export const TIP_BOX: CSSProperties = {
   background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
   padding: '8px 12px', boxShadow: 'var(--shadow-pop)',
   fontSize: 12, lineHeight: 1.5, color: 'var(--text)',
-  boxSizing: 'border-box', whiteSpace: 'normal', overflowWrap: 'anywhere',
+  boxSizing: 'border-box', whiteSpace: 'normal', overflowWrap: 'break-word',
 };
 
 /** The title line (date / age / label). */
@@ -40,7 +41,7 @@ export const TIP_CURSOR_LINE = { stroke: 'var(--muted)', strokeWidth: 1, strokeD
 export const TIP_CURSOR_BAR = { fill: 'var(--muted)', fillOpacity: 0.12 };
 
 /** Widest a tooltip may be: never wider than this, nor than the plot it sits on. */
-export const TIP_MAX_WIDTH = 300;
+export const TIP_MAX_WIDTH = 360;
 
 /**
  * The cap for a tooltip on a plot `viewBox.width` wide. Recharts clamps the box's
