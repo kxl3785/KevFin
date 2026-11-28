@@ -412,7 +412,7 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
             padding: '14px 16px', borderBottom: '1px solid var(--border)',
           }}>
             <div>
-              <p style={{ fontWeight: 600, fontSize: 15 }}>AI Assistant</p>
+              <p style={{ fontWeight: 600, fontSize: 15 }}>AI assistant</p>
               {modelName && (
                 <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>This assistant is powered by {modelName}</p>
               )}
@@ -420,19 +420,17 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {messages.length > 0 && (
                 <button
-                  className="btn-ghost"
+                  className="btn-ghost btn-sm"
                   onClick={() => { setMessages([]); setError(null); }}
                   disabled={streaming}
-                  style={{ fontSize: 11, padding: '4px 10px' }}
                 >Clear</button>
               )}
               <button
-                className="btn-ghost"
+                className="btn-icon sm"
                 onClick={() => setLarge(v => { writeLarge(!v); return !v; })}
                 aria-pressed={large}
                 aria-label={large ? 'Make the chat smaller' : 'Make the chat larger'}
                 title={large ? 'Make the chat smaller' : 'Make the chat larger'}
-                style={{ padding: 5, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
               ><SizeIcon large={large} /></button>
             </div>
           </div>
@@ -465,7 +463,7 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
                       key={s}
                       className="btn-ghost"
                       onClick={() => send(s)}
-                      style={{ fontSize: 13, textAlign: 'left', padding: '8px 12px' }}
+                      style={{ textAlign: 'left' }}
                     >{s}</button>
                   ))}
                 </div>
@@ -504,7 +502,7 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
               // before anything has been read.
               autoFocus={!isMobile}
             />
-            <button type="submit" className="btn-primary" disabled={streaming || !authReady || !input.trim()} style={{ padding: '8px 14px' }}>
+            <button type="submit" className="btn-primary" disabled={streaming || !authReady || !input.trim()}>
               {streaming ? '…' : 'Send'}
             </button>
           </form>

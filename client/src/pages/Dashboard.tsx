@@ -103,7 +103,7 @@ function EditableField({ label, initialValue, color, onSave, name, sign, note }:
           onFocus={e => e.target.select()}
           onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
         />
-        <button className="btn-primary" style={{ fontSize: 11, padding: '4px 8px' }} onClick={save}>Save</button>
+        <button className="btn-primary btn-sm" onClick={save}>Save</button>
       </div>
     );
   }
@@ -292,8 +292,7 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
         </div>
         <div className="db-menu-wrap" ref={menuRef}>
           <button
-            className="btn-icon"
-            style={{ width: 30, height: 30 }}
+            className="btn-icon sm"
             onClick={() => setMenuOpen(o => !o)}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
@@ -381,10 +380,10 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
             </span>
             <div style={{ display: 'flex', gap: 6 }}>
               {hasTerms && (
-                <button className="btn-ghost" onClick={clearTerms} style={{ fontSize: 11, padding: '4px 8px', color: 'var(--red)' }}>Clear</button>
+                <button className="btn-ghost btn-sm btn-danger-text" onClick={clearTerms}>Clear</button>
               )}
-              <button className="btn-ghost" onClick={() => setEditing(false)} style={{ fontSize: 11, padding: '4px 8px' }}>Cancel</button>
-              <button className="btn-primary" onClick={saveTerms} style={{ fontSize: 11, padding: '4px 8px' }}>Save</button>
+              <button className="btn-ghost btn-sm" onClick={() => setEditing(false)}>Cancel</button>
+              <button className="btn-primary btn-sm" onClick={saveTerms}>Save</button>
             </div>
           </div>
         </div>
@@ -672,8 +671,8 @@ function ValueHistory({ propertyId, address, onChanged, onClose }: {
                 : 'No date/value rows recognized')
             : 'Paste from Zillow, or add points by hand below.'}
         </span>
-        <button className="btn-primary" onClick={importBulk} disabled={busy || !parsed.length}
-          style={{ fontSize: 11, padding: '4px 10px', flexShrink: 0 }}>{busy ? '…' : `Import ${parsed.length || ''}`.trim()}</button>
+        <button className="btn-primary btn-sm" onClick={importBulk} disabled={busy || !parsed.length}
+          style={{ flexShrink: 0 }}>{busy ? '…' : `Import ${parsed.length || ''}`.trim()}</button>
       </div>
 
       {points.length > 0 && (
@@ -702,8 +701,7 @@ function ValueHistory({ propertyId, address, onChanged, onClose }: {
             <input type="date" value={date} onChange={e => setDate(e.target.value)} style={{ ...cell, flex: 1 }} />
             <input value={value} onChange={e => setValue(e.target.value)} placeholder="Value" inputMode="numeric"
               style={{ ...cell, width: 100 }} onKeyDown={e => { if (e.key === 'Enter') add(); }} />
-            <button className="btn-primary" onClick={add} disabled={busy || !date || !value}
-              style={{ fontSize: 11, padding: '4px 10px' }}>{busy ? '…' : 'Add'}</button>
+            <button className="btn-primary btn-sm" onClick={add} disabled={busy || !date || !value}>{busy ? '…' : 'Add'}</button>
           </div>
         )}
       </div>
@@ -1176,7 +1174,7 @@ function RateField({ rate, onSave }: { rate: number | null; onSave: (v: number |
           onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
         />
         <span style={{ fontSize: 12, color: 'var(--muted)' }}>%/yr</span>
-        <button className="btn-primary" style={{ fontSize: 11, padding: '4px 8px' }} onClick={save}>Save</button>
+        <button className="btn-primary btn-sm" onClick={save}>Save</button>
       </div>
     );
   }
@@ -1230,8 +1228,7 @@ function ManualAssetRow({ asset, onUpdate }: { asset: ManualAsset; onUpdate: () 
         <RateField rate={asset.interest_rate} onSave={v => patch({ interest_rate: v })} />
       </div>
       <EditableField label="" name={`${asset.name} value`} initialValue={asset.value} color="var(--green)" onSave={v => patch({ value: v })} />
-      <button className="btn-ghost" style={{ fontSize: 11, padding: '2px 8px', color: 'var(--red)' }}
-        onClick={remove}>Remove</button>
+      <button className="btn-ghost btn-sm btn-danger-text" onClick={remove}>Remove</button>
     </div>
   );
 }
@@ -1268,7 +1265,7 @@ function AddManualAsset({ onAdded }: { onAdded: () => void }) {
         {CAT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
       <button type="submit" className="btn-primary" disabled={loading} style={{ whiteSpace: 'nowrap' }}>
-        {loading ? 'Adding…' : '+ Add Asset'}
+        {loading ? 'Adding…' : '+ Add asset'}
       </button>
     </form>
   );
@@ -1646,8 +1643,8 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
       {syncError && (
         <div role="alert" style={{ ...bannerStyle, marginBottom: 20 }}>
           <span>{syncError} Showing the latest data that did sync.</span>
-          <button className="btn-ghost" onClick={() => setSyncError(null)} aria-label="Dismiss"
-            style={{ fontSize: 11, padding: '2px 8px', flexShrink: 0 }}>✕</button>
+          <button className="btn-ghost btn-sm" onClick={() => setSyncError(null)} aria-label="Dismiss"
+            style={{ flexShrink: 0 }}>✕</button>
         </div>
       )}
 
@@ -1755,8 +1752,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
             </select>
             <div className="db-menu-wrap" ref={menuRef}>
               <button
-                className="btn-icon"
-                style={{ width: 34, height: 34 }}
+                className="btn-icon sm"
                 onClick={() => setMenuOpen(o => !o)}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
@@ -1897,7 +1893,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
                         <p style={{ fontWeight: 500, fontSize: 13 }}>{r.title}</p>
                         <p style={{ color: 'var(--muted)', fontSize: 12 }}>{r.detail}</p>
                       </div>
-                      <button className="btn-ghost" style={{ fontSize: 12, padding: '4px 10px', color: 'var(--red)', flexShrink: 0 }}
+                      <button className="btn-ghost btn-sm btn-danger-text" style={{ flexShrink: 0 }}
                         onClick={r.onRemove}>Remove</button>
                     </div>
                   ))}
