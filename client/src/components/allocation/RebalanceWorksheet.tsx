@@ -197,7 +197,7 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
         </span>
         {(pref.mode === 'custom' || customSaved) && !editing && (
           <button ref={editBtnRef} type="button" className="btn-ghost btn-sm" onClick={() => openEditor('edit')}
-            style={{ marginLeft: 'auto', minHeight: 32 }}>Edit your targets</button>
+            style={{ marginLeft: 'auto' }}>Edit your targets</button>
         )}
       </div>
 
@@ -250,11 +250,11 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
               <label htmlFor={`${ids}-new`} style={{ fontSize: 12, color: 'var(--muted)' }}>New money to add (optional)</label>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <span aria-hidden="true" style={{ fontSize: 13, color: 'var(--muted)' }}>$</span>
-                <input id={`${ids}-new`} className="money-input" value={newMoneyText} onChange={e => setNewMoneyText(e.target.value)}
+                <input id={`${ids}-new`} className="money-input inv-input" value={newMoneyText} onChange={e => setNewMoneyText(e.target.value)}
                   aria-label="New money to add (optional), in dollars"
                   inputMode="decimal" placeholder="e.g. 10,000" autoComplete="off"
                   aria-invalid={!!newMoneyError} aria-describedby={`${ids}-new-help`}
-                  style={{ width: 120, padding: '6px 10px', fontSize: 13, textAlign: 'right', fontVariantNumeric: 'tabular-nums', background: 'var(--bg)', border: `1px solid ${newMoneyError ? 'var(--red)' : 'var(--border)'}`, borderRadius: 8, color: 'var(--text)' }} />
+                  style={{ width: 120, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }} />
               </span>
               {newMoneyText && (
                 <button type="button" className="btn-ghost btn-sm" onClick={() => setNewMoneyText('')}>Clear</button>

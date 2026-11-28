@@ -1352,6 +1352,14 @@ body.chart-page-open { overflow: hidden; }
    less-used detail folded away. Theme tokens only, so all three themes follow.
    The sticky jump row reuses the Forecast's .fc-jump / .fc-anchor. */
 .inv-page { --fc-jump-h: 60px; }
+/* The page's small buttons all stand 32px tall, at every width ("Arrange", the
+   targets editor's Save, the inline fee editor's Cancel …), so a row of them
+   lines up. */
+.inv-page .btn-sm { min-height: 32px; }
+/* The page's text inputs (search, new money, a target, a fee, a cost basis):
+   the global input at 30px. */
+.inv-input { width: auto; padding: 5px 10px; font-size: 13px; line-height: 18px; border-radius: 8px; background: var(--surface); }
+.inv-input[aria-invalid="true"] { border-color: var(--red); }
 .inv-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin-bottom: 20px; }
 .inv-kpi {
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;

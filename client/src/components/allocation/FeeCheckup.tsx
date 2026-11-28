@@ -131,7 +131,7 @@ export function RatioEditor({ row, onDone, onSaved }: { row: FeeRow; onDone: () 
       <input id={inputId} value={text} onChange={e => setText(e.target.value)} autoFocus inputMode="decimal" placeholder="e.g. 0.25"
         aria-invalid={invalid} aria-describedby={invalid ? `${inputId}-err` : undefined}
         onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') onDone(); }}
-        style={{ width: 72, padding: '5px 8px', fontSize: 13, background: 'var(--surface)', border: `1px solid ${invalid ? 'var(--red)' : 'var(--border)'}`, borderRadius: 6, color: 'var(--text)', textAlign: 'right' }} />
+        className="inv-input" style={{ width: 72, textAlign: 'right' }} />
       <span aria-hidden="true" style={{ fontSize: 12, color: 'var(--muted)' }}>%</span>
       <button type="button" className="btn-primary btn-sm" onClick={() => save()} disabled={saving || invalid || !('ratio' in parsed) || parsed.ratio == null}>{saving ? 'Saving…' : 'Save'}</button>
       {row.source === 'manual' && (

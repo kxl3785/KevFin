@@ -142,8 +142,8 @@ function ClassifyModal({ target, classes, onClose, onSaved }: {
         </p>
         {err && <p role="alert" style={{ fontSize: 12, color: 'var(--red)', marginBottom: 12 }}>{err}</p>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button className="btn-ghost" onClick={onClose} disabled={saving} style={{ fontSize: 13 }}>Cancel</button>
-          <button className="btn-primary" onClick={save} disabled={saving} style={{ fontSize: 13 }}>{saving ? 'Saving…' : 'Save'}</button>
+          <button className="btn-ghost" onClick={onClose} disabled={saving}>Cancel</button>
+          <button className="btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </div>
@@ -206,8 +206,8 @@ function CostBasisModal({ target, money, privacy, onClose, onSaved }: {
         <input
           value={val} onChange={e => setVal(e.target.value)} autoFocus inputMode="decimal"
           onKeyDown={e => { if (e.key === 'Enter' && valid && parsed != null) save(); }}
-          placeholder="e.g. 12500"
-          style={{ width: '100%', marginTop: 6, marginBottom: 6, padding: '8px 10px', fontSize: 14, background: 'var(--bg)', border: `1px solid ${valid ? 'var(--border)' : '#f87171'}`, borderRadius: 8, color: 'var(--text)', boxSizing: 'border-box' }}
+          placeholder="e.g. 12,500" className="inv-input" aria-invalid={!valid}
+          style={{ width: '100%', marginTop: 6, marginBottom: 6 }}
         />
         {/* Privacy mode: no gain / loss direction or colour, only the masked amount. */}
         <p style={{ fontSize: 11, color: previewGain == null || privacy ? 'var(--muted)' : previewGain >= 0 ? 'var(--green)' : 'var(--red)', marginBottom: 18 }}>
@@ -223,8 +223,8 @@ function CostBasisModal({ target, money, privacy, onClose, onSaved }: {
             title={target.edited ? 'Remove the manual value and revert to the reported/derived basis' : 'No manual value to clear'}
             style={{ fontSize: 13, opacity: target.edited ? 1 : 0.4 }}>Clear override</button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn-ghost" onClick={onClose} disabled={saving} style={{ fontSize: 13 }}>Cancel</button>
-            <button className="btn-primary" onClick={() => save()} disabled={saving || !valid || parsed == null} style={{ fontSize: 13 }}>{saving ? 'Saving…' : 'Save'}</button>
+            <button className="btn-ghost" onClick={onClose} disabled={saving}>Cancel</button>
+            <button className="btn-primary" onClick={() => save()} disabled={saving || !valid || parsed == null}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </div>
       </div>
@@ -418,7 +418,7 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
         </div>
         {showGrid && (
           <button type="button" className={arranging ? 'btn-primary btn-sm' : 'btn-ghost btn-sm'} aria-pressed={arranging}
-            onClick={() => setArranging(a => !a)} style={{ minHeight: 32 }}
+            onClick={() => setArranging(a => !a)}
             title={arranging ? 'Finish arranging (Esc)' : 'Show the handles to reorder and resize the cards'}>
             {arranging ? 'Done' : 'Arrange'}
           </button>
@@ -453,7 +453,7 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
       {error && (
         <p role="alert" style={{ color: 'var(--red)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           Failed to load allocation: {error}
-          <button className="btn-ghost" onClick={() => refetch()} style={{ fontSize: 12, padding: '4px 12px' }}>Retry</button>
+          <button className="btn-ghost btn-sm" onClick={() => refetch()}>Retry</button>
         </p>
       )}
       {actionError && <p role="alert" style={{ color: 'var(--red)', fontSize: 13, marginBottom: 12 }}>{actionError}</p>}

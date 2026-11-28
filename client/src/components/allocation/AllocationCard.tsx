@@ -101,7 +101,7 @@ export default function AllocationCard({
         controls={(
           <button onClick={onOpenRiskProfile} className="btn-ghost btn-sm"
             title="Answer a few questions to get a recommended target allocation"
-            style={{ whiteSpace: 'nowrap', minHeight: 32 }}>
+            style={{ whiteSpace: 'nowrap' }}>
             ✦ {riskProfile ? `Risk: ${riskProfile.name}` : 'Set risk profile'}
           </button>
         )}
@@ -118,7 +118,7 @@ export default function AllocationCard({
               <div key={key} className="inv-alloc-row" role="listitem">
                 <button type="button" className={'inv-alloc-name' + (sel ? ' sel' : '')} aria-pressed={sel}
                   onClick={() => onSelectClass(sel ? null : key)}
-                  title={sel ? 'Listed in Positions — click to clear' : 'Click to list these holdings in Positions'}>
+                  title={sel ? 'Listed in Positions: click to clear' : 'Click to list these holdings in Positions'}>
                   {classLabel(key)}
                 </button>
                 <span className="inv-track" aria-hidden="true">

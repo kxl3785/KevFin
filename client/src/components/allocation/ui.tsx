@@ -140,7 +140,7 @@ export function DisclosureButton({ open, onToggle, controls, children }: {
 }) {
   return (
     <button type="button" className="btn-ghost btn-sm" aria-expanded={open} aria-controls={controls} onClick={onToggle}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, background: open ? 'var(--surface-2)' : undefined }}>
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: open ? 'var(--surface-2)' : undefined }}>
       <span aria-hidden="true" className="inv-marker">{open ? '▾' : '▸'}</span>
       {children}
     </button>

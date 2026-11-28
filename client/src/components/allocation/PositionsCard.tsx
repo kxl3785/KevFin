@@ -81,11 +81,11 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
   const estimated = h.costBasisSource === 'estimated';
   const costTitle = cb == null
     ? (editable ? 'Click to add a cost basis' : 'No cost basis available for this position')
-    : partial ? 'Partial basis — known for only some lots; gain is shown on the covered portion. Click to override.'
-    : h.costBasisSource === 'manual' ? 'Manually entered — click to edit or clear'
-    : h.costBasisSource === 'imported' ? 'Imported from a document (1099-B / statement) — click to override'
-    : estimated ? 'Estimated: shares × price on the acquisition date — a rough guess. Click to set the real value.'
-    : 'Reported by your institution — click to override';
+    : partial ? 'Partial basis: known for only some lots, so the gain is shown on the covered portion. Click to override.'
+    : h.costBasisSource === 'manual' ? 'Entered by you: click to edit or clear'
+    : h.costBasisSource === 'imported' ? 'Imported from a document (1099-B or statement): click to override'
+    : estimated ? 'Estimated: shares × price on the acquisition date, a rough guess. Click to set the real value.'
+    : 'Reported by your institution: click to override';
 
   // Fee cells: only investments have a fund fee; other assets read n/a.
   let feeCell: React.ReactNode, feeCostCell: React.ReactNode;
@@ -136,16 +136,17 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
         </td>
         <td className="l">
           <button type="button" className="inv-cell-btn edit" onClick={() => onClassify(id)}
-            title={h.overridden ? 'Manually set — click to change asset class' : 'Click to change asset class'}
-            style={{ fontSize: 12, color: h.overridden ? 'var(--accent)' : 'var(--muted)' }}>
-            {classLabel(h.assetClass)}{h.overridden ? ' •' : ''} <span aria-hidden="true" style={{ opacity: 0.5 }}>✎</span>
+            title={h.overridden ? 'Set by you: click to change the asset class' : 'Click to change the asset class'}
+            style={{ fontSize: 12 }}>
+            {classLabel(h.assetClass)}{h.overridden && <span style={{ color: 'var(--accent)' }} title="Your choice"> •</span>}
+            {' '}<span aria-hidden="true" style={{ color: 'var(--muted)' }}>✎</span>
           </button>
         </td>
         <td>{money(h.value)}</td>
         <td style={{ color: 'var(--muted)' }}>{invested && investedTotal > 0 ? `${(h.value / investedTotal * 100).toFixed(1)}%` : <small>n/a</small>}</td>
         <td>
           {editable ? (
-            <button type="button" className="inv-cell-btn" onClick={() => onEditBasis(id)} title={costTitle}
+            <button type="button" className={'inv-cell-btn' + (cb != null ? ' edit' : '')} onClick={() => onEditBasis(id)} title={costTitle}
               style={{ color: cb == null ? 'var(--accent)' : estimated ? 'var(--muted)' : 'var(--text)', fontSize: cb == null ? 12 : 13 }}>
               {cb != null ? (
                 <>
@@ -191,7 +192,7 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
                 {describable && <HoldingProfileEditor id={h.profileId ?? id} name={h.name} mix={h.profile ?? null} onSaved={onProfileSaved} />}
               </div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 96px 110px 120px', maxWidth: 560, fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.5, padding: '2px 0 4px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 96px 110px 120px', maxWidth: 560, fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.4, padding: '2px 0 4px' }}>
               <span>Account</span><span style={{ textAlign: 'right' }}>Value</span><span style={{ textAlign: 'right' }}>Cost</span><span style={{ textAlign: 'right' }}>Gain / loss</span>
             </div>
             {h.accounts.map(a => {
@@ -316,11 +317,11 @@ export default function PositionsCard({
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search symbol or name…"
-              aria-label="Search positions"
-              style={{ flex: '1 1 180px', maxWidth: 280, padding: '6px 10px', fontSize: 13 }}
+              aria-label="Search positions" className="inv-input"
+              style={{ flex: '1 1 180px', maxWidth: 280 }}
             />
             <label
-              title="For positions with no basis, estimate one from shares × the price on the acquisition date. Rough — shown as ≈ and clearly flagged."
+              title="For positions with no basis, estimate one from shares × the price on the acquisition date. Rough, so shown as ≈ and clearly flagged."
               style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--muted)', cursor: 'pointer', whiteSpace: 'nowrap' }}
             >
               <input type="checkbox" checked={estimateBasis} onChange={e => onEstimateBasis(e.target.checked)} />
@@ -338,10 +339,10 @@ export default function PositionsCard({
                   {th('name', 'Holding', true)}
                   {th('class', 'Class', true)}
                   {th('value', 'Value')}
-                  {th('value', '% invested', false, 'Share of invested money — sorts by value', false)}
+                  {th('value', '% invested', false, 'Share of invested money: sorts by value', false)}
                   {th('cost', 'Cost')}
                   {th('gain', 'Gain / loss')}
-                  {th('fee', 'Fee', false, "Sort by yearly fee — the fund's expense ratio, taken out of its value automatically")}
+                  {th('fee', 'Fee', false, "Sort by yearly fee: the fund's expense ratio, taken out of its value automatically")}
                   {th('feeCost', 'Cost / yr', false, 'Sort by what the fee costs a year at today’s balance')}
                 </tr>
               </thead>
@@ -350,14 +351,14 @@ export default function PositionsCard({
                 {hiddenCount > 0 && (
                   <tr>
                     <td colSpan={COLS} className="l">
-                      <button type="button" className="inv-link" onClick={() => setShowAll(true)} style={{ minHeight: 28 }}>Show {hiddenCount} more</button>
+                      <button type="button" className="inv-link" onClick={() => setShowAll(true)}>Show {hiddenCount.toLocaleString('en-US')} more</button>
                     </td>
                   </tr>
                 )}
                 {showAll && !filtering && inv.length > POS_LIMIT && (
                   <tr>
                     <td colSpan={COLS} className="l">
-                      <button type="button" className="inv-link" onClick={() => setShowAll(false)} style={{ minHeight: 28 }}>Show fewer</button>
+                      <button type="button" className="inv-link" onClick={() => setShowAll(false)}>Show fewer</button>
                     </td>
                   </tr>
                 )}

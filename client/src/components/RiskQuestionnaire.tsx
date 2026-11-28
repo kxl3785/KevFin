@@ -104,10 +104,10 @@ export default function RiskQuestionnaire({ initialProfile, onClose, onApply, on
               })}
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20 }}>
-              <button className="btn-ghost" onClick={() => (step === 0 ? (cancelAdvance(), onClose()) : goTo(step - 1))} style={{ fontSize: 13, padding: '8px 14px' }}>
+              <button className="btn-ghost" onClick={() => (step === 0 ? (cancelAdvance(), onClose()) : goTo(step - 1))}>
                 {step === 0 ? 'Cancel' : '← Back'}
               </button>
-              <button className="btn-ghost" disabled={answers[step] === undefined} onClick={() => goTo(step + 1)} style={{ fontSize: 13, padding: '8px 14px' }}>
+              <button className="btn-ghost" disabled={answers[step] === undefined} onClick={() => goTo(step + 1)}>
                 Next →
               </button>
             </div>
@@ -128,7 +128,7 @@ export default function RiskQuestionnaire({ initialProfile, onClose, onApply, on
               </div>
             </div>
 
-            <p style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Recommended allocation</p>
+            <p className="section-label" style={{ marginBottom: 4 }}>Recommended allocation</p>
             <p style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 10 }}>Illustrative, not financial advice.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 22 }}>
               {ASSET_CLASS_META.filter(m => profile.model[m.key] > 0).map(m => {
@@ -147,13 +147,13 @@ export default function RiskQuestionnaire({ initialProfile, onClose, onApply, on
 
             <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button className="btn-ghost" onClick={() => goTo(0)} style={{ fontSize: 13, padding: '8px 14px' }}>↺ Retake</button>
+                <button className="btn-ghost" onClick={() => goTo(0)}>↺ Retake</button>
                 {onClear && initialProfile && (
                   <button className="btn-ghost" onClick={() => { cancelAdvance(); setAnswers(QUESTIONS.map(() => undefined)); onClear(); onClose(); }}
-                    title="Remove your saved risk profile and answers" style={{ fontSize: 13, padding: '8px 14px' }}>Clear profile</button>
+                    title="Remove your saved risk profile and answers">Clear profile</button>
                 )}
               </div>
-              <button className="btn-primary" onClick={() => { onApply(profile.id); onClose(); }} style={{ fontSize: 13, padding: '8px 16px' }}>
+              <button className="btn-primary" onClick={() => { onApply(profile.id); onClose(); }}>
                 {initialProfile === profile.id ? 'Keep this profile' : 'Use this profile'}
               </button>
             </div>

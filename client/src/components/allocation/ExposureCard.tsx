@@ -124,7 +124,7 @@ function RankList({ rows, extra, money, label, showExtra, initialOpen = null }: 
       </div>
       {rows.length > LIMIT && (
         <button type="button" className="inv-link" aria-expanded={showAll} aria-controls={listId} onClick={() => setShowAll(s => !s)}
-          style={{ marginTop: 6, minHeight: 28 }}>
+          style={{ marginTop: 6 }}>
           {showAll ? 'Show fewer' : `Show all ${rows.length.toLocaleString('en-US')}`}
         </button>
       )}
