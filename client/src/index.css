@@ -869,9 +869,9 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 /* Stat tiles: label, big value, one sub-line. Labels wrap, never ellipsise. */
 .fc-tiles { display: grid; gap: 12px; margin-top: 16px; grid-template-columns: repeat(var(--fc-cols, 4), minmax(0, 1fr)); }
 .fc-tile { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-width: 0; }
-.fc-tile-label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.fc-tile-label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; font-weight: 500; line-height: 1.35; color: var(--muted); }
 .fc-tile-label > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.fc-tile-value { margin: 6px 0 0; font-size: 22px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.fc-tile-value { margin: 6px 0 0; font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .fc-tile-sub { margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 @container (max-width: 640px) { .fc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 481px) and (max-width: 640px) { .fc-tiles.fc-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -960,7 +960,8 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
   transition: opacity 0.2s;
 }
-.fc-kpi-label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; line-height: 1.35; color: var(--muted); min-height: 18px; }
+/* Labels and values on the Investments tiles' scale (.inv-kpi: 12px/500 labels, -0.4px values). */
+.fc-kpi-label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 500; line-height: 1.35; color: var(--muted); min-height: 18px; }
 .fc-kpi-label > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .fc-kpi-value { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.15; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fc-kpi.hero .fc-kpi-value { font-size: 36px; letter-spacing: -1px; }
@@ -1157,7 +1158,7 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
   overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .fc-plan-tabs::-webkit-scrollbar { display: none; }
 .fc-plan-tab { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 5px 6px;
-  border: none; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  border: none; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .fc-plan-tab:hover { color: var(--text); }
 .fc-plan-tab[aria-selected="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border), inset 0 -2px 0 var(--accent); }
 /* Inside the scrolling strip an outer ring would be clipped. */

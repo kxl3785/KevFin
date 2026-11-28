@@ -1766,19 +1766,19 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               ) : (<>
                 {/* Income: choose $ amount or % change */}
                 {editingEvent.type === 'income' && (
-                  <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                  <div className="seg" role="group" aria-label="Income change as" style={{ marginBottom: 8 }}>
                     {([['$ amount', false], ['% change', true]] as [string, boolean][]).map(([lbl, v]) => (
-                      <button key={lbl} onClick={() => updateEvent(editingEvent.id, { isPct: v })}
-                        className={((editingEvent.isPct ?? false) === v ? 'btn-primary' : 'btn-ghost') + ' btn-sm'}>{lbl}</button>
+                      <button key={lbl} type="button" aria-pressed={(editingEvent.isPct ?? false) === v} onClick={() => updateEvent(editingEvent.id, { isPct: v })}
+                        className={'seg-btn' + ((editingEvent.isPct ?? false) === v ? ' active' : '')}>{lbl}</button>
                     ))}
                   </div>
                 )}
                 {/* One-time: purchase (cash out) vs sale / windfall (cash in) */}
                 {editingEvent.type === 'oneTime' && (
-                  <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                  <div className="seg" role="group" aria-label="Money out or in" style={{ marginBottom: 8 }}>
                     {([['💸 Purchase', false], ['💰 Sale (money in)', true]] as [string, boolean][]).map(([lbl, v]) => (
-                      <button key={lbl} onClick={() => updateEvent(editingEvent.id, { isSale: v })}
-                        className={((editingEvent.isSale ?? false) === v ? 'btn-primary' : 'btn-ghost') + ' btn-sm'}>{lbl}</button>
+                      <button key={lbl} type="button" aria-pressed={(editingEvent.isSale ?? false) === v} onClick={() => updateEvent(editingEvent.id, { isSale: v })}
+                        className={'seg-btn' + ((editingEvent.isSale ?? false) === v ? ' active' : '')}>{lbl}</button>
                     ))}
                   </div>
                 )}
@@ -2287,11 +2287,13 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 <div style={rowStyle}>
                   <span style={{ fontSize: 13, color: 'var(--muted)' }}>You cover</span>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    {([['Full', 1], ['Partial', 0.5]] as [string, number][]).map(([lbl, v]) => {
-                      const active = lbl === 'Full' ? A.gradCoverage >= 1 : A.gradCoverage < 1;
-                      return <button key={lbl} className={(active ? 'btn-primary' : 'btn-ghost') + ' btn-sm'}
-                        onClick={() => setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, gradCoverage: v }))}>{lbl}</button>;
-                    })}
+                    <div className="seg" role="group" aria-label="You cover">
+                      {([['Full', 1], ['Partial', 0.5]] as [string, number][]).map(([lbl, v]) => {
+                        const active = lbl === 'Full' ? A.gradCoverage >= 1 : A.gradCoverage < 1;
+                        return <button key={lbl} type="button" aria-pressed={active} className={'seg-btn' + (active ? ' active' : '')}
+                          onClick={() => setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, gradCoverage: v }))}>{lbl}</button>;
+                      })}
+                    </div>
                     {A.gradCoverage < 1 && <NumberInput value={A.gradCoverage * 100} suffix="%" width={58} required={false}
                       onCommit={n => setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, gradCoverage: Math.max(0, Math.min(1, n / 100)) }))} />}
                   </div>

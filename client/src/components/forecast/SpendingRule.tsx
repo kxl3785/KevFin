@@ -59,19 +59,12 @@ export default function SpendingRule({ rule, onChange, paths, historical }: {
           Spending in retirement
           <Tip label="About retirement spending rules" width={300} text="How your everyday spending reacts to the markets once everyone has retired. Only that everyday spending moves; mortgage and home costs, kids, college and life events stay as planned. “Guardrails” is a simplified Guyton–Klinger rule: spending is cut or raised when the share of savings you spend each year drifts past a band (it does not skip the inflation raise after a down year). “Share of savings” is a percent-of-portfolio rule. Estimates for planning, not advice." />
         </legend>
-        <div role="radiogroup" aria-label="Spending in retirement" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div className="seg" role="group" aria-label="Spending in retirement">
           {KINDS.map(k => {
             const on = rule.kind === k;
             return (
-              <label key={k} style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', minHeight: 32,
-                border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'var(--accent-dim)' : 'transparent',
-                color: on ? 'var(--text)' : 'var(--muted)', borderRadius: 999, padding: '0 12px', fontWeight: on ? 600 : 400,
-              }}>
-                <input type="radio" name={`${uid}-rule`} value={k} checked={on} onChange={() => onChange({ ...rule, kind: k })}
-                  style={{ width: 'auto', margin: 0 }} />
-                {RULE_LABELS[k]}
-              </label>
+              <button key={k} type="button" aria-pressed={on} className={'seg-btn' + (on ? ' active' : '')}
+                onClick={() => onChange({ ...rule, kind: k })}>{RULE_LABELS[k]}</button>
             );
           })}
         </div>
