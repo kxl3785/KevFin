@@ -136,7 +136,10 @@ export interface RealEstateLot { id: number; address: string; equity: number; ex
 //    weights that sum past 100% are scaled to its value.
 // 3: share classes of one company listed abroad are one stock row
 //    (companyIdentity.ts R4: INVE-A / INVE-B, MAERSK-A / MAERSK-B); an
-//    estimate lists the positions it could not estimate (estimateMisses).
+//    estimate lists the positions it could not estimate (estimateMisses);
+//    a fund's sector weights place every dollar once (sectorShares); a bond
+//    fund held directly follows its published split (bondFundSplit), and a
+//    split read from a holdings list spreads the list's gap in proportion.
 export const ALLOCATION_FORMAT = 3;
 export interface Allocation {
   total: number;
@@ -266,9 +269,15 @@ const KIND_CLASS: Record<NonNullable<Constituent['kind']>, string> = { bond: 'Bo
 
 // A fund's stock / bond / cash / other split: from a full holdings list's
 // non-stock rows when it has any, else from Yahoo's split, else unknown (null).
+// A list that covers less than all of the fund (BND's adds to 99.9%) has the
+// gap spread in proportion, as the asset-class and region views spread it;
+// counting the gap as stock put $18 of a bond fund in no bond figure, so Bond
+// quality and the sectors disagreed with the asset classes.
 export function nonStockSplit(deepHoldings: Constituent[] | null, comp: FundComposition | null): FundComposition | null {
   if (deepHoldings?.some(h => h.kind)) {
-    const sum = (k: string) => deepHoldings.filter(h => h.kind === k).reduce((s, h) => s + h.percent, 0);
+    const covered = deepHoldings.reduce((s, h) => s + h.percent, 0);
+    const scale = covered > 0 && covered < 1 ? 1 / covered : 1;
+    const sum = (k: string) => deepHoldings.filter(h => h.kind === k).reduce((s, h) => s + h.percent, 0) * scale;
     const bond = sum('bond'), cash = sum('cash'), other = sum('other');
     return { stock: Math.max(0, 1 - bond - cash - other), bond, cash, other };
   }
@@ -286,6 +295,19 @@ export function nonStockSplit(deepHoldings: Constituent[] | null, comp: FundComp
 export function capAtWhole(list: Constituent[]): Constituent[] {
   const sum = list.reduce((s, h) => s + h.percent, 0);
   return sum > 1 ? list.map(h => ({ ...h, percent: h.percent / sum })) : list;
+}
+
+// A fund's sector weights (Yahoo's, for its stock part) as shares that place
+// every dollar once. They are rounded, so they rarely sum to exactly 1: VTI's,
+// VXUS's and DFEMX's left about $3 of the demo's stocks in no sector. Over 1,
+// every weight is scaled down alike (as capAtWhole does for holdings); under
+// 1, the gap is returned as `rest`, which the caller puts in the fund's "Cash /
+// Other" bucket so the sectors add to the fund's value. Pure.
+export function sectorShares(weights: Record<string, number>): { weights: [string, number][]; rest: number } {
+  const list = Object.entries(weights).filter(([, w]) => Number.isFinite(w) && w > 0);
+  const sum = list.reduce((s, [, w]) => s + w, 0);
+  if (sum > 1) return { weights: list.map(([k, w]) => [k, w / sum]), rest: 0 };
+  return { weights: list, rest: 1 - sum };
 }
 
 function addNonStock(map: Map<string, Map<string, number>>, split: FundComposition, label: string, value: number, names: { bond: string; cash: string; other: string }) {
@@ -644,6 +666,12 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
         ['Bonds', 'Commodities / Alternatives'].includes(fallbackSector(guessSym, guessName, false)));
     // A bond fund's split is all there is to know about it for these views.
     if (holdingRow.lookThrough === 'split' && nonEquityFund) holdingRow.lookThrough = 'full';
+    // A bond fund held directly (BND) whose split is published follows that
+    // split in the sectors and asset classes, as a holding described as it
+    // does and as Bond quality always has: its cash part is cash. By name
+    // alone it was all bonds there ($19,000) while Bond quality counted its
+    // bond part ($18,811).
+    const bondFundSplit = nonEquityFund && !!split && !described && broadNonEquity(r.displaySymbol, r.name) === 'Bonds';
 
     // A listed company held directly (BRK-B), opened into its 13F stocks; and a
     // fund's Yahoo top holdings with any such company opened the same way.
@@ -658,7 +686,7 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
     // the rest goes to Bonds / Cash / Commodities.
     if (r.isCrypto) {
       add(sectorMap, 'Crypto', label, r.value);
-    } else if (nonEquityFund && described && split) {
+    } else if (nonEquityFund && split && (described || bondFundSplit)) {
       // A holding the user described (QQQ described as "BND") follows the
       // description, as its asset classes, tax location and bond quality do:
       // the described fund's own bond / cash / other split. Placing it by its
@@ -670,7 +698,9 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
       add(sectorMap, fallbackSector(guessSym, guessName, false), label, r.value);
     } else if (meta?.sectorWeightings) {
       const stockShare = split ? split.stock : 1;
-      for (const [sector, w] of Object.entries(meta.sectorWeightings)) add(sectorMap, sector, label, r.value * stockShare * w);
+      const shares = sectorShares(meta.sectorWeightings);
+      for (const [sector, w] of shares.weights) add(sectorMap, sector, label, r.value * stockShare * w);
+      if (shares.rest > 0) add(sectorMap, 'Cash / Other', label, r.value * stockShare * shares.rest);
       if (split) addNonStock(sectorMap, split, label, r.value, { bond: 'Bonds', cash: 'Cash / Other', other: 'Commodities / Alternatives' });
       moveListedSectors(deepHoldings ?? topHoldings ?? [], label, r.value);
     } else if (meta?.sector) {
@@ -797,7 +827,7 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
     } else if (extra && !described) {
       add(assetMap, extra, label, r.value);
       primaryClass = extra;
-    } else if (ne && !described && meta?.quoteType !== 'EQUITY') {
+    } else if (ne && !described && !bondFundSplit && meta?.quoteType !== 'EQUITY') {
       // Name patterns only classify funds — a single stock named e.g. "Treasury
       // Wine Estates" or "Goldman Sachs" falls through to the equity branches.
       add(assetMap, ne, label, r.value);

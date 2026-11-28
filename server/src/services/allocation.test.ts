@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { broadNonEquity, fallbackSector, looksInternational, looksDomesticEquityFund, lookThroughNotice, estimateEligibility, bondHolding, sortBondHoldings, bondRatings, type RatedBondFund } from './allocation.js';
+import { broadNonEquity, fallbackSector, looksInternational, looksDomesticEquityFund, lookThroughNotice, estimateEligibility, sectorShares, bondHolding, sortBondHoldings, bondRatings, type RatedBondFund } from './allocation.js';
 
 describe('allocation name classification', () => {
   // "Treasury Wine Estates" still matches by name; getAllocation guards that by
@@ -145,5 +145,27 @@ describe('estimateEligibility (which positions "Estimate missing" can price)', (
   it('a position with a basis already needs none', () => {
     expect(estimateEligibility({ ...base, lotsWithBasis: 1 })).toBeNull();
     expect(estimateEligibility({ ...base, hasOverride: true })).toBeNull();
+  });
+});
+
+describe('sectorShares (sector weights that do not sum to 1)', () => {
+  const total = (r: ReturnType<typeof sectorShares>) => r.weights.reduce((s, [, w]) => s + w, 0) + r.rest;
+  it('under 1: the weights stay as published and the gap is returned to place in Cash / Other', () => {
+    // VTI-like weights summing to 0.99996: $91,651 of it left $3.67 in no sector.
+    const r = sectorShares({ technology: 0.35, financial_services: 0.13, healthcare: 0.1, industrials: 0.41996 });
+    expect(r.weights.find(([k]) => k === 'technology')![1]).toBe(0.35);
+    expect(r.rest).toBeCloseTo(0.00004, 12);
+    expect(total(r)).toBeCloseTo(1, 12);
+  });
+  it('over 1: every weight is scaled down alike, nothing left over', () => {
+    const r = sectorShares({ a: 0.6, b: 0.402 });
+    expect(r.rest).toBe(0);
+    expect(r.weights[0][1]).toBeCloseTo(0.6 / 1.002, 12);
+    expect(total(r)).toBeCloseTo(1, 12);
+  });
+  it('ignores zero, negative and non-finite weights', () => {
+    const r = sectorShares({ a: 0.5, b: -0.1, c: NaN, d: 0 });
+    expect(r.weights).toEqual([['a', 0.5]]);
+    expect(r.rest).toBe(0.5);
   });
 });
