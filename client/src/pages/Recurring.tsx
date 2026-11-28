@@ -3,9 +3,10 @@ import { createPortal } from 'react-dom';
 import { useApi } from '../hooks/useApi.ts';
 import TopNav, { type View } from '../components/TopNav.tsx';
 import MerchantIcon from '../components/MerchantIcon.tsx';
+import { CategoryChip, type PickerGroup } from '../components/CategoryPicker.tsx';
 import { parseNumOrNull } from '../lib/parseNum.ts';
 import { fmtMoney } from '../lib/format.ts';
-import { fmtTxnDate, rowProps, useEscapeKey } from '../lib/budgetUi.ts';
+import { fmtTxnAmount, fmtTxnDate, rowProps, useEscapeKey } from '../lib/budgetUi.ts';
 import { nextChargeDate, lastChargeRise } from '../lib/recurringSchedule.ts';
 
 interface RecurringItem {
@@ -49,33 +50,6 @@ interface RecurringSuggestion {
 
 interface RecurringResponse { items: RecurringItem[]; suggestions: RecurringSuggestion[] }
 
-// Colors keyed by the new taxonomy's subcategories (grouped by hue).
-const CATEGORY_COLORS: Record<string, string> = {
-  'Mortgage': 'var(--red)', 'Rent': '#6c8fff', 'Home Improvement': '#6c8fff', 'Home Services': '#6c8fff',
-  'Gas & Electric': 'var(--amber)', 'Water': '#38bdf8', 'Internet & Phone': 'var(--amber)', 'Subscriptions': 'var(--accent)',
-  'Insurance': '#2dd4bf', 'Financial Fees': '#2dd4bf', 'Taxes': '#2dd4bf',
-  'Medical': '#34d399', 'Fitness': '#34d399',
-  'Entertainment & Recreation': '#f472b6', 'Travel & Vacation': '#38bdf8', 'Personal': '#38bdf8',
-  'Restaurants & Bars': '#fb923c', 'Coffee Shops': '#fb923c', 'Groceries': '#4ade80',
-  'Auto Payment': '#a78bfa', 'Gas': '#a78bfa', 'Parking & Tolls': '#a78bfa', 'Taxi & Ride Shares': '#a78bfa',
-  'Shopping': '#fbbf24', 'Clothing': '#fbbf24', 'Electronics': '#fbbf24',
-  'Child Care': '#fb923c', 'Charity': '#c084fc', 'Gifts': '#c084fc',
-};
-
-function catColor(cat: string) {
-  return CATEGORY_COLORS[cat] ?? 'var(--muted)';
-}
-
-// Tinted fill + border for a category pill. Uses color-mix rather than appending a
-// hex alpha ("#rrggbb22"): several colours above are var(--…), and "var(--red)22"
-// is invalid CSS, which left those pills as bare text.
-function catPill(cat: string) {
-  const c = catColor(cat);
-  // The text leans toward the theme's own text colour: the raw hue alone was
-  // unreadable on the light themes (a pale green on white).
-  return { background: `color-mix(in srgb, ${c} 13%, transparent)`, color: `color-mix(in srgb, ${c} 55%, var(--text))`, border: `1px solid color-mix(in srgb, ${c} 27%, transparent)` };
-}
-
 const fmtDate = fmtTxnDate;
 
 // Categories a recurring cost can't belong to: internal moves and income.
@@ -98,11 +72,12 @@ function AnnualTag() {
   );
 }
 
-export default function Recurring({ onNavigate, privacy, onTogglePrivacy, embedded }: {
+export default function Recurring({ onNavigate, privacy, onTogglePrivacy, embedded, groups }: {
   onNavigate: (v: View) => void;
   privacy: boolean;
   onTogglePrivacy: () => void;
   embedded?: boolean;
+  groups?: PickerGroup[]; // the budget taxonomy, for the category pills' colours and emoji
 }) {
   const { data, loading, error, refetch } = useApi<RecurringResponse>('/api/recurring');
   // Individual bills keep their cents; the totals are whole dollars.
@@ -200,7 +175,7 @@ export default function Recurring({ onNavigate, privacy, onTogglePrivacy, embedd
     <>
       {!embedded && (
         <div style={{ marginBottom: 24 }}>
-          <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.5px' }}>Recurring Costs</h1>
+          <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.5px' }}>Recurring costs</h1>
           <p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 4 }}>
             Subscriptions, memberships, utilities and other recurring charges from the past 13 months.
           </p>
@@ -217,6 +192,7 @@ export default function Recurring({ onNavigate, privacy, onTogglePrivacy, embedd
           {suggestions.length > 0 && (
             <SuggestionsSection
               suggestions={suggestions}
+              groups={groups}
               money={money}
               busy={busy}
               onConfirm={confirmSuggestion}
@@ -226,30 +202,20 @@ export default function Recurring({ onNavigate, privacy, onTogglePrivacy, embedd
           )}
 
           {/* Filters */}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input
+          {/* Filters: the same search box and chips as the Transactions tab. */}
+          <div className="bud-filters" role="group" aria-label="Filter recurring costs" style={{ marginBottom: 20 }}>
+            <input type="search" className={`bud-fchip bud-search${q ? ' on' : ''}`}
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search merchant or category…"
-              style={{ flex: '0 1 240px', padding: '6px 10px', fontSize: 13 }}
+              placeholder="Search…"
+              aria-label="Search merchant or category"
             />
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {allCats.map(c => (
-                <button
-                  key={c}
-                  onClick={() => setCatFilter(c)}
-                  style={{
-                    fontSize: 12, padding: '4px 10px', borderRadius: 14,
-                    background: catFilter === c ? 'var(--accent-fill)' : 'var(--surface)',
-                    color: catFilter === c ? 'var(--on-accent)' : 'var(--muted)',
-                    border: '1px solid var(--border)',
-                    cursor: 'pointer',
-                  }}
-                >{c}</button>
-              ))}
-            </div>
-            <button className="btn-primary" onClick={() => (adding ? setAdding(false) : openAdd())}
-              style={{ marginLeft: 'auto', fontSize: 13, padding: '6px 12px' }}>
+            {allCats.map(c => (
+              <button key={c} type="button" className={`bud-fchip${catFilter === c ? ' on' : ''}`} aria-pressed={catFilter === c}
+                onClick={() => setCatFilter(c)}>{c}</button>
+            ))}
+            <button className="btn-primary btn-sm" onClick={() => (adding ? setAdding(false) : openAdd())}
+              style={{ marginLeft: 'auto' }}>
               {adding ? 'Cancel' : '+ Add recurring'}
             </button>
           </div>
@@ -276,7 +242,7 @@ export default function Recurring({ onNavigate, privacy, onTogglePrivacy, embedd
                 Fixed / committed
               </label>
               <button className="btn-primary" disabled={busy || !form.payee.trim() || !((parseNumOrNull(form.amount) ?? 0) > 0)}
-                onClick={submitAdd} style={{ fontSize: 13, padding: '6px 14px' }}>
+                onClick={submitAdd}>
                 {busy ? 'Adding…' : 'Add'}
               </button>
             </div>
@@ -286,8 +252,9 @@ export default function Recurring({ onNavigate, privacy, onTogglePrivacy, embedd
           {filtered.length > 0 && (
             <Section
               title={`Recurring costs${isFiltered ? ' (filtered)' : ''}`}
-              subtitle={`${isFiltered ? `${filtered.length} of ${items.length}` : filtered.length} bills, subscriptions and memberships. Click an amount to edit it.`}
+              subtitle={`${isFiltered ? `${filtered.length} of ${items.length}` : filtered.length} subscriptions, memberships and other regular charges. Click an amount to edit it.`}
               items={filtered}
+              groups={groups}
               money={money}
               privacy={privacy}
               moneyWhole={moneyWhole}
@@ -308,18 +275,19 @@ export default function Recurring({ onNavigate, privacy, onTogglePrivacy, embedd
         <EntryDetail entry={detail.entry} money={money} onClose={() => setDetail(null)}>
           {detail.kind === 'suggestion' ? (
             <>
-              <button className="btn-ghost" style={{ fontSize: 13, padding: '6px 16px' }}
+              <button className="btn-ghost"
                 onClick={() => { removeItem(detail.entry.merchant); setDetail(null); }}>Dismiss</button>
-              <button className="btn-primary" disabled={busy} style={{ fontSize: 13, padding: '6px 16px' }}
+              <button className="btn-primary" disabled={busy}
                 onClick={() => { confirmSuggestion(detail.entry); setDetail(null); }}>
                 {busy ? 'Adding…' : 'Confirm recurring'}
               </button>
             </>
           ) : (
             <>
-              <button className="btn-ghost" style={{ fontSize: 13, padding: '6px 16px' }}
+              {/* Removing hides (or deletes) the item, so it reads as destructive. */}
+              <button className="btn-danger-text"
                 onClick={() => { if (confirmRemove(detail.entry)) { removeItem(detail.entry.merchant); setDetail(null); } }}>Remove from recurring</button>
-              <button className="btn-ghost" style={{ fontSize: 13, padding: '6px 16px' }}
+              <button className="btn-ghost"
                 onClick={() => setDetail(null)}>Close</button>
             </>
           )}
@@ -341,8 +309,9 @@ export default function Recurring({ onNavigate, privacy, onTogglePrivacy, embedd
 // Ambiguous / edge-case candidates surfaced at the top for one-tap triage:
 // confirm (start tracking it) or dismiss (hide it). Each carries a plain-language
 // reason so the user understands why it's only a maybe.
-function SuggestionsSection({ suggestions, money, busy, onConfirm, onDismiss, onInspect }: {
+function SuggestionsSection({ suggestions, groups, money, busy, onConfirm, onDismiss, onInspect }: {
   suggestions: RecurringSuggestion[];
+  groups?: PickerGroup[];
   money: (n: number) => string;
   busy: boolean;
   onConfirm: (s: RecurringSuggestion) => void;
@@ -352,9 +321,9 @@ function SuggestionsSection({ suggestions, money, busy, onConfirm, onDismiss, on
   // Stop a click on an action button from also opening the detail box.
   const stop = (e: React.MouseEvent) => e.stopPropagation();
   return (
-    <div style={{ background: 'var(--surface)', border: '1px solid var(--amber)', borderRadius: 12, padding: 20, marginBottom: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4, gap: 8, flexWrap: 'wrap' }}>
-        <h2 style={{ fontSize: 16, fontWeight: 600 }}>Possibly recurring{suggestions.length > 1 ? ` · ${suggestions.length}` : ''}</h2>
+    <div className="db-card" style={{ borderColor: 'var(--amber)', marginBottom: 24 }}>
+      <div className="db-head" style={{ marginBottom: 4 }}>
+        <h2>Possibly recurring{suggestions.length > 1 ? ` · ${suggestions.length}` : ''}</h2>
         <span style={{ fontSize: 12, color: 'var(--muted)' }}>Click a row for details</span>
       </div>
       <p style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 16 }}>
@@ -367,14 +336,11 @@ function SuggestionsSection({ suggestions, money, busy, onConfirm, onDismiss, on
             {...rowProps(() => onInspect(s))}
             title="View the charges behind this suggestion"
             style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: '1px solid var(--border)', cursor: 'pointer' }}>
-            <MerchantIcon merchant={s.merchant} label={s.payee} size={28} />
+            <MerchantIcon merchant={s.merchant} label={s.payee} size={24} />
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.payee}</span>
-                <span style={{
-                  fontSize: 11, padding: '2px 8px', borderRadius: 10,
-                  ...catPill(s.category),
-                }}>{s.category}</span>
+                <span style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.payee}</span>
+                <CategoryChip category={s.category} groups={groups} />
                 <span style={{
                   fontSize: 9, padding: '1px 6px', borderRadius: 9, textTransform: 'uppercase', letterSpacing: 0.4,
                   color: s.confidence === 'medium' ? 'var(--amber)' : 'var(--muted)',
@@ -387,11 +353,10 @@ function SuggestionsSection({ suggestions, money, busy, onConfirm, onDismiss, on
               </p>
             </div>
             <span style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap' }}>~{money(s.monthlyAvg)}/mo</span>
-            <button className="btn-primary" disabled={busy} onClick={e => { stop(e); onConfirm(s); }}
-              title="Track this as recurring" style={{ fontSize: 12, padding: '5px 10px' }}>Confirm</button>
-            <button onClick={e => { stop(e); onDismiss(s.merchant); }} title="Dismiss — not recurring"
-              aria-label={`Dismiss ${s.payee}`}
-              style={{ background: 'transparent', border: 'none', color: 'var(--muted)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: 0 }}>×</button>
+            <button className="btn-primary btn-sm" disabled={busy} onClick={e => { stop(e); onConfirm(s); }}
+              title="Track this as recurring">Confirm</button>
+            <button type="button" className="rec-remove" onClick={e => { stop(e); onDismiss(s.merchant); }} title="Dismiss: not recurring"
+              aria-label={`Dismiss ${s.payee}`}>×</button>
           </div>
         ))}
       </div>
@@ -410,6 +375,7 @@ function EntryDetail({ entry: e, money, onClose, children }: {
   children: React.ReactNode; // footer action buttons
 }) {
   const txns = e.transactions ?? [];
+  const hidden = money(1).includes('•'); // privacy mode: the amounts stay masked
   const sugg = 'reason' in e ? e : null; // suggestion-only fields
   const rate = e.annual ? `billed annually · ~${money(e.monthlyAvg * 12)}/yr → ~${money(e.monthlyAvg)}/mo` : `~${money(e.monthlyAvg)}/mo`;
   const sub = e.occurrences
@@ -451,22 +417,22 @@ function EntryDetail({ entry: e, money, onClose, children }: {
         {/* The charges behind it */}
         <div style={{ padding: '12px 20px' }}>
           {txns.length === 0 ? (
-            <p style={{ fontSize: 13, color: 'var(--muted)' }}>Added manually — no charge history.</p>
+            <p style={{ fontSize: 13, color: 'var(--muted)' }}>Added manually: no charge history.</p>
           ) : (
             <>
               <p style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
                 {txns.length} recent {txns.length === 1 ? 'charge' : 'charges'}
               </p>
+              {/* Each charge is a transaction, so it is signed (costs arrive
+                  positive); the date column is fixed so the accounts line up. */}
               {txns.map((t, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, padding: '7px 0', borderBottom: '1px solid var(--border)', fontSize: 13 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <span>{fmtDate(t.date)}</span>
-                    {t.account && <span style={{ color: 'var(--muted)', fontSize: 11, marginLeft: 8 }}>{t.account}</span>}
-                    {t.payee && t.payee.toLowerCase() !== e.payee.toLowerCase() && (
-                      <span style={{ color: 'var(--muted)', fontSize: 11, marginLeft: 8, overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.payee}</span>
-                    )}
-                  </div>
-                  <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(t.amount)}</span>
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: '84px minmax(0, 1fr) auto', alignItems: 'baseline', gap: 8, padding: '7px 0', borderBottom: '1px solid var(--border)', fontSize: 13 }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>{fmtDate(t.date)}</span>
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--muted)', fontSize: 11 }}>
+                    {t.account}
+                    {t.payee && t.payee.toLowerCase() !== e.payee.toLowerCase() && <span style={{ marginLeft: 8 }}>{t.payee}</span>}
+                  </span>
+                  <span style={{ fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{hidden ? money(t.amount) : fmtTxnAmount(-t.amount)}</span>
                 </div>
               ))}
             </>
@@ -483,10 +449,11 @@ function EntryDetail({ entry: e, money, onClose, children }: {
   );
 }
 
-function Section({ title, subtitle, items, money, moneyWhole, privacy, onRemove, onInspect, onEditAmount, onResetAmount }: {
+function Section({ title, subtitle, items, groups, money, moneyWhole, privacy, onRemove, onInspect, onEditAmount, onResetAmount }: {
   title: string;
   subtitle: string;
   items: RecurringItem[];
+  groups?: PickerGroup[];
   money: (n: number) => string;
   moneyWhole: (n: number) => string;
   privacy: boolean;
@@ -497,7 +464,7 @@ function Section({ title, subtitle, items, money, moneyWhole, privacy, onRemove,
 }) {
   const monthlyTotal = items.reduce((s, i) => s + i.monthlyAvg, 0);
   // Merchant | Next | Usually (per month) | Last | Per year | Category | ×
-  const GRID = 'minmax(0, 3fr) 86px 1fr 1fr 1fr 110px 28px';
+  // (the grid is .rec-grid in index.css; two lines per row on a phone)
   const today = new Date().toISOString().slice(0, 10);
 
   // Amount editing happens in a small popover anchored to the clicked amount cell.
@@ -508,9 +475,9 @@ function Section({ title, subtitle, items, money, moneyWhole, privacy, onRemove,
   };
 
   return (
-    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20, marginBottom: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 600 }}>{title}</h2>
+    <div className="db-card" style={{ marginBottom: 20 }}>
+      <div className="db-head" style={{ alignItems: 'baseline', marginBottom: 4 }}>
+        <h2>{title}</h2>
         {/* The total, folded into the header: a month and a year of these bills. */}
         <span style={{ fontSize: 13, color: 'var(--muted)' }}>
           <b style={{ fontSize: 20, color: 'var(--text)' }}>{moneyWhole(monthlyTotal)}</b> / mo · {moneyWhole(monthlyTotal * 12)} / yr
@@ -518,10 +485,8 @@ function Section({ title, subtitle, items, money, moneyWhole, privacy, onRemove,
       </div>
       <p style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 16 }}>{subtitle}</p>
 
-      {/* Scroll the table sideways on a phone so the amount columns keep a legible
-          width instead of wrapping the dollar figures. */}
-      <div className="scroll-x"><div className="tbl-scroll" style={{ ['--tbl-min']: '720px' } as React.CSSProperties}>
-      <div style={{ display: 'grid', gridTemplateColumns: GRID, gap: 8, fontSize: 11, color: 'var(--muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
+      <div className="rec-list">
+      <div className="rec-grid rec-head">
         <span>Merchant</span>
         <span title="When the next charge is expected: one billing cycle after the last one">Next</span>
         <span style={{ textAlign: 'right' }} title="The usual monthly amount (yearly bills spread over 12 months). Click one to edit it.">Usually</span>
@@ -540,9 +505,9 @@ function Section({ title, subtitle, items, money, moneyWhole, privacy, onRemove,
         <div key={item.merchant}
           {...rowProps(() => onInspect(item))}
           title="View the charges behind this item"
-          style={{ display: 'grid', gridTemplateColumns: GRID, gap: 8, alignItems: 'center', fontSize: 13, padding: '8px 0', borderBottom: '1px solid var(--border)', cursor: 'pointer' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <MerchantIcon merchant={item.merchant} label={item.payee} size={28} />
+          className="rec-grid">
+          <div className="rec-merchant" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <MerchantIcon merchant={item.merchant} label={item.payee} size={24} />
             <div style={{ minWidth: 0 }}>
               <p style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.payee}</span>
@@ -554,43 +519,38 @@ function Section({ title, subtitle, items, money, moneyWhole, privacy, onRemove,
               </p>
             </div>
           </div>
-          <span style={{ whiteSpace: 'nowrap', color: next?.late ? 'var(--muted)' : 'var(--text)' }}
+          <span className="rec-next" style={{ whiteSpace: 'nowrap', color: next?.late ? 'var(--muted)' : 'var(--text)' }}
             title={next ? (next.late ? `Expected ${fmtDate(next.date)}, but no charge has shown up since` : `Expected around ${fmtDate(next.date)}`) : 'Not enough charges to tell'}>
             {next ? fmtDate(next.date) : '—'}
             {next?.late && <span style={{ display: 'block', fontSize: 10, color: 'var(--amber)' }}>not seen yet</span>}
           </span>
           {privacy ? (
-            <span style={{ textAlign: 'right', fontWeight: 600 }}>{money(item.monthlyAvg)}</span>
+            <span className="rec-usual rec-num" style={{ fontWeight: 600 }}>{money(item.monthlyAvg)}</span>
           ) : (
             <button type="button" onClick={e => openEdit(item, e)}
-              title="Click to edit the monthly amount"
-              style={{ background: 'transparent', padding: 0, font: 'inherit', color: 'inherit', justifySelf: 'end', textAlign: 'right', fontWeight: 600, cursor: 'text', borderBottom: '1px dashed var(--border)' }}
-            >{money(item.monthlyAvg)}{item.edited && <span title="You changed this from the detected amount — open it to reset"> ✎</span>}</button>
+              title="Click to edit the monthly amount" className="rec-usual rec-num inv-cell-btn edit"
+              style={{ justifySelf: 'end', fontWeight: 600, cursor: 'text' }}
+            >{money(item.monthlyAvg)}{item.edited && <span title="You changed this from the detected amount. Open it to reset"> ✎</span>}</button>
           )}
           {/* An annual bill's last charge is the whole year's payment, not a monthly figure. */}
-          <span style={{ textAlign: 'right', color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+          <span className="rec-last rec-num" style={{ color: 'var(--muted)' }}>
             {!hasCharges ? '—' : item.annual ? `${money(item.lastAmount)}/yr` : money(item.lastAmount)}
             {rise && (
               <span style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--red)' }}
                 title={`The last charge was ${Math.round(rise.pct * 100)}% above the usual ${money(rise.usual)}`}>▲ {Math.round(rise.pct * 100)}%</span>
             )}
           </span>
-          <span style={{ textAlign: 'right', color: 'var(--muted)', whiteSpace: 'nowrap' }}>{moneyWhole(item.monthlyAvg * 12)}</span>
-          <span style={{
-            fontSize: 11, padding: '2px 8px', borderRadius: 10, textAlign: 'center',
-            ...catPill(item.category),
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}>{item.category}</span>
-          <button
+          <span className="rec-year rec-num" style={{ color: 'var(--muted)' }}>{moneyWhole(item.monthlyAvg * 12)}</span>
+          <span className="rec-cat"><CategoryChip category={item.category} groups={groups} /></span>
+          <button type="button" className="rec-remove"
             onClick={e => { e.stopPropagation(); onRemove(item); }}
             title={item.manual ? 'Delete this manual item' : 'Remove from recurring (hide)'}
             aria-label={`Remove ${item.payee}`}
-            style={{ background: 'transparent', border: 'none', color: 'var(--muted)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: 0 }}
           >×</button>
         </div>
         );
       })}
-      </div></div>
+      </div>
 
       {edit && (
         <AmountEditPopover
@@ -656,15 +616,15 @@ function AmountEditPopover({ item, rect, money, onSave, onReset, onClose }: {
         </div>
 
         {item.edited && (
-          <button onMouseDown={e => e.preventDefault()} onClick={onReset}
-            style={{ width: '100%', fontSize: 12, padding: '7px', borderRadius: 8, background: 'transparent', border: '1px solid var(--border)', color: 'var(--muted)', cursor: 'pointer', marginBottom: 10 }}>
+          <button onMouseDown={e => e.preventDefault()} onClick={onReset} className="btn-ghost btn-sm"
+            style={{ width: '100%', color: 'var(--muted)', marginBottom: 10 }}>
             ↩ Reset to detected amount
           </button>
         )}
 
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn-ghost" onClick={onClose} style={{ flex: 1, fontSize: 13, padding: '7px' }}>Cancel</button>
-          <button className="btn-primary" onClick={save} style={{ flex: 1, fontSize: 13, padding: '7px' }}>Save</button>
+          <button className="btn-ghost" onClick={onClose} style={{ flex: 1 }}>Cancel</button>
+          <button className="btn-primary" onClick={save} style={{ flex: 1 }}>Save</button>
         </div>
       </div>
     </div>,
