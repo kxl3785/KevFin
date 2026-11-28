@@ -269,7 +269,7 @@ export default function Backtest({ input, sim, settings, onSettings, glidePath, 
       </>)}
 
       <p className="fc-foot">
-        Estimates for planning, not advice — the past won’t repeat exactly.
+        Estimates for planning, not advice: the past won’t repeat exactly.
         <InlineTip label="About the historical data" text={HISTORY_SOURCE_NOTE} />{' '}
         Income, spending and tax brackets keep their planned buying power through each past stretch’s inflation; home values and fixed-rate assets follow your plan’s own rates.
       </p>

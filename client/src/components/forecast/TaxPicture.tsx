@@ -249,7 +249,7 @@ export default function TaxPicture({
       label: detail.roomAtRate == null ? 'Top bracket' : `Room left at ${ratePct(r.bracketRate)}`,
       value: detail.roomAtRate == null ? ratePct(r.bracketRate) : money(defl(detail.roomAtRate, rec)),
       sub: `next dollar taxed ~${pct(detail.marginal)}`,
-      tip: `Extra income (a withdrawal or Roth conversion) that still fits before taxable income passes the top of the ${ratePct(r.bracketRate)} bracket. It counts any unused deduction and the Social Security that extra income would make taxable. “Next dollar” is the marginal rate including side effects — more Social Security becoming taxable, gains leaving the 0% zone — so it can be higher than the bracket rate.`,
+      tip: `Extra income (a withdrawal or Roth conversion) that still fits before taxable income passes the top of the ${ratePct(r.bracketRate)} bracket. It counts any unused deduction and the Social Security that extra income would make taxable. “Next dollar” is the marginal rate including side effects (more Social Security becoming taxable, gains leaving the 0% zone), so it can be higher than the bracket rate.`,
     },
     {
       label: 'Before Medicare surcharge', value: irmaaText.value, sub: irmaaText.sub,
@@ -342,7 +342,7 @@ export default function TaxPicture({
       {/* Roth conversions */}
       <h3 className="fc-subhead">
         Roth conversions
-        <Tip label="About Roth conversions" width={300} text="Moving money from pre-tax accounts (traditional 401(k)/IRA) to Roth. The amount moved is taxed as income that year; later Roth withdrawals are tax-free and have no required distributions. Here each year in the window moves enough to fill the chosen bracket, with the tax paid from the taxable account — the amount shrinks when that account can’t cover it." />
+        <Tip label="About Roth conversions" width={300} text="Moving money from pre-tax accounts (traditional 401(k)/IRA) to Roth. The amount moved is taxed as income that year; later Roth withdrawals are tax-free and have no required distributions. Here each year in the window moves enough to fill the chosen bracket, with the tax paid from the taxable account; the amount shrinks when that account can’t cover it." />
       </h3>
       {/* Settings rows stay narrow so a label sits near its control on a wide card. */}
       <div style={{ maxWidth: 520 }}>
@@ -433,7 +433,7 @@ export default function TaxPicture({
               </tbody>
             </table>
             <p className="fc-text" style={{ fontSize: 12 }}>
-              Net worth counts pre-tax balances at full value, though tax is still owed on them when withdrawn — so converting can look
+              Net worth counts pre-tax balances at full value, though tax is still owed on them when withdrawn, so converting can look
               smaller here even when it lowers the tax paid over your lifetime.
             </p>
           </div>

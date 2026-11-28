@@ -108,7 +108,7 @@ export default function MilestoneLane({ events, marks, ageToX, left, right, star
   const titleOf = (g: Group) => {
     const names = g.members.map(m => `${iconOf(m)} ${labelOf(m)}`).join(', ');
     const ev = firstEvent(g);
-    return `Age ${g.age}: ${names}${ev ? ` — drag to move “${ev.ev.label}”, click to edit` : ' — click to change it'}`;
+    return `Age ${g.age}: ${names}${ev ? `. Drag to move “${ev.ev.label}”, click to edit` : '. Click to change it'}`;
   };
   const press = (g: Group) => {
     const ev = firstEvent(g);
