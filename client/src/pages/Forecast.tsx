@@ -2234,6 +2234,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                             return null;
                           })()}
                           <NumberInput value={accountContribs[acc.id] ?? 0} prefix="$" suffix="/yr" width={64} required={false}
+                            // Above the IRS limit: a warning, not a clamp (catch-up and plan rules vary).
+                            note={contributionWarning(bucketOf(acc), accountContribs[acc.id] ?? 0, irs, limitYear, n => money(n))}
                             onCommit={n => setAccountContribs(prev => ({ ...prev, [acc.id]: n }))} />
                         </div>
                         </div>
