@@ -151,7 +151,7 @@ function accountsTable(m: ReportModel): string {
           ? (Math.round(r.change) === 0
               ? `<td class="r num mut">$0</td>`
               : `<td class="r num ${sign(r.change)}">${signMoney(r.change)}</td>`)
-          : `<td class="r num mut">—</td>`)
+          : `<td class="r num mut" title="No balance at the start of the quarter to compare with">—</td>`)
       : '') + `</tr>`).join('');
   return `<table class="acct"><thead>${head}</thead><tbody>${body}</tbody></table>${idleNote}`;
 }
@@ -161,7 +161,7 @@ function allocationBlock(m: ReportModel): string {
   const total = m.allocationTotal;
   const legend = m.allocation.map((d, i) =>
     `<li><i style="background:${RAMP[i % RAMP.length]}"></i><span>${esc(d.label)}</span><span class="num pc">${d.pct.toFixed(0)}%</span>` +
-    (total != null ? `<span class="num am mut">${fmtK(total * d.pct / 100)}</span>` : '') + `</li>`).join('');
+    (total != null ? `<span class="num am mut">${money(total * d.pct / 100)}</span>` : '') + `</li>`).join('');
   return `<div class="donutrow">${donutSvg(m.allocation, 'Allocated', m.allocationTotal != null ? fmtK(m.allocationTotal) : '—')}` +
     `<ul class="legend${total != null ? ' c4' : ''}">${legend}</ul></div>`;
 }
@@ -171,7 +171,7 @@ function allocationBlock(m: ReportModel): string {
 // Bank cash and credit balances are not part of it, so it sits below net worth.
 function allocationNote(m: ReportModel): string {
   if (m.allocationStatus !== 'ok' || !m.allocation.length) return '';
-  const of = m.allocationTotal != null ? ` (${fmtK(m.allocationTotal)} in all)` : '';
+  const of = m.allocationTotal != null ? ` (${money(m.allocationTotal)} in all)` : '';
   return `<p class="sub small">The allocation chart covers investment accounts, home equity and manual assets${of}. ` +
     `Bank cash, credit cards and any property excluded from allocation are not counted, so it is lower than net worth above.</p>`;
 }
@@ -259,10 +259,10 @@ function aheadBlock(m: ReportModel): string {
 
 export function renderReportHtml(m: ReportModel): string {
   const deltaLine = (m.netWorthChange != null && m.netWorthChangePct != null)
-    ? `<p class="delta"><span class="${sign(m.netWorthChange)} bold nw">${m.netWorthChange >= 0 ? '▲' : '▼'} ${money(Math.abs(m.netWorthChange))} (${pct(m.netWorthChangePct)})</span> ` +
+    ? `<p class="delta"><span class="${sign(m.netWorthChange)} bold nw">${signMoney(m.netWorthChange)} · ${(Math.abs(m.netWorthChangePct) * 100).toFixed(1)}%</span> ` +
       `<span class="mut">this quarter${m.deltaFrom ? `, from <span class="nw">${esc(m.deltaFrom)}</span>` : ''}</span></p>`
     : '';
-  const yoyLine = m.yoyPct != null ? `<p class="yoy mut">${pct(m.yoyPct)} vs. a year ago</p>` : '';
+  const yoyLine = m.yoyPct != null ? `<p class="yoy mut">${pct(m.yoyPct)} vs a year ago</p>` : '';
   const trend = trendSvg(m.trend.points, m.trend.shadeKeys, m.quarterShort);
   const trendFig = trend
     ? `<figure class="fig">${trend}<figcaption>Net worth, last ${m.trend.points.length} months</figcaption></figure>`

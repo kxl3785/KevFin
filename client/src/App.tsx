@@ -48,12 +48,12 @@ export default function App() {
   // previous page was scrolled.
   useEffect(() => { window.scrollTo(0, 0); }, [view]);
 
-  // Name the browser tab after the section (it read "KevFin — Net Worth" everywhere).
+  // Name the browser tab after the section, in sentence case with the app's "·".
   useEffect(() => {
     const titles: Record<View, string> = {
-      dashboard: 'Net Worth', allocation: 'Investments', budget: 'Budget', forecast: 'Forecast',
+      dashboard: 'Net worth', allocation: 'Investments', budget: 'Budget', forecast: 'Forecast',
     };
-    document.title = `KevFin — ${onReport ? 'Quarterly report' : titles[view]}`;
+    document.title = `KevFin · ${onReport ? 'Quarterly report' : titles[view]}`;
   }, [view, onReport]);
 
   // The welcome guide's "Connect an account" asks for the Dashboard's Connect

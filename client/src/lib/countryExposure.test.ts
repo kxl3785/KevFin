@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import atlas from 'world-atlas/countries-110m.json';
 import {
-  isGeographic, resolveAtlasName, maxGeographicPct, shadeT, shadeColor, BASE_RGB,
+  isGeographic, resolveAtlasName, maxGeographicPct, shadeT, shadeColor, shadeMix, NO_EXPOSURE, LOW_MIX,
   ALPHA2_TO_NUMERIC, MARKER_COORDS, placeSlices, geoKey, type AtlasGeo,
 } from './countryExposure.ts';
 
@@ -60,7 +60,13 @@ describe('shadeT / shadeColor', () => {
   });
   it('clamps tiny exposures to the lightest step, never the base colour', () => {
     expect(shadeT(0.00001, 0.6)).toBe(0);
-    expect(shadeColor(0.00001, 0.6)).not.toBe(`rgb(${BASE_RGB.join(',')})`);
+    expect(shadeColor(0.00001, 0.6)).not.toBe(NO_EXPOSURE);
+    expect(shadeMix(0.00001, 0.6)).toBe(LOW_MIX);
+  });
+  it('is the theme accent mixed into the no-exposure ground, never a fixed colour', () => {
+    expect(shadeColor(0.6, 0.6)).toBe('var(--accent)');
+    expect(shadeColor(0.02, 0.6)).toMatch(/^color-mix\(in srgb, var\(--accent\) \d+%, var\(--surface-2\)\)$/);
+    expect(shadeMix(0.2, 0.6)).toBeGreaterThan(shadeMix(0.02, 0.6));
   });
   it('handles a degenerate max', () => {
     expect(shadeT(0.0005, 0.0005)).toBe(1);

@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useApi } from '../hooks/useApi.ts';
 import { usePersistentState, writePersistent } from '../hooks/usePersistentState.ts';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps, UNSAVED_ATTR } from '../lib/modalStack.ts';
 import { fmtMoney, fmtMoneyCompact } from '../lib/format.ts';
 import TopNav, { type View } from '../components/TopNav.tsx';
 import PerformanceChart, { PERF_URL, type PerformanceData } from '../components/PerformanceChart.tsx';
@@ -16,12 +18,13 @@ import PositionsCard, { idOf, type HoldingRow } from '../components/allocation/P
 import { useAllocationTargets } from '../components/allocation/useAllocationTargets.ts';
 import { useAllocationStatus, META_KEYS } from '../components/allocation/useAllocationStatus.ts';
 import { CARD, SkeletonCard, SkeletonStyles } from '../components/allocation/ui.tsx';
-import { RISK_PROFILES, type ProfileId } from '../lib/riskProfiles.ts';
+import { RISK_PROFILES, assetClassLabel, type ProfileId } from '../lib/riskProfiles.ts';
 import { DEFAULT_RANGE, type PerfRange } from '../lib/perfWindow.ts';
 import { isCompleteTargets } from '../lib/allocationTargets.ts';
 import { combineServed, updatedLabel } from '../lib/served.ts';
+import DialogCloseButton from '../components/DialogCloseButton.tsx';
 import {
-  investedSummary, unrealizedGain, splitPositions, offTarget, migrateOrder, migrateWidths, cardWidth, cardsFillingRow, jumpLinks, feesJumpTarget, INV_ANCHORS, type CardWidth,
+  investedSummary, unrealizedGain, splitPositions, offTarget, migrateOrder, migrateWidths, cardWidth, cardsFillingRow, rowPartners, jumpLinks, feesJumpTarget, INV_ANCHORS, type CardWidth,
 } from '../lib/investments.ts';
 
 // The Investments page: headline figures, the performance chart, the
@@ -98,11 +101,8 @@ function ClassifyModal({ target, classes, onClose, onSaved }: {
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Focus kept inside, Esc closes, page behind held still, focus back on close.
+  const dialogRef = useModalDialog(true, onClose);
 
   async function save() {
     setSaving(true);
@@ -119,11 +119,11 @@ function ClassifyModal({ target, classes, onClose, onSaved }: {
   }
 
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 3500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20, width: 'min(420px, 100%)', boxShadow: 'var(--shadow-modal)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 4 }}>
-          <p style={{ fontSize: 16, fontWeight: 700 }}>Classify asset</p>
-          <button className="btn-ghost" onClick={onClose} title="Close (Esc)" style={{ fontSize: 16, lineHeight: 1, padding: '4px 10px' }}>×</button>
+    <div {...backdropProps(onClose)} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 3500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="classify-title" ref={dialogRef} tabIndex={-1} className="modal" style={{ maxWidth: 420 }}>
+        <div className="modal-head" style={{ marginBottom: 4 }}>
+          <h2 id="classify-title" className="modal-title">Classify asset</h2>
+          <DialogCloseButton onClick={onClose} />
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>
           <strong style={{ color: 'var(--text)' }}>{target.symbol || target.name}</strong>
@@ -133,7 +133,7 @@ function ClassifyModal({ target, classes, onClose, onSaved }: {
         <select value={choice} onChange={e => setChoice(e.target.value)}
           style={{ width: '100%', marginTop: 6, marginBottom: 6, padding: '8px 10px', fontSize: 14, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)' }}>
           <option value="auto">Auto (detect from security data)</option>
-          {classes.map(c => <option key={c} value={c}>{c}</option>)}
+          {classes.map(c => <option key={c} value={c}>{assetClassLabel(c)}</option>)}
         </select>
         <p style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 18 }}>
           {choice === 'auto'
@@ -142,8 +142,8 @@ function ClassifyModal({ target, classes, onClose, onSaved }: {
         </p>
         {err && <p role="alert" style={{ fontSize: 12, color: 'var(--red)', marginBottom: 12 }}>{err}</p>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button className="btn-ghost" onClick={onClose} disabled={saving} style={{ fontSize: 13 }}>Cancel</button>
-          <button className="btn-primary" onClick={save} disabled={saving} style={{ fontSize: 13 }}>{saving ? 'Saving…' : 'Save'}</button>
+          <button className="btn-ghost" onClick={onClose} disabled={saving}>Cancel</button>
+          <button className="btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </div>
@@ -162,15 +162,13 @@ function CostBasisModal({ target, money, privacy, onClose, onSaved }: {
 }) {
   // Privacy mode masks every amount, so the editor opens empty rather than
   // pre-filled with the real basis (typing a new one still works).
-  const [val, setVal] = useState(target.costBasis != null && !privacy ? String(Math.round(target.costBasis)) : '');
+  const initialVal = target.costBasis != null && !privacy ? String(Math.round(target.costBasis)) : '';
+  const [val, setVal] = useState(initialVal);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Focus kept inside, Esc closes, page behind held still, focus back on close.
+  const dialogRef = useModalDialog(true, onClose);
 
   const parsed = val.trim() === '' ? null : Number(val.replace(/[,$\s]/g, ''));
   const valid = parsed == null || (Number.isFinite(parsed) && parsed >= 0);
@@ -191,11 +189,13 @@ function CostBasisModal({ target, money, privacy, onClose, onSaved }: {
   }
 
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 3500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20, width: 'min(420px, 100%)', boxShadow: 'var(--shadow-modal)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 4 }}>
-          <p style={{ fontSize: 16, fontWeight: 700 }}>Edit cost basis</p>
-          <button className="btn-ghost" onClick={onClose} title="Close (Esc)" style={{ fontSize: 16, lineHeight: 1, padding: '4px 10px' }}>×</button>
+    <div {...backdropProps(onClose)} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 3500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="cost-basis-title" ref={dialogRef} tabIndex={-1}
+        // A typed basis that isn't saved yet: a stray backdrop click mustn't drop it.
+        {...{ [UNSAVED_ATTR]: val !== initialVal ? '' : undefined }} className="modal" style={{ maxWidth: 420 }}>
+        <div className="modal-head" style={{ marginBottom: 4 }}>
+          <h2 id="cost-basis-title" className="modal-title">Edit cost basis</h2>
+          <DialogCloseButton onClick={onClose} />
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>
           <strong style={{ color: 'var(--text)' }}>{target.symbol || target.name}</strong>
@@ -206,8 +206,8 @@ function CostBasisModal({ target, money, privacy, onClose, onSaved }: {
         <input
           value={val} onChange={e => setVal(e.target.value)} autoFocus inputMode="decimal"
           onKeyDown={e => { if (e.key === 'Enter' && valid && parsed != null) save(); }}
-          placeholder="e.g. 12500"
-          style={{ width: '100%', marginTop: 6, marginBottom: 6, padding: '8px 10px', fontSize: 14, background: 'var(--bg)', border: `1px solid ${valid ? 'var(--border)' : '#f87171'}`, borderRadius: 8, color: 'var(--text)', boxSizing: 'border-box' }}
+          placeholder="e.g. 12,500" className="inv-input" aria-invalid={!valid}
+          style={{ width: '100%', marginTop: 6, marginBottom: 6 }}
         />
         {/* Privacy mode: no gain / loss direction or colour, only the masked amount. */}
         <p style={{ fontSize: 11, color: previewGain == null || privacy ? 'var(--muted)' : previewGain >= 0 ? 'var(--green)' : 'var(--red)', marginBottom: 18 }}>
@@ -223,8 +223,8 @@ function CostBasisModal({ target, money, privacy, onClose, onSaved }: {
             title={target.edited ? 'Remove the manual value and revert to the reported/derived basis' : 'No manual value to clear'}
             style={{ fontSize: 13, opacity: target.edited ? 1 : 0.4 }}>Clear override</button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn-ghost" onClick={onClose} disabled={saving} style={{ fontSize: 13 }}>Cancel</button>
-            <button className="btn-primary" onClick={() => save()} disabled={saving || !valid || parsed == null} style={{ fontSize: 13 }}>{saving ? 'Saving…' : 'Save'}</button>
+            <button className="btn-ghost" onClick={onClose} disabled={saving}>Cancel</button>
+            <button className="btn-primary" onClick={() => save()} disabled={saving || !valid || parsed == null}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </div>
       </div>
@@ -340,10 +340,10 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
     handleRefs.current[refocus.current]?.focus();
     refocus.current = null;
   }, [order]);
-  // Escape leaves arrange mode.
+  // Escape leaves arrange mode (unless a dialog on top just used it to close).
   useEffect(() => {
     if (!arranging) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setArranging(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setArranging(false); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [arranging]);
@@ -397,6 +397,11 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
   };
   const keys = order.filter(k => sectionNodes[k]);
   const fillsRow = cardsFillingRow(keys, isFull);
+  // Cards in a row stretch to the taller one, so a row's bottoms line up. Not
+  // while the allocation card has its worksheet open: it runs far longer than
+  // the card beside it, which would otherwise stand mostly empty.
+  const partners = rowPartners(keys, isFull);
+  const ownHeight = new Set(worksheetOpen && partners.has('assets') ? ['assets', partners.get('assets')!] : []);
   const jumps = jumpLinks(keys);
 
   return (
@@ -418,7 +423,7 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
         </div>
         {showGrid && (
           <button type="button" className={arranging ? 'btn-primary btn-sm' : 'btn-ghost btn-sm'} aria-pressed={arranging}
-            onClick={() => setArranging(a => !a)} style={{ minHeight: 32 }}
+            onClick={() => setArranging(a => !a)}
             title={arranging ? 'Finish arranging (Esc)' : 'Show the handles to reorder and resize the cards'}>
             {arranging ? 'Done' : 'Arrange'}
           </button>
@@ -453,7 +458,7 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
       {error && (
         <p role="alert" style={{ color: 'var(--red)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           Failed to load allocation: {error}
-          <button className="btn-ghost" onClick={() => refetch()} style={{ fontSize: 12, padding: '4px 12px' }}>Retry</button>
+          <button className="btn-ghost btn-sm" onClick={() => refetch()}>Retry</button>
         </p>
       )}
       {actionError && <p role="alert" style={{ color: 'var(--red)', fontSize: 13, marginBottom: 12 }}>{actionError}</p>}
@@ -478,10 +483,11 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
               onDragLeave={arranging ? () => setDragOver(d => (d === key ? null : d)) : undefined}
               onDrop={arranging ? e => { e.preventDefault(); const from = e.dataTransfer.getData('text/plain'); setDragOver(null); if (from) reorder(from, key, keys); } : undefined}
               style={{
-                position: 'relative', borderRadius: 12, minWidth: 0, outlineOffset: 4,
+                position: 'relative', borderRadius: 14, minWidth: 0, outlineOffset: 4,
                 // A jump-row link focuses the card; no ring for that (as on the Forecast).
                 outline: dragOver === key ? '2px dashed var(--accent)' : arranging ? undefined : 'none',
                 ...(isFull(key) || fillsRow.has(key) ? { gridColumn: '1 / -1' } : {}),
+                ...(ownHeight.has(key) ? { alignSelf: 'start' } : {}),
               }}
             >
               {/* Reorder / resize controls sit in the card's right padding strip,
@@ -497,7 +503,7 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
                     onKeyDown={e => moveByKey(e, key, keys)}
                     title="Drag, or use the arrow keys, to reorder">⠿</span>
                   <button type="button" onClick={() => toggleWidth(key)}
-                    aria-label={isFull(key) ? 'Shrink to half width' : 'Expand to full width'}
+                    aria-label={isFull(key) ? 'Shrink to half width' : fillsRow.has(key) ? 'Keep at full width' : 'Expand to full width'}
                     title={isFull(key) ? 'Shrink to half width'
                       : fillsRow.has(key) ? 'Full width because nothing sits beside it. Click to keep it full width.'
                       : 'Expand to full width'}>

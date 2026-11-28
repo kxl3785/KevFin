@@ -166,6 +166,9 @@ export interface FeeRow {
   provider?: FeeProvider;    // set only when source is 'provider'
   asOf?: string;             // SEC figures: the report's period end (YYYY-MM-DD)
   annualCost: number | null; // value × ratio, null when the ratio is unknown
+  // The accounts holding it and the value in each, largest first: the
+  // allocation's own split, the one Positions shows (they add up to value).
+  accounts?: { name: string; value: number }[];
 }
 
 export interface FeeSummary {

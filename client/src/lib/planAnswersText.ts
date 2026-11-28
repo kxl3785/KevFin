@@ -1,4 +1,5 @@
 import { SPEND_STEP, type PlanAnswersResult } from './forecastSolve.ts';
+import { MONTE_CARLO_RUNS } from './forecastConfig.ts';
 
 // The words and figures on the "What your plan supports" card, built from one
 // solver result (lib/forecastSolve.ts). Pure, so the card's text can be tested.
@@ -43,14 +44,14 @@ export function answerTiles(r: PlanAnswersResult, ctx: {
   const ss = r.safeSpending;
   tiles.push({
     key: 'spend',
-    label: guard ? 'Safe starting spending' : 'Safe yearly spending',
+    label: guard ? 'Safe living spending to start' : 'Safe living spending',
     value: ss.status === 'ok' ? money(ss.amount) : ss.status === 'unbounded' ? 'No limit found' : 'None',
-    sub: ss.status === 'ok' ? `you plan ${money(r.current.spending)}${guard ? ' · cut in bad years' : ''}`
+    sub: ss.status === 'ok' ? `you plan ${money(r.current.spending)} living${guard ? ' · cut in bad years' : ''}`
       : ss.status === 'unbounded' ? 'the plan holds at any everyday spending tried'
       : `fixed costs alone fall short of ${pct(t.target)}`,
     tip: guard
-      ? `The most everyday spending a year to start retirement with (your Annual spending figure, in $${SPEND_STEP} steps) at which at least ${pct(t.target)} of simulated futures never run out.${ruleTip} Housing, college, kids yet to come and life events stay as entered.`
-      : `The most everyday spending a year (your Annual spending figure, in $${SPEND_STEP} steps) at which at least ${pct(t.target)} of simulated futures never run out. Housing, college, kids yet to come and life events stay as entered. The technical name is a safe withdrawal amount at a ${pct(t.target)} success rate.`,
+      ? `The most living spending a year to start retirement with (your Annual spending figure, without housing, in $${SPEND_STEP} steps) at which at least ${pct(t.target)} of simulated futures never run out.${ruleTip} Housing, college, kids yet to come and life events stay as entered.`
+      : `The most living spending a year (your Annual spending figure, without housing, in $${SPEND_STEP} steps) at which at least ${pct(t.target)} of simulated futures never run out. Housing, college, kids yet to come and life events stay as entered. The technical name is a safe withdrawal amount at a ${pct(t.target)} success rate.`,
   });
 
   const er = r.earliestRetirement;
@@ -156,9 +157,11 @@ export function answersNote(r: PlanAnswersResult): string | null {
   return null;
 }
 
-// Where the chance figures come from.
+// Where the chance figures come from. The answers use more simulated futures
+// than the chart (and the chance-of-success tile, which reads the chart's), so
+// both counts are named: "1,000" here and "400" on that tile are both right.
 export function sourceNote(r: PlanAnswersResult): string {
   return r.historical
     ? 'Worked out from the past starting years that fit your plan, so the chance moves in steps of one starting year.'
-    : `Worked out from ${r.runs.toLocaleString('en-US')} simulated futures (the chart uses fewer), so its chance for today’s plan — ${pct(r.current.successRate)} — can differ from the headline by a point or two.`;
+    : `Worked out from ${r.runs.toLocaleString('en-US')} simulated futures (the chart and the chance-of-success tile use ${MONTE_CARLO_RUNS.toLocaleString('en-US')}), so its chance for today’s plan, ${pct(r.current.successRate)}, can differ from that tile by a point or two.`;
 }

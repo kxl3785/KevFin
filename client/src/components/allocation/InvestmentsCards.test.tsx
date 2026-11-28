@@ -70,8 +70,8 @@ describe('PositionsCard', () => {
 
   it('shows one "no results" message, and the class by its display name', () => {
     const html = positions({ selectedClass: 'Short Term' });
-    expect(html).toContain('Cash &amp; Short-Term <span');
-    expect(html).toContain('No positions classified as Cash &amp; Short-Term.');
+    expect(html).toContain('Cash &amp; short-term <span');
+    expect(html).toContain('No positions classified as Cash &amp; short-term.');
     expect(html).not.toContain('No investments match.');
     const searched = positions({ selectedClass: null });
     expect(searched).not.toContain('No positions match');
@@ -163,7 +163,7 @@ describe('HeadlineTiles', () => {
   });
   it('makes the Fund fees tile a link to Positions, where the fees are', () => {
     const html = tiles();
-    expect(html).toMatch(/<button[^>]*class="inv-kpi"[^>]*title="[^"]*each holding&#x27;s fee in Positions[^"]*"/);
+    expect(html).toMatch(/each holding&#x27;s fee in Positions\..*?<button[^>]*class="inv-kpi-hit"[^>]*title="Go to Positions"/);
   });
 });
 
@@ -202,6 +202,75 @@ describe('BondQuality', () => {
     const html = renderToStaticMarkup(<BondQuality bonds={{ ...base, heldIn: [fund('BND', 750)] }} money={masked} />);
     expect(html).not.toMatch(/\$\d/);
     expect(html).toContain('••••••');
+  });
+
+  // Grades that list their funds: BND $600 (AAA $420 + BBB $180 of it) and
+  // VBIAX $400 (AAA $280 + BBB $120), so AAA $700 and BBB $300.
+  const graded: BondSummary = {
+    ...base,
+    byRating: [
+      { name: 'AAA', value: 700, pct: 0.7, contributors: [
+        fund('BND', 420, [{ name: 'Brokerage', value: 280 }, { name: 'Roth IRA', value: 140 }]), fund('VBIAX', 280)] },
+      { name: 'BBB', value: 300, pct: 0.3, contributors: [
+        fund('BND', 180, [{ name: 'Brokerage', value: 120 }, { name: 'Roth IRA', value: 60 }]), fund('VBIAX', 120)] },
+    ],
+    heldIn: [fund('BND', 600, [{ name: 'Brokerage', value: 400 }, { name: 'Roth IRA', value: 200 }]), fund('VBIAX', 400)],
+  };
+  const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+  it('makes each grade a toggle button when the grades list their funds', () => {
+    const html = renderToStaticMarkup(<BondQuality bonds={graded} money={usd} />);
+    expect((html.match(/<button type="button" class="bq-grade" aria-pressed="false"/g) ?? []).length).toBe(2);
+    expect(html).toContain('role="group" aria-label="Credit grades: choose one to see the funds behind it"');
+    // Nothing chosen: the all-grades "Held in" list.
+    expect(html).toContain('>Held in<');
+    expect(html).not.toContain('Show every grade');
+  });
+
+  it('a chosen grade lists the funds behind it: dollars at the grade, share of it, accounts', () => {
+    const html = renderToStaticMarkup(<BondQuality bonds={graded} money={usd} initialGrade="BBB" />);
+    expect(html).toMatch(/<button type="button" class="bq-grade" aria-pressed="true"[^>]*>.*?BBB/);
+    expect(html).toContain('BBB bonds are held in');
+    expect(html).toContain('Show every grade');
+    const t = text(html.slice(html.indexOf('BBB bonds are held in')));
+    // BND $180 = 60% of BBB, VBIAX $120 = 40%: they add up to the grade's $300.
+    expect(t).toMatch(/BND BND Fund 60% \$180 in Brokerage · Roth IRA/);
+    expect(t).toMatch(/VBIAX VBIAX Fund 40% \$120/);
+    expect(html).toContain('title="$120 of BBB bonds in Brokerage"');
+    // The bar and legend mark the choice by outline and fading, not colour alone.
+    expect(html).toContain('class="on"');
+    expect(html).toContain('class="off"');
+    expect(html).not.toContain('>Held in<');
+  });
+
+  it('says what "Not rated" is, and where unrated funds went, when one is chosen', () => {
+    const bonds: BondSummary = {
+      ...graded, coverage: 0.8,
+      byRating: [...graded.byRating, { name: 'Not rated', value: 50, pct: 0.05, contributors: [fund('HYG', 50)] }],
+      heldIn: [...graded.heldIn!, { ...fund('AOR', 250), unrated: true }],
+    };
+    const html = renderToStaticMarkup(<BondQuality bonds={bonds} money={usd} initialGrade="Not rated" />);
+    expect(html).toContain('Unrated bonds are held in');
+    expect(html).toContain('Bonds that their own funds report as unrated.');
+    expect(html).toContain('AOR is in no grade; as in the bar, these dollars are scaled up to cover it.');
+    // The coverage note names it too.
+    expect(renderToStaticMarkup(<BondQuality bonds={bonds} money={usd} />)).toContain('funds that don’t publish a breakdown (AOR).');
+  });
+
+  it('keeps plain labels for a stored result whose grades list no funds', () => {
+    const old: BondSummary = { ...base, byRating: base.byRating.map(r => ({ ...r, contributors: [] })), heldIn: graded.heldIn };
+    const html = renderToStaticMarkup(<BondQuality bonds={old} money={usd} initialGrade="AAA" />);
+    expect(html).not.toContain('bq-grade');
+    expect(html).not.toContain('aria-pressed');
+    expect(html).toContain('>Held in<');
+    expect(renderToStaticMarkup(<BondQuality bonds={base} money={usd} />)).not.toContain('bq-grade');
+  });
+
+  it('privacy mode masks the chosen grade\'s dollars too', () => {
+    const html = renderToStaticMarkup(<BondQuality bonds={graded} money={masked} initialGrade="AAA" />);
+    expect(html).not.toMatch(/\$\d/);
+    expect(html).toContain('60%');
+    expect(html).toContain('Brokerage');
   });
 });
 

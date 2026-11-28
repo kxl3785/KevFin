@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps } from '../lib/modalStack.ts';
 import type { View } from './TopNav.tsx';
 import { useApi } from '../hooks/useApi.ts';
 import { MONTE_CARLO_RUNS } from '../lib/forecastConfig.ts';
+import DialogCloseButton from './DialogCloseButton.tsx';
 
 // Shape served by GET /api/meta/assumptions (server/src/util/assumptions.ts) —
 // the same maps the look-through engine uses, so this FAQ can't drift from it.
@@ -39,23 +41,23 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
       items: [
         {
           q: 'Where does the history before today come from?',
-          a: 'Rebuild history (the ⋯ menu on the History chart) reconstructs roughly the last 5 years rather than waiting to accumulate daily history points. Cash and credit are rebuilt from transactions, brokerage from each holding’s historical market price, and real estate from your entered Zestimate history. Daily history points capture every change going forward.',
+          a: 'Rebuild history (the ⋯ menu on the History chart) rebuilds roughly the last 5 years rather than waiting for daily history points to pile up. Cash and credit are rebuilt from transactions, brokerage from each holding’s past market prices, and real estate from the value history you entered. A daily history point records every change from then on.',
         },
         {
-          q: 'How are brokerage values reconstructed historically?',
-          a: 'Each holding is scaled by its ticker’s historical price (via Stooq). Untickered index funds like 529 portfolios use a proxy ETF, and holdings with no priceable ticker — including crypto — are held flat at their current value.',
+          q: 'How are brokerage values rebuilt for past dates?',
+          a: 'Each holding is scaled by its ticker’s past prices (from Stooq). Untickered index funds such as 529 portfolios use a stand-in ETF, and holdings with no ticker to price, crypto included, are held flat at their current value.',
         },
         {
           q: 'How is real-estate history estimated?',
-          a: 'Zillow exposes no Zestimate history, so where you haven’t entered your own values we use the Zillow Home Value Index (ZHVI) for the property’s ZIP, scaled so its latest point matches the current Zestimate. Manually-entered Zestimate history always takes precedence. Points are interpolated and held flat before the first / after the last.',
+          a: 'Zillow doesn’t publish its estimate’s history, so where you haven’t entered your own values KevFin uses Zillow’s home value index for the property’s ZIP code, scaled so its latest point matches Zillow’s current estimate. A value history you enter always comes first. Between points the value is filled in, and it is held flat before the first point and after the last.',
         },
         {
           q: 'How is my mortgage balance figured?',
-          a: 'When you enter the loan principal, rate, and start date, the balance is computed from a standard amortization schedule server-side instead of being entered by hand. Real-estate value counts as Zestimate minus mortgage balance.',
+          a: 'When you enter the loan amount, rate and start date, KevFin works out today’s balance from the loan’s regular monthly payments instead of you typing it in. A home counts toward net worth as its value minus the mortgage balance.',
         },
         {
-          q: 'What about manually-added assets?',
-          a: 'Manual assets (and crypto) are held flat through the backfill — they show their current value across all historical points, since there’s no price series to reconstruct them from.',
+          q: 'What about manually added assets?',
+          a: 'Manual assets (and crypto) are held flat when history is rebuilt: they show their current value at every past point, since there are no past prices to rebuild them from.',
         },
       ],
     },
@@ -65,11 +67,11 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
       items: [
         {
           q: 'What does "look-through" mean here?',
-          a: 'Funds and ETFs are decomposed into their underlying stocks, so sector, country, and stock-exposure views reflect what you actually own — not just the fund tickers. Exposures are aggregated across every account.',
+          a: 'Funds and ETFs are decomposed into their underlying stocks, so sector, country, and stock-exposure views reflect what you actually own, not just the fund tickers. Exposures are aggregated across every account.',
         },
         {
           q: 'Where do a fund’s holdings come from, and how fresh are they?',
-          a: 'Vanguard funds and US-stock SPDR ETFs use the fund company’s own published holdings (current). Every other US-registered fund uses its latest quarterly N-PORT filing from SEC EDGAR, so those holdings can lag a few months — fine for allocation, since fund composition drifts slowly. EDGAR filings identify stocks by CUSIP and name rather than ticker; KevFin looks tickers up through OpenFIGI in the background, so a company may show under its name for one visit before its symbol appears. Only public fund and security identifiers are sent, never anything about your positions.',
+          a: 'Vanguard funds and US-stock SPDR ETFs use the fund company’s own published holdings (current). Every other US-registered fund uses its latest quarterly N-PORT filing from SEC EDGAR, so those holdings can lag a few months. That is fine for allocation, since fund composition drifts slowly. EDGAR filings identify stocks by CUSIP and name rather than ticker; KevFin looks tickers up through OpenFIGI in the background, so a company may show under its name for one visit before its symbol appears. Only public fund and security identifiers are sent, never anything about your positions.',
         },
         {
           q: 'What about bonds and cash inside a fund?',
@@ -77,13 +79,13 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'A holding has no ticker or no data (a 401(k) trust, a 529 portfolio). What can I do?',
-          a: 'Open its row in Positions and describe what it tracks — one fund (“VFFVX”) or a mix from your plan’s fact sheet (“VTI 60, BND 40”). The breakdown and price history then follow that description instead of KevFin’s guess. A ◇ next to a name marks a holding KevFin can’t see inside.',
+          a: 'Open its row in Positions and describe what it tracks: one fund (“VFFVX”) or a mix from your plan’s fact sheet (“VTI 60, BND 40”). The breakdown and price history then follow that description instead of KevFin’s guess. A ◇ next to a name marks a holding KevFin can’t see inside.',
         },
         {
           q: 'Why is one fund shown as a different one (proxy substitution)?',
           a: (
             <>
-              When neither the fund company nor an EDGAR filing is reachable, we fall back to the closest Vanguard equivalent tracking the same index/style purely for look-through. Your position and its value are unchanged — only the breakdown of what’s inside it is proxied.
+              When neither the fund company nor an EDGAR filing is reachable, we fall back to the closest Vanguard equivalent tracking the same index/style purely for look-through. Your position and its value are unchanged; only the breakdown of what’s inside it is proxied.
               {meta && meta.proxyFunds.length > 0 && (
                 <ul style={listStyle}>
                   {meta.proxyFunds.map(p => <li key={p.from}>{p.label}</li>)}
@@ -99,7 +101,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
               A fund that holds other funds is looked through one level down: each underlying fund (from the fund’s published top holdings or its filing) is decomposed to stocks, and underlying bond funds become bonds. If that information isn’t available, a few are mapped to their documented underlying funds using published glide-path weights. Untickered 529 portfolios use a stand-in fund unless you describe them yourself.
               {meta && meta.fundOfFunds.length > 0 && (
                 <ul style={listStyle}>
-                  {meta.fundOfFunds.map(f => <li key={f.ticker}><strong>{f.ticker}</strong> — {f.label}</li>)}
+                  {meta.fundOfFunds.map(f => <li key={f.ticker}><strong>{f.ticker}</strong>: {f.label}</li>)}
                 </ul>
               )}
             </>
@@ -123,15 +125,15 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'Where do the fund fees come from?',
-          a: 'Each fund’s yearly fee (its expense ratio), shown in the Fund fees tile and the Fee column of Positions, is looked up from published fund data by ticker symbol only — no balances or account details are sent — and kept for about a month. Single stocks and cash count as no fee. A fund with no published figure is shown as unknown and left out of the totals rather than guessed; you can type in the figure from the fund’s fact sheet (click the Fee cell in Positions), and your figure always wins.',
+          a: 'Each fund’s yearly fee (its expense ratio), shown in the Fund fees tile and the Fee column of Positions, is looked up from published fund data by ticker symbol only (no balances or account details are sent) and kept for about a month. Single stocks and cash count as no fee. A fund with no published figure is shown as unknown and left out of the totals rather than guessed; you can type in the figure from the fund’s fact sheet (click the Fee cell in Positions), and your figure always wins.',
         },
         {
           q: 'How is “fees over N years” worked out?',
-          a: 'It takes the holdings with a known fee and grows each one twice over the Forecast’s horizon (your current age on the Forecast to its end age) — once at the Forecast’s expected return and once at that return minus that fund’s own fee — with no new money added, then adds up the gaps in today’s dollars using the Forecast’s inflation. It’s an estimate for planning, not advice.',
+          a: 'It takes the holdings with a known fee and grows each one twice over the Forecast’s horizon (your current age on the Forecast to its end age), once at the Forecast’s expected return and once at that return minus that fund’s own fee, with no new money added, then adds up the gaps in today’s dollars using the Forecast’s inflation. It’s an estimate for planning, not advice.',
         },
         {
           q: 'What does the “where your investments sit” table show?',
-          a: 'Your brokerage and retirement holdings split by kind (stocks, bonds, and so on) and by account tax type — taxable, pre-tax, Roth, HSA and college — using the same account types as the Forecast, including any you reassigned there. The notes under it only describe where things are and how that account type is taxed; they are not suggestions to buy, sell or move anything.',
+          a: 'Your brokerage and retirement holdings split by kind (stocks, bonds, and so on) and by account tax type (taxable, pre-tax, Roth, HSA and college), using the same account types as the Forecast, including any you reassigned there. The notes under it only describe where things are and how that account type is taxed; they are not suggestions to buy, sell or move anything.',
         },
       ],
     },
@@ -145,7 +147,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'How is "recurring" decided?',
-          a: 'Fixed commitments (mortgage, bills) always surface. Flexible items must appear in at least two distinct months and pass a subscription-quality filter (consistent merchant and amount) before they’re counted as recurring — so one-off purchases don’t show up.',
+          a: 'Fixed commitments (mortgage, bills) always surface. Flexible items must appear in at least two distinct months and pass a subscription-quality filter (consistent merchant and amount) before they’re counted as recurring, so one-off purchases don’t show up.',
         },
         {
           q: 'How is the monthly amount for a recurring item computed?',
@@ -193,7 +195,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
           q: 'How are account tax types determined?',
           a: (
             <>
-              The Forecast model needs tax buckets ({meta ? meta.taxBuckets.map(b => BUCKET_LABELS[b] ?? b).join(' / ') : 'taxable / pre-tax / Roth / HSA / 529'}), but connections only report a coarse type. We infer the bucket best-effort from the account name (e.g. "Roth IRA", "401(k)", "HSA"). It’s a heuristic — reassign any account that’s mislabeled.
+              The Forecast model needs tax buckets ({meta ? meta.taxBuckets.map(b => BUCKET_LABELS[b] ?? b).join(' / ') : 'taxable / pre-tax / Roth / HSA / 529'}), but connections only report a coarse type. We infer the bucket best-effort from the account name (e.g. "Roth IRA", "401(k)", "HSA"). It’s a heuristic: reassign any account that’s mislabeled.
             </>
           ),
         },
@@ -214,7 +216,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
           a: 'State tax brackets (one flat state rate stands in), the alternative minimum tax, tax credits, itemised deductions, health-insurance (ACA) subsidies and estate tax. Interest and dividends earned inside the taxable account aren’t taxed year by year, and the filing status is single or married filing jointly only.',
         },
         {
-          q: 'What does “How would this plan have done?” show?',
+          q: 'What does the “Past markets” card show?',
           a: 'It replays your plan through past US markets: one run for each starting year since 1928 that has enough history to cover your whole plan, using that year’s and the following years’ actual stock returns (S&P 500 with dividends), 10-year Treasury bond returns and inflation. It counts how many starting years lasted, names the toughest one, and shows the money left at the end in today’s dollars. Past stretches overlap, so treat it as a stress test, not a probability. If fewer than 20 starting years fit, it says so instead of reusing the data. Estimates for planning, not advice.',
         },
         {
@@ -227,7 +229,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'How does “Plan versus actual” work?',
-          a: 'Pin the forecast with 📌 Baseline (above the chart), or from the “Today against your plan” tile, and it is saved as your plan, with its date and its likely range for each year ahead. From then on the tile says how far ahead of or behind the plan’s middle line you are today; click it to see your recorded net worth drawn against the plan. Amounts are the dollars of each day, not adjusted for inflation, and anything the forecast leaves out is left out of the recorded figure too. Pins made before this feature need re-pinning to be tracked.',
+          a: 'Pin the forecast with 📌 Baseline (above the chart), or from the “Today against your baseline” tile, and it is saved as your plan, with its date and its likely range for each year ahead. From then on the tile says how far ahead of or behind the plan’s middle line you are today; click it to see your recorded net worth drawn against the plan. Amounts are the dollars of each day, not adjusted for inflation, and anything the forecast leaves out is left out of the recorded figure too. Pins made before this feature need re-pinning to be tracked.',
         },
         {
           q: 'What is saved in a scenario?',
@@ -256,18 +258,11 @@ function QuestionIcon() {
 export default function PageFaq({ view }: { view: View }) {
   const [open, setOpen] = useState(false);
   // Focus into the dialog, Tab kept inside it, page behind held still, focus back on close.
-  const dialogRef = useModalDialog(open);
+  // Esc closes it.
+  const dialogRef = useModalDialog(open, () => setOpen(false));
   // Fetched once and cached by useApi's URL key; shared across every page's button.
   const { data: meta } = useApi<AssumptionsMeta>('/api/meta/assumptions');
   const content = buildFaq(meta)[view];
-
-  // Close on Escape while the modal is open.
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setOpen(false); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
 
   if (!content) return null;
 
@@ -284,7 +279,7 @@ export default function PageFaq({ view }: { view: View }) {
 
       {open && (
         <div
-          onClick={() => setOpen(false)}
+          {...backdropProps(() => setOpen(false))}
           style={{
             position: 'fixed', inset: 0, zIndex: 3000,
             background: 'var(--scrim)', display: 'flex',
@@ -299,20 +294,11 @@ export default function PageFaq({ view }: { view: View }) {
             aria-label="How this page works"
             ref={dialogRef}
             tabIndex={-1}
-            style={{
-              width: '100%', maxWidth: 560,
-              background: 'var(--surface)', border: '1px solid var(--border)',
-              borderRadius: 14, boxShadow: 'var(--shadow-modal)',
-              padding: 24,
-            }}
+            className="modal"
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 4 }}>
-              <h2 style={{ fontSize: 18, fontWeight: 700 }}>{content.title}</h2>
-              <button
-                onClick={() => setOpen(false)}
-                aria-label="Close"
-                style={{ background: 'transparent', color: 'var(--muted)', fontSize: 22, lineHeight: 1, padding: 0, cursor: 'pointer', width: 32, height: 32, display: 'grid', placeItems: 'center', borderRadius: 8, flex: 'none', marginTop: -4, marginRight: -6 }}
-              >×</button>
+            <div className="modal-head" style={{ marginBottom: 4 }}>
+              <h2 className="modal-title">{content.title}</h2>
+              <DialogCloseButton onClick={() => setOpen(false)} />
             </div>
             <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 18 }}>{content.intro}</p>
             <div style={{ display: 'grid', gap: 16 }}>

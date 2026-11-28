@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ASSET_CLASS_META, type RiskProfile } from '../../lib/riskProfiles.ts';
+import { assetClassLabel, type RiskProfile } from '../../lib/riskProfiles.ts';
 import { investableWeights } from '../../lib/allocationDrift.ts';
 import { isCompleteTargets } from '../../lib/allocationTargets.ts';
 import { driftPill, movesText } from '../../lib/investments.ts';
@@ -26,10 +26,9 @@ type Money = (n: number) => string;
 interface ClassSlice { name: string; value: number; pct: number }
 interface HomeLot { id: number; address: string; equity: number; excluded: boolean }
 
-// Short lower-case names for running text ("U.S. stocks"); the card's bars use
-// the same labels as everywhere else on the page.
-const metaOf = (key: string) => ASSET_CLASS_META.find(m => m.key === key);
-export const classLabel = (key: string) => metaOf(key)?.label ?? key;
+// The page's one set of class names ("U.S. stocks"); in running text the kinds
+// outside the targets drop to lower case ("Not in your targets: real estate").
+export const classLabel = assetClassLabel;
 const OUTSIDE_LABELS: Record<string, string> = { 'Real Estate': 'real estate', 'Private Equity': 'private equity', Alternatives: 'alternatives', Uncategorized: 'uncategorized', Options: 'options' };
 const sentenceLabel = (key: string) => OUTSIDE_LABELS[key] ?? classLabel(key);
 
@@ -102,7 +101,7 @@ export default function AllocationCard({
         controls={(
           <button onClick={onOpenRiskProfile} className="btn-ghost btn-sm"
             title="Answer a few questions to get a recommended target allocation"
-            style={{ whiteSpace: 'nowrap', minHeight: 32 }}>
+            style={{ whiteSpace: 'nowrap' }}>
             ✦ {riskProfile ? `Risk: ${riskProfile.name}` : 'Set risk profile'}
           </button>
         )}
@@ -119,7 +118,7 @@ export default function AllocationCard({
               <div key={key} className="inv-alloc-row" role="listitem">
                 <button type="button" className={'inv-alloc-name' + (sel ? ' sel' : '')} aria-pressed={sel}
                   onClick={() => onSelectClass(sel ? null : key)}
-                  title={sel ? 'Listed in Positions — click to clear' : 'Click to list these holdings in Positions'}>
+                  title={sel ? 'Listed in Positions: click to clear' : 'Click to list these holdings in Positions'}>
                   {classLabel(key)}
                 </button>
                 <span className="inv-track" aria-hidden="true">
@@ -144,7 +143,7 @@ export default function AllocationCard({
           {movesText(result, money, k => classLabel(k), band)}{' '}
           <button type="button" className="inv-link" aria-expanded={worksheetOpen} aria-controls={worksheetOpen ? worksheetId : undefined}
             onClick={onToggleWorksheet}>
-            {worksheetOpen ? 'Hide the worksheet ▾' : 'See the full worksheet ▸'}
+            {worksheetOpen ? '▾ Hide the worksheet' : '▸ See the full worksheet'}
           </button>
         </p>
       ) : status.model ? (
@@ -153,14 +152,14 @@ export default function AllocationCard({
           {result ? movesText(result, money, k => classLabel(k), band) : 'Nothing is invested in these kinds yet, so there is nothing to compare.'}{' '}
           <button type="button" className="inv-link" aria-expanded={worksheetOpen} aria-controls={worksheetOpen ? worksheetId : undefined}
             onClick={onToggleWorksheet}>
-            {worksheetOpen ? 'Hide the worksheet ▾' : 'See the full worksheet ▸'}
+            {worksheetOpen ? '▾ Hide the worksheet' : '▸ See the full worksheet'}
           </button>
         </p>
       ) : customIdle && worksheetOpen ? (
         // The worksheet below carries "Use your own targets" / "Set risk profile".
         <p className="inv-callout" style={{ marginTop: 14 }}>
           No risk profile is set, so there is nothing to compare with. Your own targets are saved: switch back to them below.{' '}
-          <button type="button" className="inv-link" aria-expanded aria-controls={worksheetId} onClick={onToggleWorksheet}>Hide ▾</button>
+          <button type="button" className="inv-link" aria-expanded aria-controls={worksheetId} onClick={onToggleWorksheet}>▾ Hide</button>
         </p>
       ) : customIdle ? (
         <div className="inv-callout" style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -172,7 +171,7 @@ export default function AllocationCard({
         // The worksheet below carries its own "Set risk profile / Set your own targets".
         <p className="inv-callout" style={{ marginTop: 14 }}>
           No targets yet: pick them below.{' '}
-          <button type="button" className="inv-link" aria-expanded aria-controls={worksheetId} onClick={onToggleWorksheet}>Hide ▾</button>
+          <button type="button" className="inv-link" aria-expanded aria-controls={worksheetId} onClick={onToggleWorksheet}>▾ Hide</button>
         </p>
       ) : (
         <div className="inv-callout" style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>

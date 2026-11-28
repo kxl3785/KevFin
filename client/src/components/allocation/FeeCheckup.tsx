@@ -5,7 +5,7 @@ import { fmtMoney } from '../../lib/format.ts';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, type Assumptions, type Earner } from '../../lib/forecastConfig.ts';
 import { forecastRates, parseRatioInput, portfolioFeeDrag, type ForecastRates } from '../../lib/feeDrag.ts';
 import { LOCATION_BUCKET_LABELS, bucketLabel, observationText, type LocationBucket, type LocationObservation } from '../../lib/assetLocation.ts';
-import { ASSET_CLASS_META } from '../../lib/riskProfiles.ts';
+import { assetClassLabel } from '../../lib/riskProfiles.ts';
 import { locationFit, measuredTableWidth, type LocationLayout } from '../../lib/investments.ts';
 import InfoTip from './InfoTip.tsx';
 import { CARD, CardHeader, NOTE, NUM, TH } from './ui.tsx';
@@ -28,6 +28,9 @@ export interface FeeRow {
   id: string; symbol: string; name: string; value: number;
   expenseRatio: number | null; source: ExpenseSource; annualCost: number | null;
   provider?: FeeProvider; asOf?: string; // which provider a 'provider' figure came from
+  // The accounts holding it, largest first, adding up to value (Positions'
+  // split). Absent from results stored before it existed.
+  accounts?: { name: string; value: number }[];
 }
 export interface FeeCheckupData {
   rows: FeeRow[];
@@ -80,8 +83,9 @@ export function sourceLabel(r: FeeRow): string {
   return SOURCE_LABEL[r.source];
 }
 
-// Per-row costs are often small; show cents under $10 so "$0" never hides a real fee.
-export const fineMoney = (privacy: boolean): Money => n => (privacy ? '••••••' : fmtMoney(n, { cents: n > 0 && n < 10 }));
+// A yearly fee in a money column: whole dollars, as every money column on the
+// page; a real fee under a dollar reads "<$1" so "$0" never hides it.
+export const fineMoney = (privacy: boolean): Money => n => (privacy ? '••••••' : n > 0 && n < 0.5 ? '<$1' : fmtMoney(n));
 
 // PUT JSON and surface failures (fetch only rejects on network errors).
 async function putJson(url: string, body: unknown): Promise<void> {
@@ -93,9 +97,7 @@ async function putJson(url: string, body: unknown): Promise<void> {
   }
 }
 
-function classLabel(key: string): string {
-  return ASSET_CLASS_META.find(m => m.key === key)?.label ?? key;
-}
+const classLabel = assetClassLabel;
 
 // Inline editor for one holding's fee, typed as a percent ("0.25"). Shown in
 // the Positions table, in a row under the holding.
@@ -129,7 +131,7 @@ export function RatioEditor({ row, onDone, onSaved }: { row: FeeRow; onDone: () 
       <input id={inputId} value={text} onChange={e => setText(e.target.value)} autoFocus inputMode="decimal" placeholder="e.g. 0.25"
         aria-invalid={invalid} aria-describedby={invalid ? `${inputId}-err` : undefined}
         onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') onDone(); }}
-        style={{ width: 72, padding: '5px 8px', fontSize: 13, background: 'var(--surface)', border: `1px solid ${invalid ? 'var(--red)' : 'var(--border)'}`, borderRadius: 6, color: 'var(--text)', textAlign: 'right' }} />
+        className="inv-input" style={{ width: 72, textAlign: 'right' }} />
       <span aria-hidden="true" style={{ fontSize: 12, color: 'var(--muted)' }}>%</span>
       <button type="button" className="btn-primary btn-sm" onClick={() => save()} disabled={saving || invalid || !('ratio' in parsed) || parsed.ratio == null}>{saving ? 'Saving…' : 'Save'}</button>
       {row.source === 'manual' && (

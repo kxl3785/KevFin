@@ -259,8 +259,13 @@ describe('renderReportHtml', () => {
     expect(html).toContain('fill="#b0473c"');
   });
   it('omits the year-over-year line when there is no valid figure, shows it when there is', () => {
-    expect(renderReportHtml(model())).not.toContain('vs. a year ago');
-    expect(renderReportHtml(model({ yoyPct: 0.124 }))).toContain('+12.4% vs. a year ago');
+    expect(renderReportHtml(model())).not.toContain('vs a year ago');
+    expect(renderReportHtml(model({ yoyPct: 0.124 }))).toContain('+12.4% vs a year ago');
+    expect(renderReportHtml(model({ yoyPct: 0.124 }))).not.toContain('vs.');
+    // The quarter's change reads like the Dashboard's chip: signed amount · share.
+    expect(renderReportHtml(model())).toContain('>−$5,000 · 1.0%</span> <span class="mut">this quarter');
+    expect(renderReportHtml(model({ netWorthChange: 15148, netWorthChangePct: 0.023 }))).toContain('>+$15,148 · 2.3%</span>');
+    expect(renderReportHtml(model())).not.toMatch(/[▲▼] \$/);
   });
   it('escapes labels and assistant text', () => {
     const html = renderReportHtml(model());
@@ -349,7 +354,7 @@ describe('renderReportHtml', () => {
     const html = renderReportHtml(model());
     expect(html).toContain('<p class="stat-k">Spending</p><p class="stat-v">$1,150</p><p class="stat-n">includes mortgage payments</p>');
     expect(html).toContain('<p class="stat-k">Saved</p><p class="stat-v down">−$150</p><p class="stat-n">spending exceeded income by 15%</p>');
-    expect(html).toContain('<span>Equity</span><span class="num pc">100%</span><span class="num am mut">$350k</span>');
+    expect(html).toContain('<span>Equity</span><span class="num pc">100%</span><span class="num am mut">$350,000</span>');
     expect(html).toContain('<span>Taxable</span><span class="num pc">100%</span><span class="num am mut">$1,000</span>');
     // No allocation total: the legend keeps the share and drops the amount.
     expect(renderReportHtml(model({ allocationTotal: null }))).toContain('<span class="num pc">100%</span></li>');

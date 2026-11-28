@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fmtMoneyShort, inputDisplayText, inputEditText, tableRowIndices, capYAxis, layoutPins, fitPinSize, foldKey } from './forecastDisplay.ts';
+import { fmtMoneyShort, fmtAxisMoneyAt, inputDisplayText, inputEditText, tableRowIndices, capYAxis, layoutPins, fitPinSize, foldKey } from './forecastDisplay.ts';
 
 describe('fmtMoneyShort', () => {
   it('writes three significant figures with k / M / B', () => {
@@ -8,24 +8,38 @@ describe('fmtMoneyShort', () => {
     expect(fmtMoneyShort(12_480_000)).toBe('$12.5M');
     expect(fmtMoneyShort(4_538_431)).toBe('$4.54M');
     expect(fmtMoneyShort(9520)).toBe('$9.52k');
-    expect(fmtMoneyShort(2_400_000_000)).toBe('$2.4B');
+    expect(fmtMoneyShort(2_400_000_000)).toBe('$2.40B');
   });
-  it('drops trailing zeros and keeps small amounts whole', () => {
-    expect(fmtMoneyShort(97000)).toBe('$97k');
-    expect(fmtMoneyShort(1_000_000)).toBe('$1M');
+  it('keeps trailing zeros (one precision down a column) and small amounts whole', () => {
+    expect(fmtMoneyShort(97000)).toBe('$97.0k');
+    expect(fmtMoneyShort(1_000_000)).toBe('$1.00M');
+    expect(fmtMoneyShort(1_200_000)).toBe('$1.20M');
+    expect(fmtMoneyShort(1_050_000)).toBe('$1.05M');
+    expect(fmtMoneyShort(99_800)).toBe('$99.8k');
     expect(fmtMoneyShort(950)).toBe('$950');
     expect(fmtMoneyShort(0)).toBe('$0');
     expect(fmtMoneyShort(0.4)).toBe('$0');
   });
   it('moves a value that rounds up to the next unit', () => {
-    expect(fmtMoneyShort(999_999)).toBe('$1M');
-    expect(fmtMoneyShort(999_600)).toBe('$1M');
-    expect(fmtMoneyShort(999.6)).toBe('$1k');
+    expect(fmtMoneyShort(999_999)).toBe('$1.00M');
+    expect(fmtMoneyShort(999_600)).toBe('$1.00M');
+    expect(fmtMoneyShort(999.6)).toBe('$1.00k');
     expect(fmtMoneyShort(999.4)).toBe('$999');
   });
   it('uses a true minus sign for negatives', () => {
-    expect(fmtMoneyShort(-60000)).toBe('−$60k');
+    expect(fmtMoneyShort(-60000)).toBe('−$60.0k');
     expect(fmtMoneyShort(-0.2)).toBe('$0');
+  });
+});
+
+describe('fmtAxisMoneyAt', () => {
+  it('uses one unit for the whole axis', () => {
+    const ticks = [900_000, 950_000, 1_000_000, 1_050_000];
+    expect(ticks.map(v => fmtAxisMoneyAt(v, 50_000, 1_050_000))).toEqual(['$0.90M', '$0.95M', '$1.00M', '$1.05M']);
+    expect([0, 500_000, 1_000_000, 1_500_000].map(v => fmtAxisMoneyAt(v, 500_000, 1_500_000))).toEqual(['$0', '$0.5M', '$1.0M', '$1.5M']);
+    expect([0, 2e6, 4e6].map(v => fmtAxisMoneyAt(v, 2e6, 4e6))).toEqual(['$0', '$2M', '$4M']);
+    expect([20_000, 40_000].map(v => fmtAxisMoneyAt(v, 20_000, 40_000))).toEqual(['$20k', '$40k']);
+    expect(fmtAxisMoneyAt(-250_000, 250_000, 1e6)).toBe('−$0.25M');
   });
 });
 

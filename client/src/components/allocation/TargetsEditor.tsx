@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ASSET_CLASS_META, type AssetClassKey, type RiskProfile } from '../../lib/riskProfiles.ts';
 import { customTotal, parseTargetInput, totalMessage } from '../../lib/allocationTargets.ts';
-import { useIsMobile } from '../../hooks/useIsMobile.ts';
 
 // Editor for the user's own target per asset class. Shows the running total as
 // you type and only saves when the targets add up to exactly 100%.
@@ -20,7 +19,6 @@ export default function TargetsEditor({ initial, riskProfile, onSave, onCancel }
     () => Object.fromEntries(ASSET_CLASS_META.map(m => [m.key, toText(initial[m.key])])) as Record<AssetClassKey, string>,
   );
   const baseId = useId();
-  const isMobile = useIsMobile();
   // The button that opened the editor unmounts on the same click, so move focus
   // to the first target rather than letting it fall to the page.
   const firstInput = useRef<HTMLInputElement>(null);
@@ -56,7 +54,10 @@ export default function TargetsEditor({ initial, riskProfile, onSave, onCancel }
       <p style={{ fontSize: 12, color: 'var(--muted)', margin: '2px 0 14px', lineHeight: 1.5, maxWidth: '72ch' }}>
         The share of your investments you'd like in each kind, in percent. They need to add up to exactly 100%.
       </p>
-      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: '8px 40px', maxWidth: 640 }}>
+      {/* Two columns only when each still has room for its longest name
+          ("Cash & short-term") beside the input; one in a half-width card or
+          on a phone, measured against the editor itself rather than the window. */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: '8px 40px', maxWidth: 640 }}>
         {ASSET_CLASS_META.map((m, idx) => {
           const id = `${baseId}-${m.key.replace(/\s+/g, '-')}`;
           const p = parsed.find(x => x.key === m.key)!.r;
@@ -70,7 +71,7 @@ export default function TargetsEditor({ initial, riskProfile, onSave, onCancel }
                   value={text[m.key]} inputMode="decimal" placeholder="0" autoComplete="off"
                   onChange={e => setText(t => ({ ...t, [m.key]: e.target.value }))}
                   aria-invalid={!!err} aria-describedby={err ? `${id}-err` : undefined}
-                  style={{ width: 72, padding: '6px 8px', fontSize: 13, textAlign: 'right', fontVariantNumeric: 'tabular-nums', background: 'var(--surface)', border: `1px solid ${err ? 'var(--red)' : 'var(--border)'}`, borderRadius: 6, color: 'var(--text)' }} />
+                  className="inv-input" style={{ width: 72, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }} />
                 <span aria-hidden="true" style={{ fontSize: 12, color: 'var(--muted)', width: 12 }}>%</span>
               </div>
               {err && <p id={`${id}-err`} style={{ fontSize: 12, color: 'var(--red)', textAlign: 'right', marginTop: 2 }}>{err}</p>}

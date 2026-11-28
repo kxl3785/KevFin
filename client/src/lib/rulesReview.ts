@@ -27,7 +27,7 @@ export function ruleStatus(r: Pick<RuleReview, 'matched' | 'shadowed'>): RuleSta
   return r.shadowed > 0 ? 'shadowed' : 'unused';
 }
 
-export const SHADOWED_TEXT = 'Never applies — a higher-priority rule always wins';
+export const SHADOWED_TEXT = 'Never applies: a higher-priority rule always wins';
 
 export const PRECEDENCE_LINE =
   'When several rules match: exact merchant → condition rules (most specific first) → similar merchants → built-in guess';

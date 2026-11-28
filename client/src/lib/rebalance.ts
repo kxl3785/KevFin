@@ -218,18 +218,19 @@ export function driftDisplay(
   band: number,
 ): { nowText: string; driftText: string } {
   const pct = (p: number, dp: number) => `${Number.isFinite(p) ? p.toFixed(dp) : (0).toFixed(dp)}%`;
-  const pts = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
+  // Percentage points as the page writes them: "5.5 pts", one decimal.
+  const pts = (n: number, dp = 1) => `${n.toFixed(dp)} pts`;
   const d = Number.isFinite(r.driftPts) ? r.driftPts : 0;
   const abs = Math.abs(d);
   const dir = d > 0 ? 'above' : 'below';
   if (r.inBand && abs < 0.05) return { nowText: pct(r.actualPct, 1), driftText: 'on target' };
   const one = Number(abs.toFixed(1));
-  if (r.inBand || one > band) return { nowText: pct(r.actualPct, 1), driftText: `${pts(one)} ${dir}` };
+  if (r.inBand || one > band) return { nowText: pct(r.actualPct, 1), driftText: `${pts(abs)} ${dir}` };
   // Outside the band, but one decimal would read as inside it.
   const two = Number(abs.toFixed(2));
   return {
     nowText: pct(r.actualPct, 2),
-    driftText: two > band ? `${pts(two)} ${dir}` : band > 0 ? `just over ${pts(band)} ${dir}` : `slightly ${dir}`,
+    driftText: two > band ? `${pts(abs, 2)} ${dir}` : band > 0 ? `just over ${band} pts ${dir}` : `slightly ${dir}`,
   };
 }
 

@@ -1,5 +1,6 @@
 import type { SimInput } from '../../lib/forecastSim.ts';
 import { normalizeTargets } from '../../lib/forecastSolve.ts';
+import { MONTE_CARLO_RUNS } from '../../lib/forecastConfig.ts';
 import { answerTiles, guardrailLines, answersNote, sourceNote, type Words, type AnswerTile } from '../../lib/planAnswersText.ts';
 import { usePersistentState } from '../../hooks/usePersistentState.ts';
 import { FitTip as Tip } from './FitTip.tsx';
@@ -12,7 +13,7 @@ import type { PlanAnswersState } from './usePlanAnswers.ts';
 // in the row of tiles at the top of the page (HeadlineTiles.tsx); this card keeps
 // the rest — its confidence settings, any answer not shown up there, the spending
 // guardrails and the footnotes. Plan versus actual lives behind the "Today against
-// your plan" tile (TodayTile.tsx) and saved scenarios in the title's switcher and
+// your baseline" tile (TodayTile.tsx) and saved scenarios in the title's switcher and
 // on the chart (useScenarios.ts); the scenario comparison reads the confidence
 // settings chosen here. Read-only: nothing here moves money. Estimates
 // for planning, not advice.
@@ -156,10 +157,10 @@ export default function PlanAnswers({ input, money, answers, shownAbove = [] }: 
           chances come from (the full note behind its "i"), then the disclaimer. */}
       {r && (guardLines.length > 0 || allTiles.length > 0) && (
         <p className="fc-foot">
-          {guardLines.length > 0 && <>Investable savings today: {money(r.current.investable)}</>}
+          {guardLines.length > 0 && <>Investable savings today (taxable, pre-tax, Roth and HSA): {money(r.current.investable)}</>}
           {guardLines.length > 0 && allTiles.length > 0 && ' · '}
           {allTiles.length > 0 && (<>
-            {`${guardLines.length > 0 ? 'w' : 'W'}orked out from ${r.historical ? 'past starting years' : `${r.runs.toLocaleString('en-US')} simulated futures`}`}
+            {`${guardLines.length > 0 ? 'w' : 'W'}orked out from ${r.historical ? 'past starting years' : `${r.runs.toLocaleString('en-US')} simulated futures, not the chart’s ${MONTE_CARLO_RUNS.toLocaleString('en-US')}`}`}
             <InlineTip label="Where these chances come from" text={sourceNote(r)} />
           </>)}
         </p>

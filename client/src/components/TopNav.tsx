@@ -126,7 +126,7 @@ export default function TopNav({ view, onNavigate, privacy, onTogglePrivacy, onR
         ))}
         </div>
       </div>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div className="topnav-actions">
         {status && <span className="topnav-status"><span className={'status-dot' + (statusStale ? ' stale' : '')} aria-hidden="true" />{status}</span>}
         <QuarterlyReportButton />
         {onRefresh && (

@@ -136,7 +136,8 @@ describe('forecastRates', () => {
 describe('fmtRatio', () => {
   it('formats fractions as short percents', () => {
     expect(fmtRatio(0.0003)).toBe('0.03%');
-    expect(fmtRatio(0.00015)).toBe('0.015%');
+    expect(fmtRatio(0.00079)).toBe('0.08%');
+    expect(fmtRatio(0.00004)).toBe('0.004%');
     expect(fmtRatio(0.0125)).toBe('1.25%');
     expect(fmtRatio(0.001)).toBe('0.10%');
     expect(fmtRatio(0)).toBe('0%');

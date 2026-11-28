@@ -339,28 +339,28 @@ describe('newMoneySplit with a held 0%-target class (RB-1 / RBUI-1)', () => {
 });
 
 describe('driftDisplay (RB-2)', () => {
-  it('a row just past the band edge shows two decimals, never "5 points" beside "Outside band"', () => {
+  it('a row just past the band edge shows two decimals, never "5.0 pts" beside "Outside band"', () => {
     // 45,040 / 54,960 against 40 / 60 with ±5: drift +5.04 / −5.04, both outside.
     const r = rebalance({ A: 45_040, B: 54_960 }, { A: 40, B: 60 }, 5);
     expect(row(r.rows, 'A').inBand).toBe(false);
-    expect(driftDisplay(row(r.rows, 'A'), 5)).toEqual({ nowText: '45.04%', driftText: '5.04 points above' });
-    expect(driftDisplay(row(r.rows, 'B'), 5)).toEqual({ nowText: '54.96%', driftText: '5.04 points below' });
+    expect(driftDisplay(row(r.rows, 'A'), 5)).toEqual({ nowText: '45.04%', driftText: '5.04 pts above' });
+    expect(driftDisplay(row(r.rows, 'B'), 5)).toEqual({ nowText: '54.96%', driftText: '5.04 pts below' });
   });
   it('a drift too small for two decimals reads "just over"', () => {
     const r = rebalance({ A: 45_004, B: 54_996 }, { A: 40, B: 60 }, 5);
-    expect(driftDisplay(row(r.rows, 'A'), 5)).toEqual({ nowText: '45.00%', driftText: 'just over 5 points above' });
+    expect(driftDisplay(row(r.rows, 'A'), 5)).toEqual({ nowText: '45.00%', driftText: 'just over 5 pts above' });
     expect(driftDisplay({ actualPct: 50.001, driftPts: 0.001, inBand: false }, 0).driftText).toBe('slightly above');
   });
   it('keeps one decimal everywhere else', () => {
     const r = rebalance({ A: 70_000, B: 25_000, C: 5_000 }, { A: 60, B: 30, C: 10 }, 5, ['A', 'B', 'C']);
-    expect(driftDisplay(row(r.rows, 'A'), 5)).toEqual({ nowText: '70.0%', driftText: '10 points above' });
-    expect(driftDisplay(row(r.rows, 'B'), 5)).toEqual({ nowText: '25.0%', driftText: '5 points below' });
-    expect(driftDisplay({ actualPct: 41, driftPts: 1, inBand: true }, 5).driftText).toBe('1 point above');
+    expect(driftDisplay(row(r.rows, 'A'), 5)).toEqual({ nowText: '70.0%', driftText: '10.0 pts above' });
+    expect(driftDisplay(row(r.rows, 'B'), 5)).toEqual({ nowText: '25.0%', driftText: '5.0 pts below' });
+    expect(driftDisplay({ actualPct: 41, driftPts: 1, inBand: true }, 5).driftText).toBe('1.0 pts above');
     expect(driftDisplay({ actualPct: 40.03, driftPts: 0.03, inBand: true }, 5)).toEqual({ nowText: '40.0%', driftText: 'on target' });
-    // In band at 4.96 rounds to "5 points" — consistent, since the edge counts as inside.
-    expect(driftDisplay({ actualPct: 44.96, driftPts: 4.96, inBand: true }, 5).driftText).toBe('5 points above');
+    // In band at 4.96 rounds to "5.0 pts" — consistent, since the edge counts as inside.
+    expect(driftDisplay({ actualPct: 44.96, driftPts: 4.96, inBand: true }, 5).driftText).toBe('5.0 pts above');
     // Zero band: a tiny drift is outside, so it isn't called "on target".
-    expect(driftDisplay({ actualPct: 50.03, driftPts: 0.03, inBand: false }, 0).driftText).toBe('0.03 points above');
+    expect(driftDisplay({ actualPct: 50.03, driftPts: 0.03, inBand: false }, 0).driftText).toBe('0.03 pts above');
   });
 });
 

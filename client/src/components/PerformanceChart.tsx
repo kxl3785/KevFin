@@ -4,6 +4,10 @@ import {
   ResponsiveContainer, ReferenceLine,
 } from 'recharts';
 import { usePersistentState } from '../hooks/usePersistentState.ts';
+import InfoTip from './allocation/InfoTip.tsx';
+import { fmtDate } from '../lib/format.ts';
+import { tipRows } from '../lib/chartTooltip.ts';
+import { ChartTip, tipProps } from './ChartTooltip.tsx';
 import { periodLabel, isShortSpan, fmtFullDate, fmtMonthYear } from '../lib/periodLabel.ts';
 import {
   rangeBounds, windowSeries, commonStart, firstDateIn, fmtReturn, percentTicks, fmtTick,
@@ -98,14 +102,14 @@ function SeriesChip({ s, color, on, w, range, from, to, privacy, onToggle, onRem
   const period = w && first ? periodLabel(range, from, to, first) : '';
   const short = !!w && !!first && !!last && isShortSpan(first, last);
   const tip = [
-    `${name} — ${on ? 'click to hide' : 'click to show'}`,
+    `${name}: ${on ? 'click to hide' : 'click to show'}`,
     w && first && last ? `${fmtReturn(w.totalReturn)} ${period} (${fmtFullDate(first)} – ${fmtFullDate(last)})${short ? '' : ` · ${fmtReturn(w.cagr)} a year`}` : '',
     ...s.accounts,
   ].filter(Boolean).join('\n');
   const tone = !w || privacy ? 'var(--muted)' : w.totalReturn >= 0 ? 'var(--green)' : 'var(--red)';
   return (
     <span className={'inv-chip' + (on ? ' on' : '')}>
-      <button type="button" onClick={() => onToggle(s.id)} aria-pressed={on} title={privacy ? `${name} — ${on ? 'click to hide' : 'click to show'}` : tip}>
+      <button type="button" onClick={() => onToggle(s.id)} aria-pressed={on} title={privacy ? `${name}: ${on ? 'click to hide' : 'click to show'}` : tip}>
         <i aria-hidden="true" style={{ borderTopColor: on ? color : 'var(--muted)', borderTopStyle: isAcct ? 'solid' : 'dashed' }} />
         <span>{name}</span>
         <b style={{ color: tone, fontWeight: isAcct ? 700 : 500 }}>{!w ? '—' : privacy ? '••••' : fmtReturn(w.totalReturn)}</b>
@@ -198,7 +202,7 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
       setAddInput('');
       setAddOpen(false);
     } catch {
-      setAddError('Lookup failed — try again.');
+      setAddError('Lookup failed. Try again.');
     } finally {
       setAdding(false);
     }
@@ -308,12 +312,15 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
   };
 
   return (
-    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20, minWidth: 0 }}>
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20, minWidth: 0 }}>
 
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12, flexWrap: 'wrap', gap: 12 }}>
         <div style={{ minWidth: 0 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 600 }}>Performance</h2>
+          <h2 style={{ fontSize: 16, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            Performance
+            <InfoTip label="Performance" text="How today's holdings would have done over the range you pick, as if you had held them the whole time: contributions, withdrawals and trades are left out, so it isn't your account's own history. The dashed line is the S&P 500 over the same dates. Use the chips under the chart to show or hide a line." />
+          </h2>
           <p style={{ color: 'var(--muted)', fontSize: 12, lineHeight: 1.5, marginTop: 2, maxWidth: '96ch' }}>
             What today's holdings would have returned · ignores contributions
             and trades · brokerage accounts only
@@ -325,11 +332,11 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
           <div className="seg scroll-row" role="group" aria-label="Chart period" style={{ flexWrap: 'wrap', maxWidth: '100%' }}>
             {PRESETS.map(r => (
               <button key={r.key} type="button" onClick={() => onSel({ ...sel, range: r.key })} aria-pressed={range === r.key}
-                className={'seg-btn' + (range === r.key ? ' active' : '')} style={{ minHeight: 30 }}
+                className={'seg-btn' + (range === r.key ? ' active' : '')}
                 title={r.key === 'ALL' ? 'All fetched history (capped at 5 years)' : undefined}>{r.label}</button>
             ))}
             <button type="button" onClick={openCustom} aria-pressed={range === 'custom'}
-              className={'seg-btn' + (range === 'custom' ? ' active' : '')} style={{ minHeight: 30 }}>Custom</button>
+              className={'seg-btn' + (range === 'custom' ? ' active' : '')}>Custom</button>
           </div>
           {range === 'custom' && data && (
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, color: 'var(--muted)', flexWrap: 'wrap' }}>
@@ -378,21 +385,17 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
               />
               {/* The zero line: above it you've gained since the window began. */}
               <ReferenceLine y={0} stroke="var(--muted)" strokeWidth={1} ifOverflow="extendDomain" />
+              {/* Best return first. Privacy mode hides returns everywhere, the tooltip included. */}
               <Tooltip
-                contentStyle={{
-                  background: 'var(--bg)', border: '1px solid var(--border)',
-                  borderRadius: 8, fontSize: 12, padding: '8px 12px',
-                }}
-                itemSorter={item => -(item.value as number)}
-                labelFormatter={label =>
-                  new Date(label + 'T00:00:00').toLocaleDateString('en-US', {
-                    month: 'long', day: 'numeric', year: 'numeric',
-                  })
-                }
-                formatter={(value: number, id: string) => {
-                  const s = allSeries.find(x => x.id === id);
-                  return [privacy ? '••••' : fmtReturn(value / 100), s ? seriesName(s) : id];
-                }}
+                {...tipProps('line')}
+                content={p => (
+                  <ChartTip active={p.active} viewBox={p.viewBox}
+                    title={typeof p.label === 'string' ? fmtDate(p.label) : undefined}
+                    rows={tipRows([...(p.payload ?? [])].sort((a, b) => Number(b.value) - Number(a.value)), (v, item) => {
+                      const s = allSeries.find(x => x.id === item.dataKey);
+                      return { value: privacy ? '••••' : fmtReturn(v / 100), name: s ? seriesName(s) : String(item.dataKey) };
+                    })} />
+                )}
               />
               {benchmarksAll.map(s =>
                 active.has(s.id) && view.map.has(s.id) ? (

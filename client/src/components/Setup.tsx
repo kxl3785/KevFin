@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps } from '../lib/modalStack.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { SHOW_WELCOME_EVENT } from './Welcome.tsx';
 import { sqliteUtcToIso } from '../lib/parseNum.ts';
@@ -8,10 +9,12 @@ import { usePersistentState } from '../hooks/usePersistentState.ts';
 import { useTheme } from '../hooks/useTheme.ts';
 import { THEMES } from '../lib/theme.ts';
 import SecContactEmail, { SEC_PRIVACY_NOTE } from './SecContactEmail.tsx';
-import { prefetchClaudeAuth, setAssistantEnabled, useAssistantEnabled } from './ClaudeLoginGate.tsx';
+import { prefetchClaudeAuth, setAssistantEnabled, useAssistantEnabled, useClaudeAuth } from './ClaudeLoginGate.tsx';
+import { assistantStatusLine } from '../lib/assistantStatus.ts';
 import AssistantPrivacyNote from './AssistantPrivacy.tsx';
 import CsvExport from './csv/CsvExport.tsx';
 import CsvImportWizard from './csv/CsvImportWizard.tsx';
+import DialogCloseButton from './DialogCloseButton.tsx';
 
 // Other parts of the app (the dashboard's data hooks) listen for this so they
 // re-pull after Setup changes something — no full page reload needed.
@@ -129,10 +132,6 @@ async function saveBlobWithPrompt(blob: Blob, suggestedName: string): Promise<bo
 // an <a> for the report) spanning the full width; rows that need more room expand
 // their content underneath instead of opening another dialog.
 
-const groupLabel: React.CSSProperties = {
-  fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5,
-  color: 'var(--muted)', margin: '0 0 6px 2px',
-};
 const keyInput: React.CSSProperties = { fontSize: 13, padding: '6px 8px', width: '100%' };
 const msgStyle: React.CSSProperties = { fontSize: 12.5, margin: '8px 2px 0' };
 
@@ -150,7 +149,7 @@ const ROW_CSS = `
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div style={{ marginTop: 16 }}>
-      <p style={groupLabel}>{label}</p>
+      <p className="section-label" style={{ margin: '0 0 6px 2px' }}>{label}</p>
       <div className="setup-group" style={{ border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
         {children}
       </div>
@@ -239,6 +238,8 @@ function Row({ icon, title, subtitle, right, onClick, href, disabled, danger, ex
 // isAssistantEnabled); this row only flips it and says what each state means.
 function AssistantRow() {
   const on = useAssistantEnabled();
+  // Signed in or not, so the line below agrees with the chat panel's sign-in screen.
+  const { status: auth } = useClaudeAuth(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { void prefetchClaudeAuth(); }, []); // show the real state, not the default
@@ -255,9 +256,7 @@ function AssistantRow() {
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'block', fontSize: 14, fontWeight: 500, color: 'var(--text)' }}>AI assistant</span>
           <span style={{ display: 'block', fontSize: 12, color: err ? 'var(--red)' : 'var(--muted)', marginTop: 2 }}>
-            {err ?? (on
-              ? 'On. Chat, document import and report commentary can use Claude.'
-              : 'Off. Nothing is sent to Claude, and the chat button is hidden.')}
+            {err ?? assistantStatusLine(on ? auth : 'disabled')}
           </span>
         </span>
         {/* The switch itself: a track with a knob, plus the word for it. */}
@@ -358,7 +357,8 @@ function SyncRow({ status, refetch, onChanged }: { status?: SystemStatus | null;
         : !status ? 'Checking…'
         : `Accounts and real estate · last synced ${relTime(lastIso)}`}
       right={syncing || !status ? <Spinner />
-        : <span style={{ color: fresh ? 'var(--green)' : 'var(--muted)' }}>{fresh ? 'Up to date' : 'Stale'}</span>}
+        // A warning, in the same amber as the SEC row's "Needed for fund holdings".
+        : <span style={{ color: fresh ? 'var(--green)' : 'var(--amber)' }}>{fresh ? 'Up to date' : 'Stale'}</span>}
     />
   );
 }
@@ -441,7 +441,7 @@ function ExportForm() {
   return (
     <>
       <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '0 0 10px' }}>
-        A password-protected HTML file of all data — opens offline; the recipient needs the password.
+        A password-protected HTML file of all your data. It opens offline; the recipient needs the password.
       </p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
@@ -452,14 +452,14 @@ function ExportForm() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--muted)' }}
-            title="Optional expiry — a courtesy limit, not strongly enforced">
+            title="Optional expiry: a courtesy limit, not strongly enforced">
             <span>Expires</span>
             <input type="date" value={expiry} min={minExpiry} onChange={e => setExpiry(e.target.value)}
               style={{ ...keyInput, width: 'auto' }} />
           </label>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {done && <span style={{ fontSize: 12.5, color: 'var(--green)' }}>Downloaded.</span>}
-            <button className="btn-primary" onClick={run} disabled={busy} style={{ fontSize: 13, padding: '7px 14px' }}>
+            <button className="btn-primary" onClick={run} disabled={busy}>
               {busy ? 'Generating…' : '↓ Export snapshot'}
             </button>
           </div>
@@ -568,7 +568,7 @@ function TestsRow() {
     >
       {!available ? (
         <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
-          Test runner not installed — Vitest is a dev dependency, available when running from source.
+          Test runner not installed. Vitest is a dev dependency, available when running from source.
         </p>
       ) : (
         <>
@@ -582,7 +582,7 @@ function TestsRow() {
                 {result.numFailed > 0 ? ` · ${result.numFailed} failed` : ''} · {(result.durationMs / 1000).toFixed(1)}s
               </span>
             ) : <span />}
-            <button className="btn-primary" onClick={run} disabled={running} style={{ fontSize: 13, padding: '7px 14px', whiteSpace: 'nowrap' }}>
+            <button className="btn-primary" onClick={run} disabled={running} style={{ whiteSpace: 'nowrap' }}>
               {running ? 'Running…' : result || error ? '▶ Run again' : '▶ Run tests'}
             </button>
           </div>
@@ -714,7 +714,7 @@ function SetupSections({ onChanged }: { onChanged: () => void }) {
       if (settings) {
         for (const [k, v] of Object.entries(settings)) { try { localStorage.setItem(k, v); } catch { /* ignore quota */ } }
       }
-      flashNote('backup', `Restored — ${d.counts.accounts} accounts, ${d.counts.snapshots} history points${settings ? ', plus settings' : ''}.`);
+      flashNote('backup', `Restored ${d.counts.accounts} accounts, ${d.counts.snapshots} history points${settings ? ', plus settings' : ''}.`);
       refetch(); onChanged();
       if (settings) setTimeout(() => window.location.reload(), 900);
     } catch (e) {
@@ -726,7 +726,7 @@ function SetupSections({ onChanged }: { onChanged: () => void }) {
   }
 
   async function eraseAll() {
-    if (!confirm('Erase ALL data — accounts, properties, assets, history, transactions? This cannot be undone (download a backup first).')) return;
+    if (!confirm('Erase ALL data (accounts, properties, assets, history, transactions)? This cannot be undone, so download a backup first.')) return;
     setBusy('erase'); setMsg(null);
     try {
       const res = await fetch('/api/data/reset', {
@@ -832,19 +832,12 @@ function SetupSections({ onChanged }: { onChanged: () => void }) {
  */
 export default function Setup() {
   const [open, setOpen] = useState(false);
-  // Focus into the dialog, Tab kept inside it, page behind held still, focus back on close.
-  const dialogRef = useModalDialog(open);
+  // Focus into the dialog, Tab kept inside it, Esc closes, page behind held still,
+  // focus back on close.
+  const dialogRef = useModalDialog(open, () => setOpen(false));
 
   // Tell the rest of the app to re-pull after Setup mutates data.
   function afterChange() { broadcastDataChanged(); }
-
-  // Close on Escape.
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setOpen(false); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
 
   // Step aside when the welcome guide is opened from here, so it isn't stacked
   // behind this modal.
@@ -867,7 +860,7 @@ export default function Setup() {
 
       {open && (
         <div
-          onClick={() => setOpen(false)}
+          {...backdropProps(() => setOpen(false))}
           style={{
             position: 'fixed', inset: 0, zIndex: 3000,
             background: 'var(--scrim)', display: 'flex',
@@ -882,20 +875,11 @@ export default function Setup() {
             aria-label="Setup"
             ref={dialogRef}
             tabIndex={-1}
-            style={{
-              width: '100%', maxWidth: 560,
-              background: 'var(--surface)', border: '1px solid var(--border)',
-              borderRadius: 14, boxShadow: 'var(--shadow-modal)',
-              padding: 20,
-            }}
+            className="modal"
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-              <h2 style={{ fontSize: 18, fontWeight: 700 }}>Setup</h2>
-              <button
-                onClick={() => setOpen(false)}
-                aria-label="Close"
-                style={{ background: 'transparent', color: 'var(--muted)', fontSize: 22, lineHeight: 1, padding: 0, cursor: 'pointer', width: 32, height: 32, display: 'grid', placeItems: 'center', borderRadius: 8, flex: 'none', marginTop: -4, marginRight: -6 }}
-              >×</button>
+            <div className="modal-head">
+              <h2 className="modal-title">Setup</h2>
+              <DialogCloseButton onClick={() => setOpen(false)} />
             </div>
             <SetupSections onChanged={afterChange} />
           </div>

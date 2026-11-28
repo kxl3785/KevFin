@@ -139,7 +139,7 @@ export function saveForecastChange(action: ForecastAction): { done: string; chan
   const plan = readForecastPlan();
   const check = previewForecastChange(action, plan);
   if (!check.ok) throw new Error(check.error);
-  if (check.preview.noop) return { done: 'Already in place — nothing needed changing.', changed: false };
+  if (check.preview.noop) return { done: 'Already in place. Nothing needed changing.', changed: false };
 
   const next = applyForecastChange(action, plan);
   if (next.assumptions !== plan.assumptions) writePersistent(ASSUMPTIONS_KEY, next.assumptions);

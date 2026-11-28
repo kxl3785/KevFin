@@ -1,5 +1,8 @@
 import { useId, useState } from 'react';
 import { fmtRatio } from '../../lib/feeDrag.ts';
+import { displayName } from '../../lib/nameCase.ts';
+import { sharesText } from '../../lib/investments.ts';
+import { roundToSum } from '../../lib/rebalance.ts';
 import { feeGroups, foldList, freeLine, holdingLabel, namedList } from '../../lib/fundFees.ts';
 import { feeDragOver, fineMoney, sourceLabel, useForecastRates, type FeeCheckupData, type FeeRow, type Money } from './FeeCheckup.tsx';
 import { CARD, CardHeader, NOTE, StatTile, SubHeading } from './ui.tsx';
@@ -15,9 +18,6 @@ import { CARD, CardHeader, NOTE, StatTile, SubHeading } from './ui.tsx';
 // One headline figure's slot: grows to fill its row, wraps below ~140px.
 const FIGURE: React.CSSProperties = { flex: '1 1 140px', minWidth: 0, display: 'grid' };
 const SR_ONLY: React.CSSProperties ={ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' };
-
-// "12%" / "0.4%" / "<0.1%": whole percents unless that would hide a sliver.
-const share = (p: number) => (p >= 0.01 ? `${Math.round(p * 100)}%` : p >= 0.001 ? `${(p * 100).toFixed(1)}%` : '<0.1%');
 
 export default function FundFeesCard({ fees, money, privacy, onShowPositions, reserveRight = 0 }: {
   fees: { data: FeeCheckupData | null; loading: boolean; error: string | null; refetch: () => unknown };
@@ -89,6 +89,7 @@ export default function FundFeesCard({ fees, money, privacy, onShowPositions, re
   return (
     <section aria-label="Fund fees" style={{ ...CARD, height: '100%', boxSizing: 'border-box' }}>
       <CardHeader reserveRight={reserveRight} title="Fund fees"
+        tip="An expense ratio is the share of a fund's value it charges each year for running it. It's taken out of the fund's value day by day, so it never shows up as a bill. Single stocks and cash charge none. Enter or correct a fee in the Fee column of Positions."
         subtitle="What your funds charge each year at today’s balances." />
       {body}
     </section>
@@ -97,18 +98,34 @@ export default function FundFeesCard({ fees, money, privacy, onShowPositions, re
 
 // "Where the fees go": each holding that charges a fee, largest yearly cost
 // first, with its fee, its yearly cost and (a bar) its share of all yearly
-// fees, in Bond quality's "Held in" columns.
-function FeeList({ rows, total, money, privacy }: {
+// fees, in Bond quality's "Held in" columns. A row opens, as "What you own"
+// rows do, onto the accounts holding it: the value in each and the fee that
+// value pays (value × the fee, so they add up to the row). One open at a time.
+// A stored result from before rows carried accounts shows plain rows.
+export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
   rows: { row: FeeRow; share: number }[]; total: number; money: Money; privacy: boolean;
+  /** The row open on first render (the tests start with one open). */
+  initialOpen?: string | null;
 }) {
   const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<string | null>(initialOpen);
   const listId = useId();
   const fine = fineMoney(privacy);
+  // An account's share of a fee in whole dollars, as the row's own figure,
+  // split by the largest-remainder method so the parts add up to exactly the
+  // row's dollars ($90 + $30 is the $120 a year shown for it).
+  const parts = (r: FeeRow, accounts: { value: number }[]) => roundToSum(
+    accounts.map(a => (r.expenseRatio ?? 0) * a.value),
+    Math.round(r.annualCost ?? accounts.reduce((t, a) => t + (r.expenseRatio ?? 0) * a.value, 0)),
+  );
   const { shown, folds } = foldList(rows, all);
+  const opens = rows.some(({ row }) => row.accounts?.length);
+  // Each holding's share of the fees, as text that adds up across the list.
+  const texts = sharesText(rows.map(x => x.share));
   return (
     <>
       <SubHeading tipLabel="Where the fees go" style={{ margin: '18px 0 6px' }}
-        tip={`The holdings that charge a fee, largest yearly cost first. The bar is each one’s share of the ${money(total)} a year.`}>
+        tip={`The holdings that charge a fee, largest yearly cost first. The bar is each one’s share of the ${money(total)} a year.${opens ? ' Click a holding to see the accounts it’s in and the fee paid in each.' : ''}`}>
         Where the fees go
       </SubHeading>
       <div className="inv-held-row" aria-hidden="true" style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4, paddingTop: 0 }}>
@@ -118,13 +135,16 @@ function FeeList({ rows, total, money, privacy }: {
         <span style={{ textAlign: 'right' }}>Cost / yr</span>
       </div>
       <ul id={listId} className="inv-held">
-        {shown.map(({ row: r, share: s }) => {
+        {shown.map(({ row: r, share: s }, i) => {
           const label = holdingLabel(r);
-          return (
-            <li key={r.id} className="inv-held-row" title={`${label} · ${sourceLabel(r)}`}>
+          const accounts = r.accounts?.length ? r.accounts : null;
+          const isOpen = !!accounts && open === r.id;
+          const cells = (
+            <>
               <span className="inv-rank-label">
+                {accounts && <span aria-hidden="true" className="inv-marker">{isOpen ? '▾' : '▸'}</span>}
                 <strong style={{ fontWeight: 600 }}>{label}</strong>
-                {r.symbol && r.name && r.name !== r.symbol && <small>{r.name}</small>}
+                {r.symbol && r.name && r.name !== r.symbol && <small>{displayName(r.name)}</small>}
               </span>
               <span className="inv-rank-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, s * 100)}%` }} /></span>
               <span className="inv-rank-pct">
@@ -133,15 +153,42 @@ function FeeList({ rows, total, money, privacy }: {
                 <span style={SR_ONLY}> a year ({sourceLabel(r)}), </span>
               </span>
               <span className="inv-rank-amt">
-                {fine(r.annualCost ?? 0)}<span style={SR_ONLY}> a year, {share(s)} of your fund fees</span>
+                {fine(r.annualCost ?? 0)}<span style={SR_ONLY}> a year, {texts[i]} of your fund fees</span>
               </span>
+            </>
+          );
+          if (!accounts) return <li key={r.id} className="inv-held-row" title={`${label} · ${sourceLabel(r)}`}>{cells}</li>;
+          return (
+            <li key={r.id} className="inv-held-item">
+              <button type="button" className="inv-held-row inv-held-toggle" aria-expanded={isOpen}
+                onClick={() => setOpen(isOpen ? null : r.id)} title={`${label} · ${sourceLabel(r)}`}>
+                {cells}
+              </button>
+              {isOpen && (
+                <div className="inv-held-detail">
+                  <p className="inv-held-detail-head">Held in</p>
+                  <ul>
+                    {(() => {
+                      const split = parts(r, accounts);
+                      return accounts.map((a, i) => (
+                        <li key={a.name}>
+                          <span className="inv-held-detail-name">{a.name}</span>
+                          <span className="inv-held-detail-fig">
+                            <strong>{fine(split[i])}</strong> a year on {money(a.value)}
+                          </span>
+                        </li>
+                      ));
+                    })()}
+                  </ul>
+                </div>
+              )}
             </li>
           );
         })}
       </ul>
       {folds && (
         <button type="button" className="inv-link" aria-expanded={all} aria-controls={listId} onClick={() => setAll(a => !a)} style={{ marginTop: 4 }}>
-          {all ? 'Show fewer' : `Show all ${rows.length}`}
+          {all ? 'Show fewer' : `Show all ${rows.length.toLocaleString('en-US')}`}
         </button>
       )}
     </>

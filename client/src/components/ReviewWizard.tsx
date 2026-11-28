@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import DialogCloseButton from './DialogCloseButton.tsx';
 import MerchantIcon from './MerchantIcon.tsx';
 import CategoryPicker, { type PickerGroup } from './CategoryPicker.tsx';
 import { openTxnDetail } from './TransactionDetail.tsx';
-import { fmtTxnDate, rowProps, useEscapeKey } from '../lib/budgetUi.ts';
+import { fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps } from '../lib/modalStack.ts';
 import { chipLabel, maskAmounts, type RuleSubject } from '../lib/ruleConditions.ts';
 import { reviewApplyBody, reviewShortcut, typicalAmount } from '../lib/quickReview.ts';
 import { useRuleBuilder } from '../hooks/useRuleBuilder.ts';
@@ -131,12 +134,10 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
     return () => { alive = false; };
   }, []);
 
-  // Esc closes the wizard — but not when it is meant for something layered on top
-  // of it (the rule modal, a transaction's detail popup, an open category picker).
-  useEscapeKey(() => {
-    const other = document.querySelector('[role="dialog"][aria-modal="true"]:not([data-wizard]), [data-cat-popover]');
-    if (!other) onClose();
-  });
+  // Focus kept inside, page behind held still, focus back on close. Esc closes the
+  // wizard; a dialog layered on top of it (a transaction's detail popup) takes Esc
+  // first, as the top of the stack, and an open category picker keeps its own.
+  const dialogRef = useModalDialog(true, () => { if (!document.querySelector('[data-cat-popover]')) onClose(); });
 
   // Steps = category clusters first, then recurring suggestions.
   const catCount = queue?.length ?? 0;
@@ -175,7 +176,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       bump('recurring'); advance();
-    } catch { setError(`Couldn’t save ${s.payee} as recurring — try again, or skip it.`); }
+    } catch { setError(`Couldn’t save ${s.payee} as recurring. Try again, or skip it.`); }
     finally { end(); }
   }
   async function dismissRecurring(s: RecurringSuggestion) {
@@ -185,7 +186,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
       const res = await fetch(`/api/recurring/${encodeURIComponent(s.merchant)}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       bump('recurring'); advance();
-    } catch { setError(`Couldn’t dismiss ${s.payee} — try again, or skip it.`); }
+    } catch { setError(`Couldn’t dismiss ${s.payee}. Try again, or skip it.`); }
     finally { end(); }
   }
 
@@ -232,7 +233,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
     try { await applyCategory(category); }
     catch (e) {
       const why = e instanceof Error && !/^HTTP \d+$/.test(e.message) ? ` (${e.message})` : '';
-      setError(`Couldn’t categorize ${g.payee}${why} — nothing was changed. Try again, or skip it.`);
+      setError(`Couldn’t categorize ${g.payee}${why}. Nothing was changed. Try again, or skip it.`);
     } finally { end(); }
   }
 
@@ -251,8 +252,8 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
       await applyCategory(created);
     } catch {
       setError(created
-        ? `Created “${created}”, but couldn’t categorize ${g.payee} — try again, or skip it.`
-        : `Couldn’t create the “${name}” category — try again.`);
+        ? `Created “${created}”, but couldn’t categorize ${g.payee}. Try again, or skip it.`
+        : `Couldn’t create the “${name}” category. Try again.`);
     } finally { end(); }
   }
 
@@ -280,19 +281,17 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
     position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 4000,
     display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
   };
-  const card: React.CSSProperties = {
-    background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16,
-    width: 'min(560px, 94vw)', maxHeight: '90vh', overflowY: 'auto',
-    boxShadow: 'var(--shadow-modal)', padding: 24,
-  };
+  // The shared dialog shell (.modal), scrolling inside when the queue is long.
+  const card: React.CSSProperties = { maxHeight: '90vh', overflowY: 'auto' };
 
   return createPortal(
-    <div style={overlay} onClick={onClose}>
-      <div style={card} onClick={e => e.stopPropagation()} data-wizard="" role="dialog" aria-modal="true" aria-labelledby="quick-review-title">
+    <div style={overlay} {...backdropProps(onClose)}>
+      <div className="modal" style={card} onClick={e => e.stopPropagation()} data-wizard="" role="dialog" aria-modal="true" aria-labelledby="quick-review-title"
+        ref={dialogRef} tabIndex={-1}>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <div>
-            <h2 id="quick-review-title" style={{ fontSize: 18, fontWeight: 700 }}>⚡ Quick review</h2>
+            <h2 id="quick-review-title" className="modal-title">⚡ Quick review</h2>
             {/* The wizard is all-time, unlike the month-scoped card that opens it. */}
             {queue !== null && !loadError && total > 0 && (
               <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
@@ -307,7 +306,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                 {Math.min(idx + 1, total)} / {total}
               </span>
             )}
-            <button onClick={onClose} title="Close (Esc)" aria-label="Close" style={{ background: 'transparent', color: 'var(--muted)', fontSize: 20, lineHeight: 1 }}>✕</button>
+            <DialogCloseButton onClick={onClose} />
           </div>
         </div>
 
@@ -325,7 +324,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
           <div style={{ textAlign: 'center', padding: '28px 0' }}>
             <p style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Couldn’t load the review queue</p>
             <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>Check that the server is running, then try again.</p>
-            <button className="btn-primary" onClick={onClose} style={{ fontSize: 13, padding: '8px 18px' }}>Close</button>
+            <button className="btn-primary" onClick={onClose}>Close</button>
           </div>
         )}
 
@@ -338,7 +337,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
             <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>
               {total === 0 ? 'Every transaction is categorized and recurring costs are confirmed.' : summaryLine}
             </p>
-            <button className="btn-primary" onClick={onClose} style={{ fontSize: 13, padding: '8px 18px' }}>Done</button>
+            <button className="btn-primary" onClick={onClose}>Done</button>
           </div>
         )}
 
@@ -427,7 +426,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                     const label = maskAmounts(chipLabel(c), privacy);
                     return (
                       <button key={c.key} type="button" className={`bud-fchip${on ? ' on' : ''}`} aria-pressed={on} disabled={busy}
-                        onClick={() => rb.toggle(c.key)} title={`${maskAmounts(c.label, privacy)} — ${c.count} on its own`}
+                        onClick={() => rb.toggle(c.key)} title={`${maskAmounts(c.label, privacy)}: ${c.count} on its own`}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%', cursor: busy ? 'default' : 'pointer' }}>
                         <span aria-hidden="true" style={{ fontWeight: 700 }}>{on ? '✓' : '＋'}</span>
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{label}</span>
@@ -441,11 +440,11 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                 {rb.status === 'loading' || rb.status === 'idle'
                   ? 'Loading rule options… a pick now uses the payee rule.'
                   : rb.status === 'error'
-                    ? 'Couldn’t load the rule options — a pick uses the payee rule.'
+                    ? 'Couldn’t load the rule options, so a pick uses the payee rule.'
                     : rb.sel.size === 0
                       ? <>Nothing ticked: a pick changes only the {cur.txns.length === 1 ? 'charge' : `${cur.txns.length} charges`} listed above and creates no rule.</>
                       : rb.countFailed
-                        ? 'Couldn’t count the matches — the rule still applies to all of them, plus future ones.'
+                        ? 'Couldn’t count the matches. The rule still applies to all of them, plus future ones.'
                         : <>Matches <strong style={{ color: 'var(--accent)' }}>{rb.count == null ? '…' : rb.count}</strong> now, plus future ones.</>}
               </p>
             </div>
@@ -484,7 +483,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                   triggerStyle={{ padding: '9px 12px', fontSize: 13 }} zIndex={4100} />
               </div>
               <button className="btn-ghost" disabled={busy} onClick={skip} aria-keyshortcuts="S"
-                style={{ fontSize: 13, padding: '9px 14px', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 Skip{!isMobile && <KeyHint k="S" />}
               </button>
             </div>
@@ -529,7 +528,8 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                   {curSug.transactions.map((t, i) => (
                     <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, padding: '6px 0', borderTop: i ? '1px solid var(--border)' : 'none', fontSize: 12 }}>
                       <span>{fmtDay(t.date)}{t.account ? <span style={{ color: 'var(--muted)', marginLeft: 8 }}>{t.account}</span> : null}</span>
-                      <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{moneyCents(t.amount)}</span>
+                      {/* A recurring charge arrives as a positive cost; shown signed, as money out. */}
+                      <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{moneyCents(-t.amount)}</span>
                     </div>
                   ))}
                 </div>
@@ -539,11 +539,11 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
             {error && <p role="alert" style={{ fontSize: 12, color: 'var(--red)', marginBottom: 10 }}>{error}</p>}
             <div style={{ display: 'flex', gap: 10 }}>
               <button className="btn-ghost" disabled={busy} onClick={skip} aria-keyshortcuts="S"
-                title="Decide later" style={{ fontSize: 13, padding: '10px 14px', display: 'inline-flex', alignItems: 'center', gap: 6 }}>Skip{!isMobile && <KeyHint k="S" />}</button>
+                title="Decide later" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>Skip{!isMobile && <KeyHint k="S" />}</button>
               <button className="btn-ghost" disabled={busy} onClick={() => dismissRecurring(curSug)}
-                style={{ flex: 1, fontSize: 13, padding: '10px 14px' }}>Not recurring</button>
+                style={{ flex: 1 }}>Not recurring</button>
               <button className="btn-primary" disabled={busy} onClick={() => confirmRecurring(curSug)}
-                style={{ flex: 1, fontSize: 13, padding: '10px 14px' }}>Confirm recurring</button>
+                style={{ flex: 1 }}>Confirm recurring</button>
             </div>
 
             <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 14, lineHeight: 1.5 }}>

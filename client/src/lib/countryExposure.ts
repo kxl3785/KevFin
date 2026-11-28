@@ -111,15 +111,28 @@ export function shadeT(pct: number, maxPct: number): number {
   return Math.min(1, Math.max(0, t));
 }
 
-export const BASE_RGB = [32, 36, 46];     // #20242e: no exposure
-export const LOW_RGB = [58, 82, 150];     // smallest exposure: clearly distinct from base
-export const HIGH_RGB = [138, 172, 255];  // largest exposure
+// The scale is the theme's accent, as Bond quality's grade shades are: the
+// accent mixed into the no-exposure ground (--surface-2, which countries with
+// nothing are filled with) from a quarter strength for the smallest exposure up
+// to the full accent for the largest. Written as CSS, so it follows Midnight,
+// Mist and Ember. The lightest step stays a quarter of the way to the accent,
+// clearly apart from the no-exposure ground.
+export const NO_EXPOSURE = 'var(--surface-2)';
+export const LOW_MIX = 25;   // percent of the accent at the smallest exposure
+export const HIGH_MIX = 100; // and at the largest
+
+export const shadeMix = (pct: number, maxPct: number): number =>
+  Math.round(LOW_MIX + (HIGH_MIX - LOW_MIX) * shadeT(pct, maxPct));
+
+export const mixColor = (mix: number): string =>
+  (mix >= 100 ? 'var(--accent)' : `color-mix(in srgb, var(--accent) ${mix}%, var(--surface-2))`);
 
 export function shadeColor(pct: number, maxPct: number): string {
-  const t = shadeT(pct, maxPct);
-  const c = LOW_RGB.map((lo, i) => Math.round(lo + (HIGH_RGB[i] - lo) * t));
-  return `rgb(${c.join(',')})`;
+  return mixColor(shadeMix(pct, maxPct));
 }
+
+// The legend's strip, from the lightest step to the full accent.
+export const SCALE_GRADIENT = `linear-gradient(90deg, ${mixColor(LOW_MIX)}, ${mixColor(HIGH_MIX)})`;
 
 // --- Matching slices to the map ---
 

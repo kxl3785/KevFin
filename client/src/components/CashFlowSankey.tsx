@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApi } from '../hooks/useApi.ts';
 import MerchantIcon from './MerchantIcon.tsx';
-import CategoryPicker, { type PickerGroup } from './CategoryPicker.tsx';
+import CategoryPicker, { CategoryChip, type PickerGroup } from './CategoryPicker.tsx';
 import { openTxnDetail } from './TransactionDetail.tsx';
 import { fmtDate, fmtMoney } from '../lib/format.ts';
-import { fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
+import { fmtTxnAmount, fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
 import { needsCategory, monthLong } from '../lib/budgetView.ts';
 
 type NodeFilter =
@@ -198,7 +198,7 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
   // and progressively fans out one group's categories on click (see `expanded`).
   const { data, loading, error } = useApi<CashFlow>(`/api/budget/cashflow?range=${range}&detail=1`, [version]);
   const money = (n: number) => (privacy ? '••••' : fmtMoney(n));
-  const moneyCents = (n: number) => (privacy ? '••••' : fmtMoney(n, { cents: true }));
+  const moneyCents = (n: number) => (privacy ? '••••' : fmtTxnAmount(n)); // a transaction row: signed
   const todayISO = new Date().toISOString().slice(0, 10);
   const spanLabel = (from: string | null, to: string) => (from ? `${fmtDate(from)} – ${fmtDate(to)}` : '');
 
@@ -221,6 +221,14 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
 
   const income = data?.income ?? 0;
   const hasGraph = !!data && !loading && data.links.length > 0;
+
+  // On a phone the diagram (at least 560px) is wider than the card and scrolls
+  // sideways. Opened at the left it showed only the income sources; open it at
+  // the right instead, on the Income hub and where the money goes.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (hasGraph && el && el.scrollWidth > el.clientWidth) el.scrollLeft = el.scrollWidth - el.clientWidth;
+  }, [hasGraph, data]);
 
   // Height is sized for the densest column we'd ever render at once: income sources,
   // the group tier, or a single expanded group's categories (we only fan out one
@@ -369,70 +377,60 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
   };
 
   return (
-    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20 }}>
+    <div className="db-card">
       {/* Header: title + timeframe */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+      <div className="db-head" style={{ alignItems: 'flex-start', marginBottom: 14 }}>
         <div>
-          <h2 style={{ fontSize: 15, fontWeight: 600 }}>Where the money goes</h2>
+          <h2>Where the money goes</h2>
           <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 2 }}>
             {data ? data.label : 'From income to spending and savings'}
             {data?.span.from && <span style={{ whiteSpace: 'nowrap' }}> ({spanLabel(data.span.from, data.span.to)})</span>}
           </p>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, minWidth: 0, maxWidth: '100%' }}>
+          <div className="seg scroll-row" role="group" aria-label="Period">
             {FLOW_RANGES.map(r => (
-              <button key={r.key} onClick={() => { setRange(r.key); setSel(null); setExpanded(null); }} aria-pressed={rangeKey === r.key}
+              <button key={r.key} type="button" className={`seg-btn${rangeKey === r.key ? ' active' : ''}`} onClick={() => { setRange(r.key); setSel(null); setExpanded(null); }} aria-pressed={rangeKey === r.key}
                 title={(() => {
                   if (r.key === 'month') return month ? `${monthLong(month)}: the month picked at the top of the page` : 'The month picked at the top of the page';
                   const from = r.key === rangeKey ? data?.span.from ?? null : rangeStartISO(r.key); return from ? spanLabel(from, todayISO) : 'Every transaction on record';
-                })()}
-                style={{
-                fontSize: 12, padding: '4px 10px', borderRadius: 6, cursor: 'pointer',
-                background: rangeKey === r.key ? 'var(--accent-fill)' : 'var(--bg)',
-                color: rangeKey === r.key ? 'var(--on-accent)' : 'var(--muted)',
-                border: '1px solid var(--border)',
-              }}>{r.label}</button>
+                })()}>{r.label}</button>
             ))}
           </div>
           {hasGraph && (
-            <div style={{ display: 'flex', gap: 4 }}>
-              <button disabled={exporting} onClick={() => exportPng(false)} title="Download the diagram as a PNG image" style={{
-                fontSize: 12, padding: '4px 10px', borderRadius: 6, cursor: exporting ? 'default' : 'pointer',
-                background: 'var(--bg)', color: 'var(--muted)', border: '1px solid var(--border)', opacity: exporting ? 0.5 : 1,
-              }}>⬇ Export PNG</button>
-              <button disabled={exporting} onClick={() => exportPng(true)} title="Download as PNG with dollar amounts hidden (percentages only)" style={{
-                fontSize: 12, padding: '4px 10px', borderRadius: 6, cursor: exporting ? 'default' : 'pointer',
-                background: 'var(--bg)', color: 'var(--muted)', border: '1px solid var(--border)', opacity: exporting ? 0.5 : 1,
-              }}>⬇ Export (% only)</button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button type="button" className="btn-ghost btn-sm" disabled={exporting} onClick={() => exportPng(false)} title="Download the diagram as a PNG image">⬇ Export PNG</button>
+              <button type="button" className="btn-ghost btn-sm" disabled={exporting} onClick={() => exportPng(true)} title="Download as PNG with dollar amounts hidden (percentages only)">⬇ Export (% only)</button>
             </div>
           )}
         </div>
       </div>
 
-      {/* Income = Spending + Mortgage + Saved. Spending leaves the mortgage out, as
-          "Spent" does everywhere else on the Budget page; the mortgage is its own
-          figure. Saved and the savings rate are unchanged: income minus everything
-          that went out (mortgage included), and that as a share of income. */}
+      {/* Income = Spent + Mortgage + Saved. Spent leaves the mortgage out, as it
+          does everywhere else on the Budget page; the mortgage is its own figure.
+          Saved and the savings rate are unchanged: income minus everything that
+          went out (mortgage included), and that as a share of income. The tiles
+          are the same .bud-tiles as the Transactions tab's, coloured the same way:
+          income green, spending in the text colour, a sign colour for saved. */}
       {data && (
-        <div className="bud-flow-tiles">
+        <div className="bud-tiles">
           {[
-            { label: 'Income', value: data.income, color: 'var(--teal)' },
-            { label: 'Spending', value: Math.max(0, data.spending - data.mortgage), color: 'var(--spend)', hint: 'Everything that went out except mortgage payments' },
-            { label: 'Mortgage', value: data.mortgage, color: 'var(--text)', hint: 'Mortgage payments, counted on their own' },
-            { label: data.savings >= 0 ? 'Saved' : 'Overspent', value: Math.abs(data.savings), color: data.savings >= 0 ? 'var(--green)' : 'var(--red)', hint: 'Income minus spending minus mortgage' },
+            { label: 'Income', value: data.income, color: 'var(--green)' },
+            { label: 'Spent', value: Math.max(0, data.spending - data.mortgage), hint: 'Everything that went out except mortgage payments' },
+            { label: 'Mortgage', value: data.mortgage, hint: 'Mortgage payments, counted on their own' },
+            { label: data.savings >= 0 ? 'Saved' : 'Overspent', value: Math.abs(data.savings), color: data.savings >= 0 ? 'var(--green)' : 'var(--red)', hint: 'Income minus spent minus mortgage' },
           ].map(s => (
             <div key={s.label} title={s.hint}>
-              <p style={{ color: 'var(--muted)', fontSize: 11 }}>{s.label}</p>
-              <p style={{ fontSize: 20, fontWeight: 700, color: s.color }}>{money(s.value)}</p>
+              <span>{s.label}</span>
+              <b style={{ color: s.color }}>{money(s.value)}</b>
             </div>
           ))}
           {data.income > 0 && (
             <div title="Saved as a share of income">
-              <p style={{ color: 'var(--muted)', fontSize: 11 }}>Savings rate</p>
-              <p style={{ fontSize: 20, fontWeight: 700, color: data.savings >= 0 ? 'var(--green)' : 'var(--red)' }}>
+              <span>Savings rate</span>
+              <b style={{ color: data.savings >= 0 ? 'var(--green)' : 'var(--red)' }}>
                 {String(Math.round((data.savings / data.income) * 100)).replace('-', '−')}%
-              </p>
+              </b>
             </div>
           )}
         </div>
@@ -447,7 +445,7 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
       {hasGraph && (
         <p style={{ color: 'var(--muted)', fontSize: 11, marginBottom: 4 }}>
           {expanded
-            ? `Showing ${expanded}'s categories — click the group again to zoom back out, or any band to list its transactions.`
+            ? `Showing ${expanded}'s categories. Click the group again to zoom back out, or any band to list its transactions.`
             : 'Click a spending group to zoom in and break it down; click any band or block to list its transactions below.'}
         </p>
       )}
@@ -550,9 +548,9 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12 }}>
             <h3 style={{ fontSize: 14, fontWeight: 600 }}>
               {sel.label}
-              {txns?.txns && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> · {txns.txns.length} transaction{txns.txns.length === 1 ? '' : 's'} · {money(txns.total)}</span>}
+              {txns?.txns && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> · {txns.txns.length.toLocaleString('en-US')} transaction{txns.txns.length === 1 ? '' : 's'} · {money(txns.total)}</span>}
             </h3>
-            <button className="btn-ghost" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => { setSel(null); setExpanded(null); }}>✕ Clear</button>
+            <button type="button" className="btn-ghost btn-sm" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} onClick={() => { setSel(null); setExpanded(null); }}>✕ Clear</button>
           </div>
           {txnLoading && <p style={{ color: 'var(--muted)', fontSize: 13 }}>Loading…</p>}
           {!txnLoading && txnError && (
@@ -564,17 +562,18 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
             </p>
           )}
           {!txnLoading && txns?.txns && txns.txns.length > 0 && (
-            <div className="scroll-x"><div className="tbl-scroll" style={{ ['--tbl-min']: '630px', maxHeight: 440, overflowY: 'auto' } as React.CSSProperties}>
-              <div style={{ display: 'grid', gridTemplateColumns: '84px 1fr 140px 150px 90px', gap: 8, fontSize: 11, color: 'var(--muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
+            // The Transactions tab's row (.txn-grid, without its ⇄ column): five
+            // columns on desktop, two lines on a phone, so nothing scrolls sideways.
+            <div className="txn-list" style={{ maxHeight: 440, overflowY: 'auto' }}>
+              <div className="txn-grid txn-noflip txn-head">
                 <span>Date</span><span>Merchant</span><span>Account</span><span>Category</span><span style={{ textAlign: 'right' }}>Amount</span>
               </div>
               {txns.txns.map(t => (
-                <div key={t.id} title="Click for details"
-                  {...rowProps(() => openTxnDetail({ id: t.id, amountEdited: t.amountEdited, payee: t.payee, merchant: t.merchant, amount: t.amount, category: t.category, account: t.account, date: t.date, postedAt: t.postedAt, transactedAt: t.transactedAt, description: t.description, memo: t.memo, suggested: t.suggested }))}
-                  style={{ display: 'grid', gridTemplateColumns: '84px 1fr 140px 150px 90px', gap: 8, alignItems: 'center', fontSize: 13, padding: '6px 0', borderBottom: '1px solid var(--border)', cursor: 'pointer' }}>
-                  <span style={{ color: 'var(--muted)', fontSize: 12, whiteSpace: 'nowrap' }}>{fmtTxnDate(t.date)}</span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                    <MerchantIcon merchant={t.merchant} label={t.payee} size={22} />
+                <div key={t.id} title="Click for details" className="txn-grid txn-noflip"
+                  {...rowProps(() => openTxnDetail({ id: t.id, amountEdited: t.amountEdited, payee: t.payee, merchant: t.merchant, amount: t.amount, category: t.category, account: t.account, date: t.date, postedAt: t.postedAt, transactedAt: t.transactedAt, description: t.description, memo: t.memo, suggested: t.suggested }))}>
+                  <span className="txn-date" style={{ color: 'var(--muted)', fontSize: 12, whiteSpace: 'nowrap' }}>{fmtTxnDate(t.date)}</span>
+                  <span className="txn-merchant" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <MerchantIcon merchant={t.merchant} label={t.payee} size={24} />
                     <span style={{ minWidth: 0 }}>
                       <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.payee}</span>
                       {t.description && t.description.toLowerCase() !== t.payee.toLowerCase() && (
@@ -582,20 +581,20 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
                       )}
                     </span>
                   </span>
-                  <span style={{ color: 'var(--muted)', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.account}>{t.account}</span>
+                  <span className="txn-acct" style={{ color: 'var(--muted)', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.account}>{t.account}</span>
                   {onRecategorize && cats ? (
-                    <span onClick={e => e.stopPropagation()}>
+                    <span className="txn-cat" onClick={e => e.stopPropagation()} style={{ minWidth: 0 }}>
                       <CategoryPicker chip value={needsCategory(t) ? '' : t.category} options={cats} groups={groups} suggested={t.suggested} applyHint={`Applies to every ${t.payee} transaction`}
                         onChange={c => onRecategorize(t.merchant, c, { payee: t.payee, description: t.description, amount: t.amount })}
                         onCreate={onCreateCategory ? n => onCreateCategory(t.merchant, n) : undefined} />
                     </span>
                   ) : (
-                    <span style={{ color: 'var(--muted)', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.category}</span>
+                    <span className="txn-cat" style={{ minWidth: 0 }}><CategoryChip category={t.category} groups={groups} /></span>
                   )}
-                  <span style={{ textAlign: 'right', color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{moneyCents(t.amount)}</span>
+                  <span className="txn-amt" style={{ color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{moneyCents(t.amount)}</span>
                 </div>
               ))}
-            </div></div>
+            </div>
           )}
         </div>
       )}

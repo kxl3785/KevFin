@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { PLAN_TABS, PLAN_TAB_META, tabAfterKey, type PlanTab } from './planTabs.ts';
 
 // What the footer says about one tab: a few words, a longer tooltip, and amber
@@ -29,17 +29,36 @@ export default function PlanTabs({ active, onSelect, notes, children }: {
   // On a phone the strip scrolls sideways: keep the open tab in view when it is
   // opened from elsewhere (a milestone pin, the footer, the arrow keys).
   const stripRef = useRef<HTMLDivElement>(null);
+  // Where the strip is cut off (a phone): a fade and a chevron at that edge, so
+  // the tabs past it ("Rates") don't just vanish. Pure display.
+  const [cut, setCut] = useState({ left: false, right: false });
+  const measure = useCallback(() => {
+    const s = stripRef.current;
+    if (!s) return;
+    const left = s.scrollLeft > 2, right = s.scrollLeft + s.clientWidth < s.scrollWidth - 2;
+    setCut(c => (c.left === left && c.right === right ? c : { left, right }));
+  }, []);
+  useEffect(() => {
+    const s = stripRef.current;
+    if (!s) return;
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(s);
+    return () => ro.disconnect();
+  }, [measure]);
   useEffect(() => {
     const strip = stripRef.current, tab = tabRefs.current[active];
     if (!strip || !tab || strip.scrollWidth <= strip.clientWidth) return;
     const left = tab.offsetLeft, right = left + tab.offsetWidth; // the strip is the offsetParent (position: relative)
     if (left < strip.scrollLeft) strip.scrollLeft = left - 4;
     else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth + 4;
-  }, [active]);
+    measure();
+  }, [active, measure]);
   const others = PLAN_TABS.filter(t => t !== active && notes[t].short);
   return (
     <div ref={rootRef} className="fc-plan">
-      <div ref={stripRef} role="tablist" aria-label="Your plan" className="fc-plan-tabs"
+      <div className={'fc-plan-tabs-wrap' + (cut.left ? ' cut-left' : '') + (cut.right ? ' cut-right' : '')}>
+      <div ref={stripRef} role="tablist" aria-label="Your plan" className="fc-plan-tabs" onScroll={measure}
         onKeyDown={e => {
           const next = tabAfterKey(active, e.key);
           if (!next) return;
@@ -57,6 +76,7 @@ export default function PlanTabs({ active, onSelect, notes, children }: {
             </button>
           );
         })}
+      </div>
       </div>
       <div role="tabpanel" id={`fc-plan-panel-${active}`} aria-labelledby={`fc-plan-tab-${active}`} className="fc-plan-panel">
         {children}

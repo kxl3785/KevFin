@@ -1,5 +1,7 @@
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceLine } from 'recharts';
 import { fmtMoney, fmtMoneyCompact } from '../../lib/format.ts';
+import { tipRows } from '../../lib/chartTooltip.ts';
+import { ChartTip, tipProps } from '../ChartTooltip.tsx';
 import { monthPace, paceSeries } from '../../lib/budgetPace.ts';
 import type { BudgetData, Money } from './types.ts';
 import type { PeriodLabels } from './BudgetKpis.tsx';
@@ -50,8 +52,11 @@ export default function SpendingPaceChart({ data, lbl, money, privacy }: {
                 assistive tech, copyable), so privacy mode blanks the amounts. */}
             <YAxis tick={{ fill: 'var(--muted)', fontSize: 11 }} tickLine={false} axisLine={false}
               tickFormatter={v => (privacy ? '' : fmtMoneyCompact(v))} width={privacy ? 8 : 44} />
-            <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8 }}
-              labelFormatter={d => `Day ${d}`} formatter={(v: number) => (privacy ? '••••' : fmtMoney(v))} />
+            <Tooltip {...tipProps('line')}
+              content={p => (
+                <ChartTip active={p.active} viewBox={p.viewBox} title={p.label != null ? `Day ${p.label}` : undefined}
+                  rows={tipRows(p.payload, v => ({ value: privacy ? '••••' : fmtMoney(v) }))} />
+              )} />
             <Legend wrapperStyle={{ fontSize: 12, color: 'var(--muted)' }} />
             {p.inProgress && (
               <ReferenceLine x={data.asOfDay!} stroke="var(--muted)" strokeDasharray="2 3"

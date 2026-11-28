@@ -30,7 +30,7 @@ export default function AddProperty({ onAdded }: Props) {
         placeholder="123 Main St, City, ST 12345"
       />
       <button type="submit" className="btn-primary" disabled={loading} style={{ whiteSpace: 'nowrap' }}>
-        {loading ? 'Fetching…' : '+ Add Property'}
+        {loading ? 'Fetching…' : '+ Add property'}
       </button>
     </form>
   );

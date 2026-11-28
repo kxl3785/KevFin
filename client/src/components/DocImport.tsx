@@ -1,9 +1,11 @@
 import { useState, useRef, useEffect } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps, UNSAVED_ATTR } from '../lib/modalStack.ts';
 import { writePersistent } from '../hooks/usePersistentState.ts';
 import { DATA_CHANGED_EVENT } from './Setup.tsx';
 import { useClaudeAuth, ClaudeLoginPrompt, prefetchClaudeAuth, getClaudeAuth, reportLoggedIn, reportLoggedOut } from './ClaudeLoginGate.tsx';
 import CsvImportWizard from './csv/CsvImportWizard.tsx';
+import DialogCloseButton from './DialogCloseButton.tsx';
 
 // Cross-component signal: dispatch this with `{ file }` to hand a dropped file to
 // the (always-mounted) importer — used by the AI assistant's drag-and-drop.
@@ -143,7 +145,8 @@ function ImportIcon() {
 export default function DocImport() {
   const [open, setOpen] = useState(false);
   // Focus into the dialog, Tab kept inside it, page behind held still, focus back on close.
-  const dialogRef = useModalDialog(open);
+  // Esc closes it (but not mid-request).
+  const dialogRef = useModalDialog(open, () => close());
   const [ingest, setIngest] = useState<Ingest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null); // success summary after a commit
@@ -159,14 +162,6 @@ export default function DocImport() {
 
   function reset() { setIngest(null); setError(null); setDone(null); }
   function close() { if (!busy) { setOpen(false); reset(); setDragging(false); setCsvWizard(false); } }
-
-  // Close on Escape while the modal is open (but not mid-request).
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && !busy) close(); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, busy]);
 
   // A file dropped elsewhere (e.g. on the AI assistant) is handed here via an
   // event, so the full review/commit flow lives in one place. A ref keeps the
@@ -217,7 +212,7 @@ export default function DocImport() {
       setIngest(null);
       const n = d.imported ?? 0;
       const recon = d.reconciled ? ` · ${d.reconciled} reconciled against your bank data` : '';
-      setDone(`${n} transaction${n === 1 ? '' : 's'} to your budget${recon} — review them on the Budget page`);
+      setDone(`${n} transaction${n === 1 ? '' : 's'} to your budget${recon}. Review them on the Budget page.`);
       window.dispatchEvent(new CustomEvent(BUDGET_IMPORTED_EVENT));
     } catch (e) {
       setIngest(null);
@@ -364,7 +359,7 @@ export default function DocImport() {
 
       {open && (
         <div
-          onClick={close}
+          {...backdropProps(close)}
           style={{
             position: 'fixed', inset: 0, zIndex: 3000,
             background: 'var(--scrim)', display: 'flex',
@@ -379,6 +374,9 @@ export default function DocImport() {
             aria-label="Import a financial document"
             ref={dialogRef}
             tabIndex={-1}
+            // Entries read from a document wait for review here; a stray backdrop
+            // click mustn't throw them away.
+            {...{ [UNSAVED_ATTR]: ingest?.status === 'review' ? '' : undefined }}
             onDragOver={e => { if (busy || csvWizard) return; e.preventDefault(); if (!dragging) setDragging(true); }}
             onDragLeave={e => { if (e.currentTarget === e.target) setDragging(false); }}
             onDrop={e => {
@@ -388,14 +386,8 @@ export default function DocImport() {
               const file = e.dataTransfer.files?.[0];
               if (file) handleFile(file);
             }}
-            style={{
-              position: 'relative',
-              width: '100%', maxWidth: 560,
-              background: 'var(--surface)',
-              border: `1px solid ${dragging ? 'var(--accent)' : 'var(--border)'}`,
-              borderRadius: 14, boxShadow: 'var(--shadow-modal)',
-              padding: 24,
-            }}
+            className="modal"
+            style={{ position: 'relative', ...(dragging ? { borderColor: 'var(--accent)' } : {}) }}
           >
             {dragging && (
               <div style={{
@@ -407,14 +399,9 @@ export default function DocImport() {
                 Drop to import
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 4 }}>
-              <h2 style={{ fontSize: 18, fontWeight: 700 }}>Import a document</h2>
-              <button
-                onClick={close}
-                disabled={busy}
-                aria-label="Close"
-                style={{ background: 'transparent', color: 'var(--muted)', fontSize: 22, lineHeight: 1, padding: 0, cursor: busy ? 'default' : 'pointer', width: 32, height: 32, display: 'grid', placeItems: 'center', borderRadius: 8, flex: 'none', marginTop: -4, marginRight: -6 }}
-              >×</button>
+            <div className="modal-head" style={{ marginBottom: 4 }}>
+              <h2 className="modal-title">Import a document</h2>
+              <DialogCloseButton onClick={close} disabled={busy} />
             </div>
             <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 18 }}>
               Drop in a statement, receipt, or tax return. KevFin proposes entries for you to review and edit, then deletes the file. A tax return also fills in your Forecast income and tax rate. A transactions CSV (e.g. a Monarch export) goes straight into your Budget for review.
@@ -444,10 +431,10 @@ export default function DocImport() {
             {!ingest && !done && !csvWizard && auth === 'ok' && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '20px 0', border: '1px dashed var(--border)', borderRadius: 12 }}>
                 <span style={{ width: 28, height: 28, color: 'var(--muted)' }}><ImportIcon /></span>
-                <button className="btn-primary" onClick={() => fileRef.current?.click()} style={{ padding: '8px 16px' }}>
+                <button className="btn-primary" onClick={() => fileRef.current?.click()}>
                   Choose a file
                 </button>
-                <p style={{ fontSize: 11.5, color: 'var(--muted)' }}>Drag &amp; drop or choose — PDF, image, CSV, or text, up to 12 MB</p>
+                <p style={{ fontSize: 11.5, color: 'var(--muted)' }}>Drag &amp; drop or choose a file: PDF, image, CSV or text, up to 12 MB</p>
               </div>
             )}
 
@@ -533,11 +520,11 @@ export default function DocImport() {
 
                 <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                   {includedCount > 0 && (
-                    <button className="btn-primary" onClick={commitIngest} disabled={ingest.status === 'saving'} style={{ padding: '8px 14px' }}>
+                    <button className="btn-primary" onClick={commitIngest} disabled={ingest.status === 'saving'}>
                       {ingest.status === 'saving' ? 'Saving…' : `Add ${includedCount} ${includedCount === 1 ? 'entry' : 'entries'}`}
                     </button>
                   )}
-                  <button className="btn-ghost" onClick={reset} disabled={ingest.status === 'saving'} style={{ padding: '8px 14px' }}>
+                  <button className="btn-ghost" onClick={reset} disabled={ingest.status === 'saving'}>
                     Discard
                   </button>
                 </div>
@@ -552,10 +539,10 @@ export default function DocImport() {
                   {done.includes('forecast') && ' Imported values are highlighted on the Forecast page.'}
                 </p>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="btn-primary" onClick={() => { reset(); fileRef.current?.click(); }} style={{ padding: '8px 14px' }}>
+                  <button className="btn-primary" onClick={() => { reset(); fileRef.current?.click(); }}>
                     Import another
                   </button>
-                  <button className="btn-ghost" onClick={close} style={{ padding: '8px 14px' }}>Done</button>
+                  <button className="btn-ghost" onClick={close}>Done</button>
                 </div>
               </div>
             )}

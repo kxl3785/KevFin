@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { categoryColor } from '../lib/budgetUi.ts';
 
 // A searchable category picker: click the trigger chip to open a popover with a
 // type-to-filter box, the auto-suggested category pinned on top, and categories
@@ -33,6 +34,18 @@ function grouped(options: string[], excludeOther: boolean, groups?: PickerGroup[
   return out;
 }
 
+// The category pill (.cat-chip in index.css), tinted with its group's colour.
+// Read-only: where a category is shown but not changed here (Recurring). The
+// picker's own chip trigger draws the same pill.
+export function CategoryChip({ category, groups, title }: { category: string; groups?: PickerGroup[]; title?: string }) {
+  const emoji = emojiMapFrom(groups)[category] ?? '🏷️';
+  return (
+    <span className="cat-chip" style={{ ['--cat' as string]: categoryColor(groups, category) }} title={title ?? category}>
+      <span>{emoji}</span><span>{category}</span>
+    </span>
+  );
+}
+
 function Row({ listId, idx, emoji, label, hint, active, selected, onPick, onHover }: {
   listId: string; idx: number; emoji: string; label: string; hint?: string;
   active: boolean; selected?: boolean; onPick: () => void; onHover: () => void;
@@ -60,7 +73,7 @@ function Row({ listId, idx, emoji, label, hint, active, selected, onPick, onHove
 }
 
 export default function CategoryPicker({
-  value, options, groups, suggested, onChange, onCreate, placeholder, excludeOther, triggerStyle, compact, chip, zIndex = 1000, applyHint,
+  value, options, groups, suggested, onChange, onCreate, placeholder, excludeOther, triggerStyle, compact, chip, zIndex = 1000, applyHint, className,
 }: {
   value: string;
   options: string[];
@@ -77,6 +90,9 @@ export default function CategoryPicker({
   chip?: boolean;
   zIndex?: number; // raise above an enclosing modal (the popover portals to body)
   applyHint?: string; // tooltip noting the pick is merchant-wide, e.g. "Applies to every Amazon transaction"
+  // Style the trigger with a class instead of the boxed dropdown look (the
+  // Transactions category filter is a .bud-fchip like the chips beside it).
+  className?: string;
 }) {
   const listId = useId();
   const emoji = emojiMapFrom(groups);
@@ -150,37 +166,43 @@ export default function CategoryPicker({
     if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(flat.length - 1, h + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, h - 1)); }
     else if (e.key === 'Enter') { e.preventDefault(); if (flat[hi]) pick(flat[hi]); else if (canCreate) create(); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } // don't also close an enclosing wizard/modal
+    else if (e.key === 'Escape') escape(e);
+  }
+  // Esc from anywhere in the pop-up (the search box, or the list once Tab has moved
+  // there) closes just the pop-up and puts focus back on its button; preventDefault
+  // tells an enclosing dialog this press is taken (lib/modalStack.ts).
+  function escape(e: React.KeyboardEvent) {
+    e.preventDefault(); e.stopPropagation();
+    close();
+    triggerRef.current?.focus();
   }
 
   const isUnset = !value;
   let idx = 0;
-  // The chip takes its tint from the category's group colour, mixed toward the
-  // theme's text colour so it stays readable on the light themes.
-  const groupColor = groups?.find(g => g.categories.some(c => c.name === value))?.color ?? 'var(--muted)';
-  const chipStyle: React.CSSProperties = isUnset
-    ? { width: 'auto', maxWidth: '100%', borderRadius: 999, padding: '2px 9px', fontSize: 11, background: 'transparent', border: '1px dashed var(--amber)', color: 'var(--amber)', fontWeight: 600 }
-    : { width: 'auto', maxWidth: '100%', borderRadius: 999, padding: '2px 9px', fontSize: 11,
-        background: `color-mix(in srgb, ${groupColor} 13%, transparent)`, border: `1px solid color-mix(in srgb, ${groupColor} 27%, transparent)`,
-        color: `color-mix(in srgb, ${groupColor} 45%, var(--text))` };
+  // The chip is the shared category pill (.cat-chip), tinted by the category's
+  // group colour; a class-styled trigger (className) takes only the layout.
+  const boxed: React.CSSProperties = {
+    display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', width: '100%',
+    background: 'var(--bg)', border: `1px solid ${isUnset ? 'var(--accent)' : 'var(--border)'}`,
+    borderRadius: 6, color: isUnset ? 'var(--text)' : 'var(--muted)',
+    fontSize: compact ? 11 : 12, padding: compact ? '3px 7px' : '4px 8px',
+  };
+  const cls = chip ? `cat-chip${isUnset ? ' unset' : ''}` : className ?? 'cat-trigger';
+  const style: React.CSSProperties = chip
+    ? { ['--cat' as string]: categoryColor(groups, value), ...triggerStyle }
+    : className ? { display: 'inline-flex', alignItems: 'center', gap: 5, ...triggerStyle } : { ...boxed, ...triggerStyle };
 
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
+        className={cls}
         onClick={() => (open ? close() : openMenu())}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={(isUnset ? (placeholder ?? 'Categorize…') : value) + (applyHint ? ` — ${applyHint}` : '')}
-        style={{
-          display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', width: '100%',
-          background: 'var(--bg)', border: `1px solid ${isUnset ? 'var(--accent)' : 'var(--border)'}`,
-          borderRadius: 6, color: isUnset ? 'var(--text)' : 'var(--muted)',
-          fontSize: compact ? 11 : 12, padding: compact ? '3px 7px' : '4px 8px',
-          ...(chip ? chipStyle : null),
-          ...triggerStyle,
-        }}
+        title={(isUnset ? (placeholder ?? 'Categorize…') : value) + (applyHint ? `: ${applyHint}` : '')}
+        style={style}
       >
         {isUnset
           ? <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{chip ? '+ Categorize' : (placeholder ?? 'Categorize…')}</span>
@@ -195,6 +217,7 @@ export default function CategoryPicker({
         <div
           ref={popRef}
           data-cat-popover=""
+          onKeyDown={e => { if (e.key === 'Escape') escape(e); }}
           style={{
             position: 'fixed', left: pos.left, top: pos.top, width: pos.width, zIndex,
             background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10,

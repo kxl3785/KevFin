@@ -55,13 +55,26 @@ export interface HoldingRow {
 // Credit quality of the bonds inside the user's funds, weighted by how many
 // bond dollars each fund holds. `coverage`: share of bond dollars Yahoo rated.
 export interface BondSummary {
-  value: number; coverage: number; byRating: Slice[]; govShare: number | null; avgDuration: number | null; avgMaturity: number | null;
+  value: number; coverage: number; byRating: BondRating[]; govShare: number | null; avgDuration: number | null; avgMaturity: number | null;
   // Where those bond dollars sit: each position that holds bonds, largest
   // first, with its bond dollars split across the accounts holding it.
   // Optional: results stored before this field existed lack it.
   heldIn?: BondHolding[];
 }
-export interface BondHolding { symbol: string; name: string; value: number; accounts: { name: string; value: number }[] }
+// `unrated`: set on a "Held in" row whose fund publishes no credit breakdown,
+// so it's in no grade (the bar is scaled up over it; see bondRatings).
+export interface BondHolding { symbol: string; name: string; value: number; accounts: { name: string; value: number }[]; unrated?: true }
+// One credit grade. `contributors`: the funds whose bonds make it up, largest
+// first, each with its dollars at this grade split over its accounts; they add
+// up to `value`. Results stored before this existed carry `contributors: []`.
+export interface BondRating { name: string; value: number; pct: number; contributors: BondHolding[] }
+// A position's bond part as the rating step sees it: its bond dollars, the
+// whole position's value and accounts (for the split), and its fund's share of
+// bonds at each grade (null or empty when the fund publishes none).
+export interface RatedBondFund {
+  symbol: string; name: string; bondValue: number; positionValue: number;
+  accounts: Map<string, { value: number }>; ratings: Record<string, number> | null;
+}
 
 // One position's bond dollars, spread over the accounts that hold it in
 // proportion to each account's share of the position (as addStock does for
@@ -74,6 +87,46 @@ export function bondHolding(symbol: string, name: string, bondValue: number, pos
 }
 export function sortBondHoldings(list: BondHolding[]): BondHolding[] {
   return [...list].sort((a, b) => b.value - a.value);
+}
+
+const RATING_ORDER = ['AAA', 'AA', 'A', 'BBB', 'BB', 'B', 'Below B', 'Not rated'];
+
+// The bond card's grades, each with the funds behind it. Only funds that
+// publish a breakdown are rated; the rest are in no grade, and the grades are
+// scaled up from the rated bond dollars R to all bond dollars T (they're
+// assumed to look like the rated part), so the bar still covers every bond
+// dollar:
+//   grade g = Σ over rated funds f of  bondValue_f × w_fg × T / R
+// where w_fg is fund f's share of its bonds at grade g. Each fund's term is
+// its contribution, under the same scale, so a grade's contributors add up to
+// it; and since a fund's shares add up to 1, the grades add up to T. With
+// every fund rated (T = R) a contribution is exactly the fund's bond dollars
+// at that grade. `pct` is the grade's share of all bonds (the same as its
+// share of the rated ones). "Not rated" is the share a fund itself reports as
+// unrated, not the funds with no breakdown. Pure, for the unit tests.
+export function bondRatings(funds: RatedBondFund[], totalBond: number): BondRating[] {
+  const rated = funds.map(f => {
+    const entries = Object.entries(f.ratings ?? {}).filter(([, w]) => w > 0);
+    const sum = entries.reduce((s, [, w]) => s + w, 0);
+    return { f, weights: entries.map(([g, w]) => [g, w / sum] as const) };
+  }).filter(x => x.weights.length && x.f.bondValue > 0);
+  const ratedValue = rated.reduce((s, x) => s + x.f.bondValue, 0);
+  if (!(ratedValue > 0) || !(totalBond > 0)) return [];
+  const scale = totalBond / ratedValue;
+  const grades = new Map<string, BondHolding[]>();
+  for (const { f, weights } of rated) {
+    for (const [g, w] of weights) {
+      const list = grades.get(g) ?? [];
+      list.push(bondHolding(f.symbol, f.name, f.bondValue * w * scale, f.positionValue, f.accounts));
+      grades.set(g, list);
+    }
+  }
+  return [...grades.entries()]
+    .map(([name, list]) => {
+      const value = list.reduce((s, h) => s + h.value, 0);
+      return { name, value, pct: value / totalBond, contributors: sortBondHoldings(list) };
+    })
+    .sort((a, b) => RATING_ORDER.indexOf(a.name) - RATING_ORDER.indexOf(b.name));
 }
 export interface RealEstateLot { id: number; address: string; equity: number; excluded: boolean }
 export interface Allocation {
@@ -248,8 +301,6 @@ export function composeMix(mix: MixPart[], metas: Map<string, SecurityMeta>, dee
   };
   return { meta, holdings: list.length ? mergeConstituents(list) : null };
 }
-
-const RATING_ORDER = ['AAA', 'AA', 'A', 'BBB', 'BB', 'B', 'Below B', 'Not rated'];
 
 function toSlices(map: Map<string, Map<string, number>>, total: number, withCode = false): Slice[] {
   return [...map.entries()]
@@ -465,8 +516,9 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
   const assetMap = new Map<string, Map<string, number>>();   // broad asset class -> (holding -> value)
   const stockMap = new Map<string, { symbol: string; name: string; aliases: string[]; note?: string; sources: Map<string, number>; accounts: Map<string, number> }>();
   const holdings: HoldingRow[] = [];
-  // Bond dollars by rating (weighted by each fund's bond holdings).
-  const bondAgg = { value: 0, rated: 0, ratings: new Map<string, number>(), gov: 0, govBase: 0, dur: 0, durBase: 0, mat: 0, matBase: 0, heldIn: [] as BondHolding[] };
+  // Bond dollars by rating (weighted by each fund's bond holdings): every
+  // position's bond part, kept per fund so each grade can list its funds.
+  const bondAgg = { value: 0, rated: 0, funds: [] as RatedBondFund[], gov: 0, govBase: 0, dur: 0, durBase: 0, mat: 0, matBase: 0, heldIn: [] as BondHolding[] };
 
   // Stock exposure of `value` coming from holding `row`, held back until the
   // loop below has seen every sighting: which company a stock is (and the
@@ -640,19 +692,18 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
       const bondValue = r.value * split.bond;
       if (bondValue > 0) {
         bondAgg.value += bondValue;
-        bondAgg.heldIn.push(bondHolding(r.displaySymbol, r.name, bondValue, r.value, r.accounts));
-        const rated = Object.entries(meta.bonds.ratings);
-        if (rated.length) {
-          bondAgg.rated += bondValue;
-          for (const [label, w] of rated) bondAgg.ratings.set(label, (bondAgg.ratings.get(label) ?? 0) + bondValue * w);
-        }
+        const rated = Object.values(meta.bonds.ratings).some(w => w > 0);
+        const held = bondHolding(r.displaySymbol, r.name, bondValue, r.value, r.accounts);
+        bondAgg.heldIn.push(rated ? held : { ...held, unrated: true });
+        if (rated) bondAgg.rated += bondValue;
+        bondAgg.funds.push({ symbol: r.displaySymbol, name: r.name, bondValue, positionValue: r.value, accounts: r.accounts, ratings: meta.bonds.ratings });
         if (meta.bonds.govShare != null) { bondAgg.gov += bondValue * meta.bonds.govShare; bondAgg.govBase += bondValue; }
         if (meta.bonds.duration != null) { bondAgg.dur += bondValue * meta.bonds.duration; bondAgg.durBase += bondValue; }
         if (meta.bonds.maturity != null) { bondAgg.mat += bondValue * meta.bonds.maturity; bondAgg.matBase += bondValue; }
       }
     } else if (!r.isCrypto && split && split.bond > 0) {
       bondAgg.value += r.value * split.bond; // bonds we can't rate still count toward coverage
-      bondAgg.heldIn.push(bondHolding(r.displaySymbol, r.name, r.value * split.bond, r.value, r.accounts));
+      bondAgg.heldIn.push({ ...bondHolding(r.displaySymbol, r.name, r.value * split.bond, r.value, r.accounts), unrated: true });
     }
 
     // --- Broad asset-class look-through (Schwab-style buckets) ---
@@ -798,9 +849,7 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
   const bonds: BondSummary | undefined = bondAgg.value > 0 ? {
     value: bondAgg.value,
     coverage: bondAgg.rated / bondAgg.value,
-    byRating: [...bondAgg.ratings.entries()]
-      .map(([name, v]) => ({ name, value: v * (bondAgg.value / (bondAgg.rated || 1)), pct: bondAgg.rated ? v / bondAgg.rated : 0, contributors: [] }))
-      .sort((a, b) => RATING_ORDER.indexOf(a.name) - RATING_ORDER.indexOf(b.name)),
+    byRating: bondRatings(bondAgg.funds, bondAgg.value),
     govShare: bondAgg.govBase ? bondAgg.gov / bondAgg.govBase : null,
     avgDuration: bondAgg.durBase ? bondAgg.dur / bondAgg.durBase : null,
     avgMaturity: bondAgg.matBase ? bondAgg.mat / bondAgg.matBase : null,

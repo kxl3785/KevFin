@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ASSET_CLASS_META, type RiskProfile } from '../../lib/riskProfiles.ts';
+import { ASSET_CLASS_META, assetClassLabel, type RiskProfile } from '../../lib/riskProfiles.ts';
 import { BAND_CHOICES, effectiveTargets, isCompleteTargets } from '../../lib/allocationTargets.ts';
 import {
   rebalance, newMoneySplit, driftDisplay, deltaText, newMoneyHelp, negativeClasses, parseNewMoney,
@@ -20,9 +20,10 @@ import { FOOTER, NOTE, NUM } from './ui.tsx';
 //
 // Like the bars on the allocation card, only the investable classes
 // the targets cover are compared (renormalised to 100% of themselves); real
-// estate and other assets sit outside the targets and are listed in a note.
-// Homes switched off on the allocation card are not counted at all, because the server
-// already leaves them out of byAssetClass.
+// estate and other assets sit outside the targets, and the card's own footnote
+// ("Not in your targets: …") names them once, under the worksheet. Homes
+// switched off on the allocation card are not counted at all, because the
+// server already leaves them out of byAssetClass.
 
 type Money = (n: number) => string;
 interface ClassSlice { name: string; value: number }
@@ -30,8 +31,7 @@ interface HomeLot { id: number; address: string; equity: number; excluded: boole
 
 const META_KEYS = ASSET_CLASS_META.map(m => m.key as string);
 const metaOf = (key: string) => ASSET_CLASS_META.find(m => m.key === key);
-const labelOf = (key: string) => metaOf(key)?.label ?? key;
-const OUTSIDE_LABELS: Record<string, string> = { 'Real Estate': 'Real estate', 'Private Equity': 'Private equity' };
+const labelOf = assetClassLabel;
 
 // "12.3%" — one decimal, never NaN.
 const pctText = (p: number) => `${Number.isFinite(p) ? p.toFixed(1) : '0.0'}%`;
@@ -98,8 +98,10 @@ function Amount({ value, caption, strong = true, muted = false }: { value: React
   );
 }
 
-export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskProfile, compact = false }: {
-  classes: ClassSlice[]; homes: HomeLot[]; money: Money;
+export function WorksheetBody({ classes, money, riskProfile, onOpenRiskProfile, compact = false }: {
+  classes: ClassSlice[]; money: Money;
+  /** Not read: the allocation card's footnote covers the homes. */
+  homes?: HomeLot[];
   riskProfile: RiskProfile | null; onOpenRiskProfile: () => void;
   /** Narrow container (the card at half width): use the stacked phone rows. */
   compact?: boolean;
@@ -139,7 +141,6 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
     for (const c of classes) if (META_KEYS.includes(c.name)) v[c.name] = (v[c.name] ?? 0) + c.value;
     return v;
   }, [classes]);
-  const outside = classes.filter(c => !META_KEYS.includes(c.name) && c.value > 0.5);
   // Kinds that net below zero (e.g. a margin balance): counted as $0 here.
   const negatives = negativeClasses(values, META_KEYS);
 
@@ -198,7 +199,7 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
         </span>
         {(pref.mode === 'custom' || customSaved) && !editing && (
           <button ref={editBtnRef} type="button" className="btn-ghost btn-sm" onClick={() => openEditor('edit')}
-            style={{ marginLeft: 'auto', minHeight: 32 }}>Edit your targets</button>
+            style={{ marginLeft: 'auto' }}>Edit your targets</button>
         )}
       </div>
 
@@ -251,11 +252,11 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
               <label htmlFor={`${ids}-new`} style={{ fontSize: 12, color: 'var(--muted)' }}>New money to add (optional)</label>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <span aria-hidden="true" style={{ fontSize: 13, color: 'var(--muted)' }}>$</span>
-                <input id={`${ids}-new`} className="money-input" value={newMoneyText} onChange={e => setNewMoneyText(e.target.value)}
+                <input id={`${ids}-new`} className="money-input inv-input" value={newMoneyText} onChange={e => setNewMoneyText(e.target.value)}
                   aria-label="New money to add (optional), in dollars"
                   inputMode="decimal" placeholder="e.g. 10,000" autoComplete="off"
                   aria-invalid={!!newMoneyError} aria-describedby={`${ids}-new-help`}
-                  style={{ width: 120, padding: '6px 10px', fontSize: 13, textAlign: 'right', fontVariantNumeric: 'tabular-nums', background: 'var(--bg)', border: `1px solid ${newMoneyError ? 'var(--red)' : 'var(--border)'}`, borderRadius: 8, color: 'var(--text)' }} />
+                  style={{ width: 120, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }} />
               </span>
               {newMoneyText && (
                 <button type="button" className="btn-ghost btn-sm" onClick={() => setNewMoneyText('')}>Clear</button>
@@ -272,7 +273,7 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
             style={{ listStyle: 'none', padding: 0, margin: 0, borderTop: '1px solid var(--border)' }}>
             {result.rows.map(r => {
               const meta = metaOf(r.key);
-              const color = meta?.color ?? '#7b7f95';
+              const color = meta?.color ?? 'var(--muted)';
               const s = split?.rows.find(x => x.key === r.key);
               // Two decimals for a row just past the band edge, so "5 points
               // above" never sits next to "Outside band" on a ±5 band.
@@ -331,22 +332,6 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
             </p>
           )}
 
-          {(outside.length > 0 || homes.some(h => h.excluded)) && (
-            <p style={{ ...NOTE, marginTop: 12 }}>
-              {outside.length > 0 && (
-                <>
-                  {outside.map((c, i) => (
-                    <span key={c.name}>
-                      {i > 0 ? (i === outside.length - 1 ? ' and ' : ', ') : ''}
-                      {OUTSIDE_LABELS[c.name] ?? c.name} ({money(c.value)})
-                    </span>
-                  ))}
-                  {' '}{outside.length === 1 ? 'sits' : 'sit'} outside the targets, so the worksheet leaves {outside.length === 1 ? 'it' : 'them'} out, the same as the bars above.{' '}
-                </>
-              )}
-              {homes.some(h => h.excluded) && 'Homes switched off under “Show them” are not counted at all.'}
-            </p>
-          )}
         </>
       )}
 

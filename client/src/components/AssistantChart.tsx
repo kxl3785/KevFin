@@ -7,7 +7,9 @@ import {
 import { isPieType, type ChartSpec } from '@shared/chartSpec';
 import { fmtChartAxis, fmtChartValue, fmtShare } from '../lib/assistantChart.ts';
 import { fmtDate } from '../lib/format.ts';
+import { ChartTip, TipRow, tipProps } from './ChartTooltip.tsx';
 import { useIsMobile } from '../hooks/useIsMobile.ts';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
 
 // Draws one chart the AI assistant described in a chat answer.
 //
@@ -33,27 +35,14 @@ const colorAt = (i: number) => SERIES_COLORS[i % SERIES_COLORS.length];
 interface LegendEntry { name: string; color: string; detail?: string }
 
 // --- tooltip ------------------------------------------------------------------
-// Custom content so the text stays in ink tokens (a light series hue is
-// unreadable as text) with a swatch beside it carrying the identity.
+// The shared chart tooltip (ChartTooltip.tsx): text in ink tokens (a light
+// series hue is unreadable as text) with a swatch beside it carrying the identity.
 
-interface TipItem { dataKey?: string | number; value?: unknown; payload?: Record<string, unknown> }
-interface TipProps { active?: boolean; payload?: TipItem[]; label?: string | number }
+interface TipItem { dataKey?: unknown; value?: unknown; payload?: Record<string, unknown> }
+interface TipProps { active?: boolean; payload?: TipItem[]; label?: string | number; viewBox?: { width?: number } }
 
-const tipBox: React.CSSProperties = {
-  background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
-  padding: '7px 10px', fontSize: 12, lineHeight: 1.45, color: 'var(--text)',
-  boxShadow: 'var(--shadow-pop)', maxWidth: 240, whiteSpace: 'normal',
-};
-
-function TipRow({ color, name, value }: { color: string; name: string; value: string }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 2, background: color, flexShrink: 0 }} />
-      <span style={{ color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-      <span style={{ marginLeft: 'auto', paddingLeft: 10, fontWeight: 600, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{value}</span>
-    </div>
-  );
-}
+// The assistant panel is narrow, so its tooltips stay a little tighter than the page's.
+const TIP_CAP = 240;
 
 // --- the plot -----------------------------------------------------------------
 
@@ -80,15 +69,14 @@ function Plot({ spec, hidden, height, roomy }: { spec: ChartSpec; hidden: Readon
 
   if (isPieType(type)) {
     const total = slices.reduce((sum, s) => sum + s.value, 0);
-    const pieTip = ({ active, payload }: TipProps) => {
+    const pieTip = ({ active, payload, viewBox }: TipProps) => {
       const p = active ? payload?.[0]?.payload : undefined;
       if (!p) return null;
       const value = Number(p.value);
       return (
-        <div style={tipBox}>
-          <TipRow color={colorAt(Number(p.index))} name={String(p.name)} value={fmtChartValue(value, format)} />
-          <div style={{ color: 'var(--muted)', textAlign: 'right' }}>{fmtShare(value, total)} of the total shown</div>
-        </div>
+        <ChartTip viewBox={viewBox} maxWidth={TIP_CAP}
+          rows={[{ color: colorAt(Number(p.index)), name: String(p.name), value: fmtChartValue(value, format) }]}
+          foot={`${fmtShare(value, total)} of the total shown`} />
       );
     };
     return (
@@ -104,7 +92,7 @@ function Plot({ spec, hidden, height, roomy }: { spec: ChartSpec; hidden: Readon
           >
             {slices.map(s => <Cell key={s.index} fill={colorAt(s.index)} />)}
           </Pie>
-          <Tooltip content={pieTip} />
+          <Tooltip content={pieTip} wrapperStyle={tipProps().wrapperStyle} />
         </PieChart>
       </ResponsiveContainer>
     );
@@ -115,18 +103,17 @@ function Plot({ spec, hidden, height, roomy }: { spec: ChartSpec; hidden: Readon
   const shown = series.map((s, k) => ({ s, k })).filter(({ k }) => !hidden.has(k));
   const hasNegative = shown.some(({ s }) => s.data.some(v => v < 0));
 
-  const cartesianTip = ({ active, payload, label }: TipProps) => {
+  const cartesianTip = ({ active, payload, label, viewBox }: TipProps) => {
     if (!active || !payload?.length) return null;
     return (
-      <div style={tipBox}>
-        <div style={{ fontWeight: 600, marginBottom: 3 }}>{label}</div>
+      <ChartTip viewBox={viewBox} maxWidth={TIP_CAP} title={label}>
         {payload.map(item => {
           const k = Number(String(item.dataKey).slice(1));
           const s = series[k];
           if (!s || typeof item.value !== 'number') return null;
           return <TipRow key={k} color={colorOf(k)} name={s.name} value={fmtChartValue(item.value, format)} />;
         })}
-      </div>
+      </ChartTip>
     );
   };
 
@@ -157,7 +144,7 @@ function Plot({ spec, hidden, height, roomy }: { spec: ChartSpec; hidden: Readon
       <ResponsiveContainer width="100%" height={height}>
         <LineChart data={rows} margin={margin}>
           {axes}
-          <Tooltip content={cartesianTip} cursor={{ stroke: 'var(--muted)', strokeWidth: 1 }} />
+          <Tooltip content={cartesianTip} {...tipProps('line')} />
           {shown.map(({ k }) => (
             <Line
               key={k} dataKey={`s${k}`} type="monotone" stroke={colorOf(k)} strokeWidth={2}
@@ -176,7 +163,7 @@ function Plot({ spec, hidden, height, roomy }: { spec: ChartSpec; hidden: Readon
       <ResponsiveContainer width="100%" height={height}>
         <AreaChart data={rows} margin={margin}>
           {axes}
-          <Tooltip content={cartesianTip} cursor={{ stroke: 'var(--muted)', strokeWidth: 1 }} />
+          <Tooltip content={cartesianTip} {...tipProps('line')} />
           {shown.map(({ k }) => (
             // A light wash under a full-strength line, so overlapping series
             // stay readable (these are not stacked).
@@ -197,7 +184,7 @@ function Plot({ spec, hidden, height, roomy }: { spec: ChartSpec; hidden: Readon
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={rows} margin={margin} stackOffset={stacked ? 'sign' : undefined} barGap={2}>
         {axes}
-        <Tooltip content={cartesianTip} cursor={{ fill: 'var(--muted)', fillOpacity: 0.12 }} />
+        <Tooltip content={cartesianTip} {...tipProps('bar')} />
         {shown.map(({ k }) => (
           <Bar
             key={k} dataKey={`s${k}`} fill={colorOf(k)} maxBarSize={roomy ? 40 : 24}
@@ -330,21 +317,19 @@ function ChartPage({ spec, onClose }: { spec: ChartSpec; onClose: () => void }) 
   const isMobile = useIsMobile();
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  // Esc goes back to the chat, Tab stays on the page, and focus returns to the
+  // chart's open button afterwards.
+  const dialogRef = useModalDialog(true, onClose);
   useEffect(() => {
     // The body class is what the print rules key on; it also stops the app
     // behind from scrolling while the page is up.
     document.body.classList.add('chart-page-open');
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.classList.remove('chart-page-open');
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [onClose]);
+    return () => { document.body.classList.remove('chart-page-open'); };
+  }, []);
 
   return createPortal(
-    <div className="chart-page" role="dialog" aria-modal="true" aria-label={spec.title}>
+    <div className="chart-page" role="dialog" aria-modal="true" aria-label={spec.title} ref={dialogRef} tabIndex={-1}>
       <div className="chart-page-bar no-print">
         <button ref={closeRef} type="button" className="btn-ghost btn-sm" onClick={onClose}>← Back to chat</button>
         <button type="button" className="btn-primary btn-sm" onClick={() => window.print()}>Print or save as PDF</button>

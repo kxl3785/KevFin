@@ -64,6 +64,19 @@
   --scn-2: #fdba74;
   --scn-3: #f9a8d4;
   --scn-4: #bef264;
+  /* Asset classes drawn side by side on the Investments page (the rebalance
+     worksheet's bars, the targets editor's swatches, the risk questionnaire's
+     result), in ASSET_CLASS_META order (lib/riskProfiles.ts): U.S. stocks, intl.
+     stocks, bonds, cash & short-term, commodities, crypto. Each stays 3:1 off
+     the card and the ground and away from the gain, loss and warning colours;
+     every bar is also named, so colour is never the only cue. Restated for each
+     theme below. */
+  --cls-1: #6c8fff;
+  --cls-2: #22d3ee;
+  --cls-3: #c084fc;
+  --cls-4: #cbd5e1;
+  --cls-5: #f472b6;
+  --cls-6: #bef264;
   /* Behind and around a modal dialog: the dimmed page and the dialog's shadow.
      Black on the dark theme; the light themes use a tint of their own text
      colour, lighter, so the page behind doesn't go muddy. Every dialog uses
@@ -134,6 +147,12 @@
   --scn-2: #c2410c;
   --scn-3: #be185d;
   --scn-4: #4d7c0f;
+  --cls-1: #2563eb;
+  --cls-2: #0891b2;
+  --cls-3: #9333ea;
+  --cls-4: #64748b;
+  --cls-5: #db2777;
+  --cls-6: #4d7c0f;
   --scrim: rgba(20, 32, 43, 0.32);
   --shadow-modal: 0 12px 32px rgba(20, 32, 43, 0.16);
   --shadow-pop: 0 1px 2px rgba(20, 32, 43, 0.06), 0 6px 16px rgba(20, 32, 43, 0.12);
@@ -185,6 +204,16 @@
   --scn-2: #0284c7;
   --scn-3: #db2777;
   --scn-4: #1e3a8a;
+  /* Mist's steps, apart from two that would sit too near a warm semantic here:
+     commodities moves off pink (beside the crimson loss colour) to fuchsia, so
+     bonds take a deeper violet to stay clear of it, and crypto moves off olive
+     (beside the dark-gold warning) to indigo. */
+  --cls-1: #2563eb;
+  --cls-2: #0891b2;
+  --cls-3: #6d28d9;
+  --cls-4: #64748b;
+  --cls-5: #c026d3;
+  --cls-6: #3730a3;
   --scrim: rgba(35, 32, 28, 0.3);
   --shadow-modal: 0 12px 32px rgba(35, 32, 28, 0.14);
   --shadow-pop: 0 1px 2px rgba(35, 32, 28, 0.06), 0 6px 16px rgba(35, 32, 28, 0.11);
@@ -218,8 +247,15 @@ button {
   border: none;
   border-radius: 8px;
   padding: 8px 16px;
+  /* Browsers give buttons their own font (Arial); use the app's. */
+  font-family: inherit;
   font-size: 14px;
   font-weight: 500;
+  /* An explicit line height: with `normal`, an emoji or full-width glyph in the
+     label ("📌 Baseline", "⚡ Quick review") raised the line box, so that button
+     came out about 2px taller than its neighbours. 1.2 matches the text-only
+     buttons' height. */
+  line-height: 1.2;
   transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
 }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -229,6 +265,8 @@ input {
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text);
+  /* Inputs, like buttons, get the browser's own font (Arial) unless told. */
+  font-family: inherit;
   font-size: 14px;
   padding: 8px 12px;
   outline: none;
@@ -236,6 +274,7 @@ input {
   transition: border-color 0.15s;
 }
 input:focus { border-color: var(--accent); }
+textarea { font-family: inherit; }
 
 /* Dropdowns follow the theme like inputs do. The native arrow is kept (no
    `appearance: none`), so selects that set their own inline background still
@@ -259,13 +298,15 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
 input[type='number']::-webkit-outer-spin-button,
 input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
-.btn-primary { background: var(--accent-fill); color: var(--on-accent); }
+/* Filled buttons carry a transparent 1px border so they are the same height as
+   a .btn-ghost beside them. */
+.btn-primary { background: var(--accent-fill); color: var(--on-accent); border: 1px solid transparent; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-fill-hover); }
 
 .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-2); border-color: var(--muted); }
 
-.btn-danger { background: var(--danger-fill); color: #fff; }
+.btn-danger { background: var(--danger-fill); color: #fff; border: 1px solid transparent; }
 .btn-danger:hover:not(:disabled) { opacity: 0.85; }
 
 /* Compact variant — slimmer padding/radius for dense toolbars (e.g. the Forecast
@@ -297,8 +338,12 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
   background: transparent;
   color: var(--muted);
   border-radius: 7px;
-  padding: 7px 14px;
+  /* 30px inside the 3px track and its border: the group is 38px, the same as
+     the report link and icon buttons beside it. */
+  min-height: 30px;
+  padding: 0 14px;
   font-weight: 500;
+  white-space: nowrap;
 }
 .nav-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .nav-btn.active { background: var(--accent-fill); color: var(--on-accent); }
@@ -319,6 +364,66 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 }
 .btn-icon:hover:not(:disabled) { background: var(--surface-2); border-color: var(--muted); }
 .btn-icon svg { width: 18px; height: 18px; display: block; }
+.btn-icon.sm { width: 32px; height: 32px; }
+
+/* --- Shared primitives --------------------------------------------------------
+   The one text-link button, destructive ghost button, small uppercase label and
+   dialog shell. Page-specific styles should use these rather than restyle their
+   own copies. */
+.link-btn, .inv-link { background: transparent; border: none; padding: 2px 0; color: var(--accent); font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.link-btn:hover:not(:disabled), .inv-link:hover:not(:disabled) { text-decoration: underline; }
+/* The same look on an <a> (which the browser underlines by default). */
+a.link-btn { text-decoration: none; }
+a.link-btn:hover { text-decoration: underline; }
+
+/* An editable figure: text colour with a dashed underline and a muted ✎.
+   Colour is left for signs, set inline. One rule for both names: .edit-figure
+   (Dashboard) and .inv-cell-btn.edit (Investments and Recurring table cells,
+   which keep their cell's colour and weight). */
+.edit-figure, .inv-cell-btn.edit {
+  background: transparent; border: none; border-bottom: 1px dashed var(--border); border-radius: 0;
+  padding: 1px 0; font-family: inherit; font-size: inherit;
+  cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.edit-figure:hover:not(:disabled), .inv-cell-btn.edit:hover:not(:disabled) { border-bottom-color: var(--muted); }
+/* A figure on its own row (Dashboard): text colour, semibold like the row's other figures. */
+.edit-figure { color: var(--text); font-weight: 600; white-space: nowrap; }
+.edit-pencil { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--muted); }
+
+.btn-danger-text { background: transparent; border: 1px solid var(--border); color: var(--red); }
+.btn-danger-text:hover:not(:disabled) { background: var(--surface-2); border-color: var(--muted); color: var(--red); }
+
+.section-label { margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+
+.modal {
+  width: 100%; max-width: 560px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow-modal); padding: 24px;
+}
+.modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.modal-title { font-size: 18px; font-weight: 700; }
+.modal-close {
+  display: grid; place-items: center; flex: none;
+  width: 32px; height: 32px; margin: -4px -6px 0 0; padding: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); font-size: 22px; line-height: 1;
+}
+
+/* Phone: a 32px floor for the compact buttons and toggles on every page. A text
+   link gets the same tap height, with negative margins giving it back so a link
+   inside a sentence doesn't push the lines apart. */
+@media (max-width: 680px) {
+  .seg-btn, .btn-sm { min-height: 32px; }
+  .link-btn, .inv-link { display: inline-flex; align-items: center; min-height: 32px; margin-block: -7px; }
+  /* Form fields and group headers get the same floor. */
+  select, input:not([type='checkbox']):not([type='radio']):not([type='range']) { min-height: 32px; }
+  .acct-group-head, .acct-inst-head { min-height: 32px; }
+  /* A checkbox or radio is tapped through its label. */
+  label:has(> input[type='checkbox']), label:has(> input[type='radio']) { min-height: 32px; }
+  /* An editable figure sits inside a line of text: it keeps its size and its
+     tap area grows around it, as the Investments cell editors' do. */
+  .edit-figure { position: relative; }
+  .edit-figure::before { content: ''; position: absolute; inset: -8px -4px; }
+}
 
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { animation: spin 0.8s linear infinite; transform-origin: center; }
@@ -337,8 +442,44 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 /* The freshness note only fits beside the actions on a wide screen; below that it
    wrapped the bar onto a second row. The sync button's tooltip carries it there. */
 @media (max-width: 1199px) { .topnav-status { display: none; } }
-/* On a phone the logo alone stands in for the wordmark. */
-@media (max-width: 680px) { .wordmark-text { display: none; } }
+.topnav-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* The quarterly report link: the same 38px as the icon buttons beside it. */
+.report-link {
+  position: relative; display: inline-flex; align-items: center; gap: 7px;
+  height: 38px; padding: 0 13px; box-sizing: border-box; border-radius: 8px;
+  border: 1px solid var(--accent); background: transparent; color: var(--accent);
+  font-size: 13px; font-weight: 500; white-space: nowrap; text-decoration: none;
+}
+.report-link.ready { background: var(--accent-dim); }
+.report-link svg { flex: none; }
+.report-link-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+/* Phone: one compact header of two rows instead of five wrapped ones. The logo
+   and the icon buttons share the first row (the report link shrinks to its
+   icon); the four section tabs are the second, one row that scrolls sideways
+   if it must (like the Forecast's jump row), each tab 40px tall to tap. */
+@media (max-width: 680px) {
+  .wordmark-text { display: none; }
+  .topnav { gap: 10px; margin-bottom: 20px; }
+  .topnav-left { display: contents; }
+  .topnav-actions { flex-wrap: nowrap; gap: 6px; margin-left: auto; }
+  .nav-group {
+    order: 3; flex: 1 1 100%; min-width: 0;
+    flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .nav-group::-webkit-scrollbar { display: none; }
+  .nav-btn { flex: 1 0 auto; justify-content: center; min-height: 40px; padding: 0 8px; }
+  /* The labels carry the tabs here; with the glyphs all four fit only at 440px+. */
+  .nav-btn svg { display: none; }
+  .report-link { width: 38px; padding: 0; justify-content: center; }
+  .report-link-text { display: none; }
+  .report-link-dot { position: absolute; top: 5px; right: 5px; }
+}
+/* The narrowest phones (320px): the six icon buttons fit beside the logo with a
+   tighter gap, and the four tabs fit at 13px with less padding. */
+@media (max-width: 359px) {
+  .topnav-actions { gap: 3px; }
+  .nav-btn { padding: 0 4px; font-size: 13px; }
+}
 
 /* --- Dashboard ------------------------------------------------------------
    Everything is drawn from the theme tokens, so Midnight, Mist and Ember all
@@ -365,10 +506,21 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .db-kpi {
   flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px; text-align: left;
   font-family: inherit; font-size: inherit; font-weight: inherit; color: inherit; cursor: pointer;
+  /* A card, not a button label: its text keeps the page's line height. */
+  line-height: normal;
   transition: opacity 0.12s, border-color 0.15s;
 }
 .db-kpi:hover:not(:disabled) { border-color: var(--muted); }
 .db-kpi.excluded { opacity: 0.45; }
+/* Headline tiles, the same on every page (.inv-kpi's scale): padding 14/16,
+   12px/500 label, 24px/700 figure at -0.4px; on a phone 12px padding and 20px. */
+.db-kpi { padding: 14px 16px; }
+.db-kpi .db-label, .bud-kpi .db-label, .bud-kpi-select { font-size: 12px; }
+.db-kpi .db-figure-sm, .bud-kpi .db-figure-sm { font-size: 24px; letter-spacing: -0.4px; }
+@media (max-width: 680px) {
+  .db-kpi { padding: 12px; }
+  .db-kpi .db-figure-sm { font-size: 20px; }
+}
 /* One line, so "(not in chart)" never wraps and changes the row's height. */
 .db-kpi .db-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db-label { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -434,6 +586,7 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
   display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%;
   margin-top: 12px; padding: 10px 0 2px; border-top: 1px solid var(--border); border-radius: 0;
   background: transparent; color: var(--text); font-family: inherit; font-size: 13px; font-weight: 400; text-align: left;
+  line-height: normal;
 }
 .db-fold-row:hover:not(:disabled) { color: var(--accent); }
 .db-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 12px; }
@@ -458,7 +611,8 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .acct-group-head { padding: 6px 4px; }
 .acct-inst-head { padding: 9px 4px 5px; font-size: 13px; font-weight: 600; }
 .acct-group-head:hover, .acct-inst-head:hover { background: var(--surface-2); }
-.acct-group-name { font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+/* The group heading's type is the shared .section-label. */
+.acct-group-name { display: inline; }
 .acct-row { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-top: 1px solid var(--border); font-size: 14px; }
 .acct-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .acct-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -489,12 +643,32 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .db-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
 .db-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 11px; border-radius: 9px; background: var(--bg); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .db-stat > span { font-size: 11px; font-weight: 500; color: var(--muted); }
+/* Manual assets: one line, or two fixed lines on a phone (name + category, then
+   rate, value and Remove at the right). */
+.db-asset-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.db-asset-name { flex: 1 1 160px; min-width: 0; }
+@media (max-width: 680px) {
+  .db-asset-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 12px; row-gap: 4px;
+    grid-template-areas: "name name name name" ". rate value remove";
+  }
+  .db-asset-name { grid-area: name; }
+  .db-asset-rate { grid-area: rate; }
+  .db-asset-value { grid-area: value; }
+  .db-asset-remove { grid-area: remove; }
+  /* The tile labels (Rate, Loan-to-value, Payoff) stay on one line. */
+  .db-stat { padding: 8px 9px; }
+  .db-stat > span { white-space: nowrap; }
+}
 .db-dashed { width: 100%; padding: 11px 12px; border: 1px dashed var(--border); border-radius: 9px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; }
 .db-dashed:hover:not(:disabled) { border-color: var(--muted); color: var(--text); }
 
 /* The per-category "hide from budget list" control: revealed on row hover so it
    stays out of the way until wanted (always visible on touch, which has no hover). */
-.cat-hide { opacity: 0; transition: opacity 0.12s; }
+.cat-hide {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px 0 -4px 4px; padding: 0;
+  background: transparent; font-size: 12px; line-height: 1; opacity: 0; transition: opacity 0.12s;
+}
 .cat-row:hover .cat-hide { opacity: 0.55; }
 .cat-hide:hover { opacity: 1 !important; }
 @media (hover: none) { .cat-hide { opacity: 0.55; } }
@@ -505,8 +679,26 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
    column and tighten page chrome on narrow screens (phones, split windows).
    `!important` is required to win over the inline grid-template-columns. */
 /* Every page leaves room at the bottom for the fixed chat button (24px inset +
-   56px tall), so it never sits on top of the last control on the page. */
+   56px tall; 16px + 48px on a phone), so it never sits on top of the last
+   control on the page. */
 .page { width: 100%; padding-bottom: 104px !important; }
+
+/* The AI assistant's floating launcher. On a phone it is smaller and closer to
+   the corner, and tucks away below the screen (.tucked) while the page scrolls
+   down, since there it sits over the right-hand money column. --lift raises it
+   on the report view. */
+.assistant-fab {
+  position: fixed; z-index: 1000; right: 24px; bottom: calc(24px + var(--lift, 0px));
+  width: 56px; height: 56px; border-radius: 50%; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-pop);
+  transition: transform 0.2s ease, background 0.15s;
+}
+@media (max-width: 680px) {
+  .assistant-fab { width: 48px; height: 48px; right: 16px; bottom: calc(16px + var(--lift, 0px)); }
+  .assistant-fab.tucked { transform: translateY(calc(100% + 32px + var(--lift, 0px))); }
+}
+@media (prefers-reduced-motion: reduce) { .assistant-fab { transition: none; } }
 
 /* AI assistant panel: position and size. Kept here rather than inline so each
    height can fall back from dvh to vh (on a phone 100vh includes the strip under
@@ -527,7 +719,7 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 }
 @media (max-width: 680px) {
   /* Pinned to both edges, so it can never be wider than the screen. */
-  .assistant-panel, .assistant-panel.large { left: 8px; right: 8px; width: auto; max-width: none; }
+  .assistant-panel, .assistant-panel.large { left: 8px; right: 8px; width: auto; max-width: none; bottom: calc(76px + var(--lift, 0px)); }
   .assistant-panel.large {
     height: calc(100vh - 100px - var(--lift, 0px));
     height: calc(100dvh - 100px - var(--lift, 0px));
@@ -557,8 +749,6 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
      which otherwise forces the whole page wider than the screen). */
   .stack-mobile { grid-template-columns: 1fr !important; }
   .stack-mobile > * { min-width: 0; }
-  .nav-group { flex-wrap: wrap; }
-  .nav-btn { padding: 7px 11px; }
   /* A horizontal scroll-row (e.g. range/segmented buttons) should swipe rather
      than overflow the page: capped at the container width, contents kept on one
      line, scrollbar hidden. */
@@ -577,28 +767,74 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
    sideways scroll), so there each row becomes two lines: merchant + amount, then
    date · account + category. Row height is fixed (the list is virtualised) and
    set in TransactionsView to match. */
-.txn-grid { display: grid; grid-template-columns: 84px minmax(0, 1fr) 130px 140px 92px 26px; column-gap: 8px; align-items: center; }
+.txn-grid { display: grid; grid-template-columns: 84px minmax(0, 1fr) 130px 140px 92px 26px; column-gap: 8px; align-items: center; font-size: 13px; }
+/* The same row without the sign-flip column: the cash-flow tab's lists. */
+.txn-grid.txn-noflip { grid-template-columns: 84px minmax(0, 1fr) 130px 140px 92px; }
+.txn-list > .txn-grid:not(.txn-head) { padding: 6px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.txn-head { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.txn-sort { background: transparent; padding: 0; font: inherit; text-transform: inherit; letter-spacing: inherit; font-weight: inherit; color: var(--muted); cursor: pointer; user-select: none; }
+.txn-sort.on { color: var(--text); }
+.txn-amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The imported-transactions list (Budget, Transactions tab): the same two-line
+   reflow on a phone, merchant + amount, then date · account · category and the
+   row's Accept / × buttons. */
+.imp-grid { display: grid; grid-template-columns: 84px minmax(0, 1fr) 110px 84px 150px 70px 28px; column-gap: 8px; align-items: center; font-size: 12px; }
+.imp-head { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.imp-row { padding: 5px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.imp-date { color: var(--muted); white-space: nowrap; }
+.imp-merchant, .imp-acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-acct { color: var(--muted); }
+.imp-amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.imp-remove { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: transparent; color: var(--red); font-size: 16px; }
+@media (max-width: 680px) {
+  .imp-grid {
+    grid-template-columns: auto minmax(0, 1fr) auto auto 32px; row-gap: 3px;
+    grid-template-areas: "merchant merchant merchant amount amount" "date acct cat accept remove";
+  }
+  .imp-head { display: none; }
+  .imp-date { grid-area: date; }
+  .imp-merchant { grid-area: merchant; font-size: 13px; }
+  .imp-acct { grid-area: acct; }
+  .imp-amt { grid-area: amount; font-size: 13px; }
+  .imp-cat { grid-area: cat; }
+  .imp-accept { grid-area: accept; }
+  .imp-remove { grid-area: remove; width: 32px; height: 32px; }
+}
+/* ⇄ reverses a merchant's sign and saves at once, so it is drawn as its own
+   bordered button (not a bare glyph against the amount): easy to aim for, hard
+   to catch by accident. On a phone it moves to the second line, away from the
+   amount. */
+.txn-flip { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--muted); font-size: 13px; line-height: 1; }
+.txn-flip:hover:not(:disabled) { border-color: var(--muted); color: var(--text); }
+.txn-flip[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); font-weight: 700; }
 @media (max-width: 680px) {
   .txn-grid {
-    grid-template-columns: auto minmax(0, 1fr) auto 26px; row-gap: 3px; align-content: center;
-    grid-template-areas: "merchant merchant amount flip" "date acct cat cat";
+    grid-template-columns: auto minmax(0, 1fr) auto 32px; row-gap: 3px; align-content: center;
+    grid-template-areas: "merchant merchant amount amount" "date acct cat flip";
   }
+  .txn-grid.txn-noflip { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "merchant merchant amount" "date acct cat"; }
   .txn-date { grid-area: date; }
   .txn-merchant { grid-area: merchant; }
   .txn-acct { grid-area: acct; }
-  .txn-cat { grid-area: cat; width: 132px; }
+  .txn-cat { grid-area: cat; width: 132px; display: flex; justify-content: flex-end; }
   .txn-amt { grid-area: amount; }
-  .txn-flip { grid-area: flip; }
+  .txn-flip { grid-area: flip; width: 32px; height: 32px; justify-self: end; }
   /* Header keeps just the two sort buttons, Amount lined up over the amounts. */
-  .txn-head { display: flex; justify-content: space-between; padding-right: 34px; }
+  .txn-head { display: flex; justify-content: space-between; }
   .txn-head > span { display: none; }
+  .txn-head.txn-noflip { display: none; }
+  .txn-sort { min-height: 32px; }
 }
 
 /* --- Budget tab (pages/Budget.tsx, components/budget/*) ----------------------
    Header month picker, sub-tabs, headline tiles, category bars, day-grouped
    lists and the Transactions filter chips. Tokens only, so all three themes
    follow; the tiles borrow the Dashboard's .db-card / .db-label / .db-figure-sm. */
-.bud-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+/* One height on every sub-tab, with or without the month picker beside the title. */
+.bud-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; min-height: 35px; }
+/* A header button is exactly the month picker's height, whatever its label
+   (an emoji raises a line box), so the two always line up. */
+.bud-header-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding-block: 0; white-space: nowrap; }
 /* Month picker (components/budget/MonthPicker.tsx): [‹] [June 2026 ⌄] [›], as
    tall as the header's buttons (34px). The arrows are square 32px cells; the
    middle cell lays a native select with see-through text under a drawn label
@@ -627,8 +863,6 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .bud-tabs button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
 .bud-tabs-spacer { flex: 1 0 8px; }
 .bud-viewbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
-.bud-link { background: transparent; color: var(--accent); font-size: 12px; padding: 0; }
-.bud-link:hover:not(:disabled) { text-decoration: underline; }
 
 /* Headline tiles: five across on a wide screen, wrapping down to one column. */
 .bud-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; margin-bottom: 20px; }
@@ -637,9 +871,8 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 /* A tile with nothing to open (the comparison month has no data). */
 .bud-kpi.bud-kpi-static { cursor: default; }
 .bud-kpi.bud-kpi-static:hover { border-color: var(--border); }
-.bud-kpi .db-figure-sm { font-size: 24px; }
 .bud-note { font-size: 12px; color: var(--muted); line-height: 1.35; }
-.bud-kpi-select { background: transparent; border: none; color: var(--muted); font-size: 13px; font-weight: 500; padding: 0; cursor: pointer; align-self: flex-start; max-width: 100%; }
+.bud-kpi-select { background: transparent; border: none; color: var(--muted); font-size: 12px; font-weight: 500; padding: 0; cursor: pointer; align-self: flex-start; max-width: 100%; }
 /* A bar with a tick: the fill is spending against the budget, the tick how far
    through the month (an even pace) it is. */
 .bud-meter, .bud-track { position: relative; display: block; height: 6px; border-radius: 999px; background: var(--surface-2); }
@@ -649,18 +882,19 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .bud-callout { margin-top: 10px; padding: 8px 11px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; line-height: 1.45; }
 
 /* Categories card */
-.bud-group-head { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 8px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+.bud-group-head { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
 .bud-group-head > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .bud-cat-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 4px; }
 .bud-cat-val { display: flex; align-items: center; flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bud-cat-val small { color: var(--muted); font-size: 11.5px; }
 .bud-tag { margin-left: 6px; font-size: 10px; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 1px 7px; text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap; }
 .bud-cat-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
-.bud-sub-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto 76px; gap: 8px; align-items: center; font-size: 12px; padding: 4px 0; cursor: pointer; }
+.bud-sub-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto 84px; gap: 8px; align-items: center; font-size: 13px; padding: 5px 0; cursor: pointer; }
+.bud-sub-row > :first-child { font-size: 12px; }
 /* Under the list when hidden categories have spending this month, so the groups
    not adding up to the Spent tile has a reason on screen. */
 .bud-hidden-note { margin-top: 10px; font-size: 12px; color: var(--muted); }
-.bud-mgr-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 4px 24px; margin-bottom: 8px; }
+.bud-mgr-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 4px 24px; margin-bottom: 8px; }
 
 /* Day-grouped transaction rows (Latest transactions) */
 .bud-day { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); padding: 10px 0 2px; }
@@ -684,9 +918,11 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 }
 .bud-amt { text-align: right; white-space: nowrap; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 72px; }
 
-/* Transactions: filter chips and the In / Out / Mortgage tiles */
+/* Filter chips and the one search box, used by every list on the Budget page
+   (Transactions, Recurring, Rules, Quick review's rule chips): tinted when on,
+   never a solid fill. */
 .bud-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; }
-.bud-fchip { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px; color: var(--muted); background: var(--surface); white-space: nowrap; max-width: 100%; }
+.bud-fchip { font-size: 12px; font-weight: 400; border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px; color: var(--muted); background: var(--surface); white-space: nowrap; max-width: 100%; }
 .bud-fchip:hover:not(:disabled) { border-color: var(--muted); color: var(--text); }
 .bud-fchip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
 .bud-fchip:disabled { opacity: 0.45; }
@@ -694,11 +930,62 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .bud-search { width: 170px; flex: 0 1 170px; min-width: 110px; }
 .bud-fchip-wrap { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; }
 .bud-fchip-x { background: transparent; color: var(--muted); font-size: 14px; padding: 0 4px; line-height: 1; }
-.bud-mini-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; max-width: 520px; }
-.bud-mini-tiles > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); min-width: 0; }
-.bud-mini-tiles span { font-size: 11px; color: var(--muted); }
-.bud-mini-tiles b { font-size: 16px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
-.bud-flow-tiles { display: flex; gap: 10px 24px; flex-wrap: wrap; margin-bottom: 8px; }
+/* The small totals over a list (Transactions, both cash-flow views): Income /
+   Spent / Mortgage and, on the flow diagram, Saved and the savings rate. Each
+   tile up to 170px, side by side; three to a row on a phone. */
+.bud-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 170px); gap: 8px; margin-bottom: 12px; }
+.bud-tiles > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); min-width: 0; }
+.bud-tiles span { font-size: 11px; color: var(--muted); }
+.bud-tiles b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 680px) {
+  .bud-tiles { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* The one category pill (components/CategoryPicker.tsx: the picker's chip and
+   the read-only CategoryChip). --cat is the category's group colour from the
+   server, so a category is the same colour on every tab; the text leans toward
+   the theme's text colour to stay readable on the light themes. */
+.cat-chip {
+  --cat-c: var(--cat, var(--muted));
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0;
+  padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 500; line-height: 1.4; white-space: nowrap;
+  background: color-mix(in srgb, var(--cat-c) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cat-c) 27%, transparent);
+  color: color-mix(in srgb, var(--cat-c) 45%, var(--text));
+}
+.cat-chip > span { flex-shrink: 0; }
+.cat-chip > span:last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cat-chip.unset { background: transparent; border: 1px dashed var(--amber); color: var(--amber); font-weight: 600; }
+button.cat-chip { cursor: pointer; }
+
+/* Budget → Recurring: Merchant | Next | Usually | Last | Per year | Category | ×.
+   On a phone each row becomes two lines, merchant + usual amount, then the next
+   and last charge (labelled) and the category; the yearly figure (twelve times
+   the usual one, totalled in the card's header) is left off there. */
+.rec-grid { display: grid; grid-template-columns: minmax(0, 3fr) 86px 1fr 1fr 1fr 190px 28px; column-gap: 8px; align-items: center; }
+.rec-list > .rec-grid:not(.rec-head) { font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.rec-head { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.rec-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rec-cat { min-width: 0; display: flex; }
+.rec-remove { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; border-radius: 7px; }
+.rec-remove:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+@media (max-width: 680px) {
+  .rec-head { display: none; }
+  .rec-grid {
+    grid-template-columns: auto auto minmax(0, 1fr) auto 32px; row-gap: 4px; column-gap: 12px;
+    grid-template-areas: "merchant merchant merchant usual remove" "next last cat cat cat";
+  }
+  .rec-grid > .rec-merchant { grid-area: merchant; }
+  .rec-grid > .rec-usual { grid-area: usual; }
+  .rec-grid > .rec-remove { grid-area: remove; width: 32px; height: 32px; }
+  .rec-grid > .rec-next { grid-area: next; text-align: left; font-size: 12px; }
+  .rec-grid > .rec-last { grid-area: last; text-align: left; font-size: 12px; }
+  .rec-grid > .rec-year { display: none; }
+  .rec-grid > .rec-cat { grid-area: cat; justify-content: flex-end; }
+  .rec-next::before { content: 'Next '; color: var(--muted); }
+  .rec-last::before { content: 'Last '; color: var(--muted); }
+}
+
 @media (max-width: 520px) {
   .bud-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .bud-kpi { padding: 12px; }
@@ -710,6 +997,18 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
   .bud-txn > :nth-child(3) { grid-column: 2; grid-row: 2; justify-content: flex-start !important; }
   .bud-txn > .bud-amt { grid-column: 3; grid-row: 1 / span 2; }
   .bud-tabs { gap: 14px; }
+}
+
+/* Phone: the Budget page's own small controls get the 32px tap floor that
+   .seg-btn, .btn-sm and .link-btn have globally. Ones that sit inside a line of
+   text give the extra height back with negative margins, so rows don't grow. */
+@media (max-width: 680px) {
+  .bud-fchip, .bud-fchip-x, .cat-trigger, button.cat-chip, .bud-expander { min-height: 32px; }
+  .cat-hide { width: 32px; height: 32px; margin-block: -8px; }
+  .bud-kpi-select { min-height: 32px; margin-block: -7px; }
+  .bud-tabs button { min-height: 32px; }
+  /* A category's row toggles its transactions: its first line is the tap target. */
+  .cat-row > [role='button'] > .bud-cat-line { min-height: 32px; margin-bottom: 0; }
 }
 
 /* Budget → Rules: one grid per rule so the select box, category picker, stats
@@ -788,7 +1087,7 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-anchor { scroll-margin-top: calc(var(--fc-jump-h, 60px) + 8px); }
 
 .fc-card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px;
   min-width: 0; container-type: inline-size;
 }
 .fc-stack { display: grid; gap: 20px; margin-top: 20px; }
@@ -813,7 +1112,7 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
   color: inherit; font: inherit; text-align: left;
 }
 .fc-head-note { font-size: 12px; font-weight: 400; color: var(--muted); }
-.fc-chev { margin-left: auto; font-size: 14px; font-weight: 400; color: var(--muted); width: 12px; text-align: center; flex: none; user-select: none; }
+.fc-chev { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); width: 12px; text-align: center; flex: none; user-select: none; }
 /* The one muted line under the title, with optional controls at its right. */
 .fc-meta { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-top: 4px; }
 .fc-meta-text { flex: 1 1 260px; min-width: 0; max-width: 72ch; font-size: 13px; line-height: 1.5; color: var(--muted); }
@@ -822,7 +1121,7 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-field { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 
 /* Sub-heading inside a card or input group. */
-.fc-subhead { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 20px 0 8px; display: flex; align-items: center; gap: 6px; }
+.fc-subhead { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 20px 0 8px; display: flex; align-items: center; gap: 6px; }
 .fc-text { font-size: 13px; line-height: 1.5; color: var(--muted); max-width: 72ch; margin: 8px 0 0; }
 .fc-foot { font-size: 12px; line-height: 1.5; color: var(--muted); max-width: 72ch; margin: 16px 0 0; }
 .fc-legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 8px 0 0; }
@@ -831,9 +1130,9 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 /* Stat tiles: label, big value, one sub-line. Labels wrap, never ellipsise. */
 .fc-tiles { display: grid; gap: 12px; margin-top: 16px; grid-template-columns: repeat(var(--fc-cols, 4), minmax(0, 1fr)); }
 .fc-tile { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-width: 0; }
-.fc-tile-label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.fc-tile-label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; font-weight: 500; line-height: 1.35; color: var(--muted); }
 .fc-tile-label > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.fc-tile-value { margin: 6px 0 0; font-size: 22px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.fc-tile-value { margin: 6px 0 0; font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .fc-tile-sub { margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 @container (max-width: 640px) { .fc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 481px) and (max-width: 640px) { .fc-tiles.fc-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -845,8 +1144,14 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
   .fc-tile-value { font-size: 19px; }
 }
 
-/* "i" tips: a 15px circle, with an invisible larger hit area for touch. */
-.fc-tip { position: relative; }
+/* "i" tips (FitTip.tsx, and InfoTip.tsx through it), on every page: a 15px circle,
+   with an invisible 33px hit area for touch. */
+.fc-tip {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 15px; height: 15px; padding: 0; border: 1px solid var(--border); border-radius: 50%;
+  background: none; color: var(--muted); font-size: 11px; font-weight: 500; line-height: 1; text-transform: none; cursor: help;
+}
+.fc-tip:hover { color: var(--text); border-color: var(--muted); }
 .fc-tip::after { content: ''; position: absolute; inset: -9px; }
 
 /* Spending guardrail callouts (What your plan supports). */
@@ -914,11 +1219,11 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .fc-kpi {
   position: relative; min-width: 0; display: flex; flex-direction: column; gap: 6px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
   transition: opacity 0.2s;
 }
-.fc-kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.fc-kpi-label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; line-height: 1.35; color: var(--muted); min-height: 18px; }
+/* Labels and values on the Investments tiles' scale (.inv-kpi: 12px/500 labels, -0.4px values). */
+.fc-kpi-label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 500; line-height: 1.35; color: var(--muted); min-height: 18px; }
 .fc-kpi-label > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .fc-kpi-value { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.15; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fc-kpi.hero .fc-kpi-value { font-size: 36px; letter-spacing: -1px; }
@@ -930,12 +1235,6 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-kpi-wait { display: inline-block; width: 70%; height: 22px; border-radius: 6px; background: var(--surface-2); animation: fc-pulse 1.2s ease-in-out infinite; }
 @keyframes fc-pulse { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .fc-kpi-wait { animation: none; } }
-.fc-kpi-pop {
-  position: absolute; top: 100%; left: 0; margin-top: 6px; z-index: 40; width: max-content; min-width: 210px; max-width: min(300px, calc(100vw - 32px));
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
-  box-shadow: var(--shadow-pop); font-size: 12px; line-height: 1.5; color: var(--muted);
-}
-.fc-kpi-pop.right { left: auto; right: 0; }
 .fc-kpi-line { margin: 10px 0 20px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .fc-kpi-line strong { color: var(--text); }
 @media (min-width: 1240px) {
@@ -953,7 +1252,7 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
   .fc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .fc-kpis > .fc-kpi.hero, .fc-kpis > .fc-kpi:last-child { grid-column: span 2; }
   .fc-kpi { padding: 12px; }
-  .fc-kpi-value { font-size: 19px; }
+  .fc-kpi-value { font-size: 20px; }
   .fc-kpi.hero .fc-kpi-value { font-size: 30px; }
 }
 
@@ -1066,24 +1365,23 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-scn-chip.static { color: var(--text); }
 .fc-scn-chip:not(.static):hover { border-color: var(--muted); }
 .fc-scn-wait { color: var(--muted); }
-.fc-page .fc-scn-stop { min-height: 28px; padding: 2px 10px; font-size: 12px; }
 .fc-scn-note { font-size: 12px; color: var(--muted); }
 .fc-scn-table { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .fc-scn-status { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .fc-scn-status:empty { display: none; }
-.fc-scn-table table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* The table itself is .fc-table (Year by year's look); its caption and row heads here. */
 .fc-scn-table caption { text-align: left; font-size: 12px; color: var(--muted); padding-bottom: 6px; }
-.fc-scn-table th, .fc-scn-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
-.fc-scn-table th[scope="row"] { text-align: left; color: var(--muted); font-weight: 400; white-space: normal; }
-.fc-scn-table th.fc-scn-col { color: var(--text); font-weight: 600; white-space: normal; }
+.fc-scn-table .fc-table thead th { position: static; }
+.fc-scn-table .fc-table th[scope="row"] { text-align: left; color: var(--muted); font-weight: 400; white-space: normal; }
+.fc-scn-table .fc-table th.fc-scn-col { white-space: normal; }
 .fc-scn-table th.fc-scn-col .fc-scn-swatch { margin-right: 6px; vertical-align: -1px; }
 .fc-scn-age { color: var(--muted); font-size: 12px; }
 
-/* "Today against your plan" headline tile (TodayTile.tsx): the whole tile is the
+/* "Today against your baseline" headline tile (TodayTile.tsx): the whole tile is the
    button; its panel holds the plan-versus-actual detail. */
 .fc-kpi-track { padding: 0; }
 .fc-kpi-hit {
-  display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; padding: 14px 16px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; padding: 14px 16px; border-radius: 13px;
   background: transparent; color: inherit; font: inherit; font-weight: 400; text-align: left;
 }
 .fc-kpi-hit:hover { background: var(--surface-2); }
@@ -1098,7 +1396,6 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 }
 .fc-track-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .fc-track-top h3 { margin: 0; font-size: 15px; font-weight: 600; }
-.fc-page .fc-track-x { padding: 2px 10px; }
 .fc-track-head { margin: 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fc-track-glyph { font-size: 14px; margin-right: 8px; vertical-align: 2px; }
 .fc-track-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -1113,15 +1410,24 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 
 /* "Your plan" (PlanTabs.tsx): the header names the column; under it five tabs,
    one topic at a time, and a footer that sums up the other tabs. */
-.fc-inputs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0 0; }
-.fc-inputs-head h2 { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.fc-inputs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 18px 0 0; }
 /* The tab strip: one row always. Where the five labels don't fit (a phone) it
    scrolls sideways instead of wrapping into a second row of pills. */
-.fc-plan-tabs { position: relative; display: flex; gap: 2px; margin: 10px 0 14px; padding: 3px; border-radius: 9px; background: var(--surface-2);
+.fc-plan-tabs-wrap { position: relative; margin: 10px 0 14px; }
+/* Cut off at an edge (a phone): fade the last tab out and point at the rest. */
+.fc-plan-tabs-wrap.cut-right::after, .fc-plan-tabs-wrap.cut-left::before {
+  position: absolute; top: 0; bottom: 0; z-index: 1; width: 36px; display: flex; align-items: center; pointer-events: none;
+  color: var(--muted); font-size: 16px; font-weight: 600;
+}
+.fc-plan-tabs-wrap.cut-right::after { content: '›'; right: 0; justify-content: flex-end; padding-right: 7px; border-radius: 0 9px 9px 0;
+  background: linear-gradient(to right, transparent, var(--surface-2) 55%); }
+.fc-plan-tabs-wrap.cut-left::before { content: '‹'; left: 0; justify-content: flex-start; padding-left: 7px; border-radius: 9px 0 0 9px;
+  background: linear-gradient(to left, transparent, var(--surface-2) 55%); }
+.fc-plan-tabs { position: relative; display: flex; gap: 2px; margin: 0; padding: 3px; border-radius: 9px; background: var(--surface-2);
   overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .fc-plan-tabs::-webkit-scrollbar { display: none; }
 .fc-plan-tab { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 5px 6px;
-  border: none; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  border: none; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .fc-plan-tab:hover { color: var(--text); }
 .fc-plan-tab[aria-selected="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border), inset 0 -2px 0 var(--accent); }
 /* Inside the scrolling strip an outer ring would be clipped. */
@@ -1172,9 +1478,55 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-spend-split > span:last-child { margin-left: 6px; vertical-align: -3px; }
 .fc-spend-split strong { color: var(--text); font-weight: 600; }
 
-/* Number boxes show formatted text now; privacy mode masks them too. */
-.fc-event-menu { right: 0; }
+/* The title row: on a phone the note under the title takes its own line, so
+   the ⋯ menu stays beside the title instead of dropping alone to a new row. */
+.fc-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.fc-title-note { color: var(--muted); font-size: 13px; }
+.fc-title-more { margin-left: auto; }
+.fc-title-more .btn-icon { font-size: 16px; line-height: 1; }
+@media (max-width: 680px) {
+  .fc-title-row { row-gap: 4px; }
+  .fc-title-note { order: 2; flex-basis: 100%; }
+}
+/* The ⋯ and + Event menus are the Dashboard's .db-menu. */
+.fc-more-menu { min-width: 200px; }
+.fc-event-menu { min-width: 220px; }
+.db-menu .fc-menu-icon { display: inline-block; width: 22px; font-size: 14px; }
+.db-menu .fc-menu-muted { color: var(--muted); }
+.fc-menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
 @media (max-width: 600px) { .fc-event-menu { right: auto; left: 0; max-width: calc(100vw - 32px); } }
+
+/* An emoji inside a compact button keeps to the text's line height. */
+.fc-emoji { display: inline-block; line-height: 1; }
+
+/* Phone: the 32px tap floor for the Forecast's own controls (the shared one
+   covers .seg-btn, .btn-sm and .link-btn): number and name boxes, dropdowns,
+   the plan footer's and the milestone key's links, and a hit area round the
+   milestone pins. Checkboxes grow to 20px; their rows are 38px tall. */
+@media (max-width: 680px) {
+  .fc-page input.fc-num, .fc-page input.fc-name, .fc-page select { min-height: 32px; }
+  .fc-plan-foot-link { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 0.3em; min-height: 32px; }
+  .fc-plan-foot { row-gap: 0; }
+  .fc-lane-link { min-height: 32px; }
+  .fc-pin::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
+  .fc-page input[type="checkbox"] { min-width: 20px; min-height: 20px; }
+  /* The toolbar keeps to two rows: the Baseline button drops its words (its
+     name and tooltip still carry them). */
+  .fc-base-word { display: none; }
+}
+
+/* The life-event editor's icon choices: a small square per emoji, the chosen one tinted. */
+.fc-icon-pick { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 14px; line-height: 1; }
+.fc-icon-pick:hover:not(:disabled) { border-color: var(--muted); }
+.fc-icon-pick.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* The Forecast's one number-box look (NumberInput, and the plain inputs beside
+   them: state tax rate, conversion ages, spending-rule percents, names). */
+.fc-page input.fc-num, .fc-page input.fc-name { font-size: 13px; padding: 3px 6px; text-align: right; font-variant-numeric: tabular-nums; }
+.fc-page input.fc-name { font-weight: 600; text-align: left; }
+
+/* Number boxes show formatted text now; privacy mode masks them too. */
 .privacy-mode .fc-page input.fc-num { -webkit-text-security: disc; }
 /* The same for money boxes on other pages (the Dashboard's pencil editors and
    loan terms, the rebalance worksheet's new-money box): a masked page must not
@@ -1193,8 +1545,6 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
   .fc-jump-row { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
   .fc-jump-row::-webkit-scrollbar { display: none; }
   .fc-card { padding: 16px; }
-  /* Comfortable tap targets for the page's compact buttons and toggles. */
-  .fc-page .seg-btn, .fc-page .btn-sm { min-height: 32px; }
 }
 
 /* --- Assistant chart, "Open as page" ---------------------------------------
@@ -1245,7 +1595,8 @@ body.chart-page-open { overflow: hidden; }
 /* Printing the page view (Print → Save as PDF): only the sheet, on white. */
 @media print {
   @page { margin: 12mm; }
-  body.chart-page-open { background: #fff; overflow: visible; }
+  /* !important: the open dialog also holds the page still with an inline overflow. */
+  body.chart-page-open { background: #fff; overflow: visible !important; }
   body.chart-page-open > *:not(.chart-page) { display: none !important; }
   .chart-page { position: static; overflow: visible; }
   .chart-page .no-print { display: none !important; }
@@ -1287,14 +1638,30 @@ body.chart-page-open { overflow: hidden; }
    less-used detail folded away. Theme tokens only, so all three themes follow.
    The sticky jump row reuses the Forecast's .fc-jump / .fc-anchor. */
 .inv-page { --fc-jump-h: 60px; }
+/* The page's text inputs (search, new money, a target, a fee, a cost basis):
+   the global input at 30px. */
+.inv-input { width: auto; padding: 5px 10px; font-size: 13px; line-height: 18px; border-radius: 8px; background: var(--surface); }
+.inv-input[aria-invalid="true"] { border-color: var(--red); }
 .inv-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin-bottom: 20px; }
 .inv-kpi {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
   display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left;
   font-family: inherit; font-size: inherit; font-weight: inherit; color: inherit;
 }
-button.inv-kpi { cursor: pointer; transition: border-color 0.15s; }
-button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
+/* A tile that leads somewhere (.inv-kpi-go): its figure is a button whose hit
+   area stretches over the whole tile; the label row sits above it, letting
+   clicks through except on the info tip. */
+.inv-kpi-go { position: relative; transition: border-color 0.15s; }
+.inv-kpi-go:hover { border-color: var(--muted); }
+.inv-kpi-hit {
+  display: flex; flex-direction: column; gap: 4px; align-items: stretch; min-width: 0; padding: 0; border-radius: 0;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.inv-kpi-hit::after { content: ''; position: absolute; inset: 0; border-radius: 14px; }
+.inv-kpi-hit:focus-visible { outline: none; }
+.inv-kpi-hit:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.inv-kpi-go .inv-kpi-label { position: relative; z-index: 1; pointer-events: none; }
+.inv-kpi-go .inv-kpi-label button { pointer-events: auto; }
 .inv-kpi-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .inv-kpi-value { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .inv-kpi-unit { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
@@ -1304,14 +1671,9 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
   .inv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   /* Five tiles two across: the last one takes the whole row. */
   .inv-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .inv-kpi { padding: 12px 13px; }
+  .inv-kpi { padding: 12px; }
   .inv-kpi-value { font-size: 20px; }
-  .inv-page .seg-btn, .inv-page .btn-sm { min-height: 32px; }
 }
-
-/* Link-style button ("+ Compare a ticker", "Show them", "See the full worksheet"). */
-.inv-link { background: transparent; border: none; padding: 2px 0; color: var(--accent); font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
-.inv-link:hover:not(:disabled) { text-decoration: underline; }
 
 /* Performance chips: one row; each toggles a line. */
 .inv-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -1388,6 +1750,9 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
 .inv-rank-pct { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .inv-rank-amt { color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .inv-rank-row.muted .inv-rank-bar > i { background: var(--muted); }
+/* The disclosure marker (▸ closed, ▾ open) before a row that opens, at the
+   page's one size. */
+.inv-marker { display: inline-block; flex-shrink: 0; width: 14px; color: var(--muted); font-size: 12px; font-weight: 400; }
 /* Bond quality → "Held in": the same ranked columns as a static list, with the
    accounts holding each fund on a muted line under it. */
 .inv-held { list-style: none; margin: 0; padding: 0; }
@@ -1397,12 +1762,46 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
 }
 .inv-held-row:last-child { border-bottom: none; }
 .inv-held-accts { grid-column: 1 / -1; font-size: 12px; line-height: 1.45; color: var(--muted); min-width: 0; }
+/* Fund fees → "Where the fees go": a row that opens onto its accounts, as
+   What you own's rows do (chevron, then an indented panel with a rule down its
+   left). The row is a button in the same columns; the panel's account names
+   wrap rather than push the figures out. */
+.inv-held-item { border-bottom: 1px solid var(--border); }
+.inv-held-item:last-child { border-bottom: none; }
+.inv-held-item > .inv-held-row { border-bottom: none; }
+.inv-held-toggle {
+  width: 100%; background: transparent; color: var(--text); font-family: inherit; font-size: 13px; font-weight: 400;
+  text-align: left; border-radius: 4px; padding: 5px 0;
+}
+.inv-held-toggle:hover:not(:disabled) { background: var(--surface-2); }
+.inv-held-detail { margin: 2px 0 8px 18px; padding-left: 10px; border-left: 2px solid var(--border); }
+.inv-held-detail-head { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 4px; }
+.inv-held-detail ul { list-style: none; margin: 0; padding: 0; }
+.inv-held-detail li { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; font-size: 12px; padding: 3px 0; color: var(--muted); }
+.inv-held-detail-name { min-width: 0; flex: 1 1 12em; overflow-wrap: anywhere; }
+.inv-held-detail-fig { white-space: nowrap; font-variant-numeric: tabular-nums; margin-left: auto; }
+.inv-held-detail-fig strong { color: var(--text); font-weight: 600; }
+/* Bond quality's grades, choosable: each legend entry is a pill button,
+   outlined (and its share in full text colour) when chosen; the bar's
+   segments answer a click too, the chosen one ringed and the rest faded. */
+.bq-legend { gap: 4px 6px; }
+.bq-grade {
+  display: inline-block; min-height: 28px; padding: 3px 9px; border: 1px solid transparent; border-radius: 999px;
+  background: transparent; color: var(--muted); font-family: inherit; font-size: 12px; font-weight: 400; line-height: 1.6; text-align: left;
+}
+.bq-grade:hover:not(:disabled) { background: var(--surface-2); }
+.bq-grade[aria-pressed="true"] { border-color: var(--text); color: var(--text); }
+.bq-bar > i { cursor: pointer; transition: opacity 0.15s; }
+.bq-bar > i.off { opacity: 0.3; }
+.bq-bar > i.on { box-shadow: inset 0 0 0 2px var(--text); }
 @media (max-width: 420px) {
   .inv-rank-row, .inv-held-row { grid-template-columns: minmax(0, 1fr) 48px minmax(56px, auto); }
   .inv-rank-bar { display: none; }
 }
 
-/* Positions table: a real table, scrolling sideways inside its card on a phone. */
+/* Positions table: a real table, scrolling sideways inside its card when a
+   desktop window is too narrow for it; on a phone its rows reflow (below). */
+.inv-pos-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .inv-pos { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .inv-pos th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); text-align: right; padding: 0 8px 8px; white-space: nowrap; border-bottom: 1px solid var(--border); }
 .inv-pos th.l, .inv-pos td.l { text-align: left; }
@@ -1418,14 +1817,56 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
 .inv-pos-holding { display: flex; align-items: baseline; gap: 8px; max-width: 300px; min-width: 0; }
 .inv-pos-holding > .nm { min-width: 0; white-space: nowrap; }
 .inv-cell-btn { background: transparent; border: none; padding: 2px 0; color: inherit; font: inherit; cursor: pointer; border-radius: 3px; }
-.inv-cell-btn.edit { border-bottom: 1px dashed var(--border); border-radius: 0; }
+/* An opened row's accounts: account, value, cost, gain. */
+.inv-pos-accts { display: grid; grid-template-columns: minmax(0, 1fr) 96px 110px 120px; max-width: 560px; }
+
+/* Phone: no sideways scroll to read Positions. Each row is two lines, like
+   the page's other lists: the opener, the holding (its name truncating) and
+   its value; then the other figures, each with a small label, wrapping as
+   needed. The column headings become a wrapping row of sort buttons. */
+@media (max-width: 680px) {
+  .inv-pos-wrap { overflow: visible; }
+  .inv-pos, .inv-pos thead, .inv-pos tbody { display: block; }
+  .inv-pos thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; border-bottom: 1px solid var(--border); padding-bottom: 2px; }
+  .inv-pos th { padding: 0; border: none; }
+  .inv-pos th:first-child, .inv-pos th:nth-child(5) { display: none; }
+  .inv-pos tbody tr { display: block; }
+  .inv-pos tbody td { display: block; padding: 8px 0; text-align: left; }
+  .inv-pos tbody tr.row {
+    display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 2px;
+    padding: 4px 0 8px; border-bottom: 1px solid var(--border);
+  }
+  .inv-pos tbody tr.row > td { padding: 0; border: none; white-space: nowrap; font-size: 12px; line-height: 24px; color: var(--muted); display: inline-flex; align-items: baseline; gap: 4px; }
+  .inv-pos tbody tr.row > td.x { order: 1; width: 32px; flex: none; min-height: 32px; align-items: center; }
+  .inv-pos tbody tr.row > td.h { order: 2; flex: 1 1 0; min-width: 0; font-size: 13px; color: var(--text); }
+  .inv-pos tbody tr.row > td.v { order: 3; font-size: 13px; font-weight: 600; color: var(--text); }
+  /* The break between the two lines. */
+  .inv-pos tbody tr.row::after { content: ''; order: 4; flex-basis: 100%; height: 0; }
+  .inv-pos tbody tr.row > td[data-label] { order: 5; color: var(--text); }
+  .inv-pos tbody tr.row > td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 11px; }
+  .inv-pos-holding { max-width: none; width: 100%; }
+  .inv-pos-holding > .tk { flex: none; }
+  .inv-pos tr.detail > td { padding: 8px 10px 10px 16px; }
+  .inv-pos-accts { grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 10px; }
+  /* 32px tap targets for the page's own small controls. */
+  .inv-pos th button { min-height: 32px; }
+  /* A cell's editor keeps its dashed underline under the text; its tap area
+     grows around it instead. */
+  .inv-cell-btn { position: relative; }
+  .inv-cell-btn::before { content: ''; position: absolute; inset: -7px -4px; }
+  .inv-pos .x .inv-cell-btn { width: 32px !important; min-height: 32px; }
+  .inv-alloc-name { min-height: 32px; }
+  .inv-rank-row, .inv-held-toggle, .bq-grade { min-height: 32px; }
+  .inv-chip > button:first-child, .inv-chip-x { min-height: 32px; }
+  .inv-page .bud-fchip { min-height: 32px; }
+}
 
 /* Arrange mode: the drag / resize handles only show after "Arrange". */
 .inv-handles { position: absolute; top: 14px; right: 5px; display: flex; flex-direction: column; gap: 7px; z-index: 5; }
 .inv-handles button { background: transparent; color: var(--muted); font-size: 15px; line-height: 1; padding: 2px; min-height: 0; }
 .inv-handles .grab { cursor: grab; user-select: none; font-size: 16px; color: var(--muted); line-height: 1; padding: 2px; border-radius: 3px; }
 .inv-handles .grab:hover, .inv-handles .grab:focus-visible { color: var(--text); }
-.inv-arranging > .inv-cell { outline: 1px dashed var(--border); outline-offset: 3px; border-radius: 12px; }
+.inv-arranging > .inv-cell { outline: 1px dashed var(--border); outline-offset: 3px; border-radius: 14px; }
 
 /* Welcome guide (components/Welcome.tsx): one screen, sized to fit a laptop
    window with the help folded. On a short or narrow screen the overlay scrolls. */
@@ -1434,13 +1875,12 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
   display: flex; align-items: flex-start; justify-content: center;
   padding: max(16px, 5vh) 16px 16px; overflow-y: auto;
 }
+/* The shell is the shared .modal (radius 14, padding 24, 18px/700 title);
+   this only stacks the guide's parts and keeps its narrower width. */
 .wel-dialog {
-  width: 100%; max-width: 540px; min-width: 0;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
-  box-shadow: var(--shadow-modal); padding: 22px 24px;
+  max-width: 540px; min-width: 0;
   display: flex; flex-direction: column; gap: 14px;
 }
-.wel-title { font-size: 22px; font-weight: 800; letter-spacing: -0.4px; }
 .wel-sub { color: var(--muted); font-size: 14px; line-height: 1.5; margin-top: 4px; }
 /* The numbers are the list's own counter, drawn as accent discs. */
 .wel-steps { list-style: none; counter-reset: wel-step; display: flex; flex-direction: column; gap: 12px; }

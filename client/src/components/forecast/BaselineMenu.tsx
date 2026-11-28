@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 // The chart's one Baseline control: a 📌 button with a small menu to pin the
 // current projection (drawn as a dashed line to compare edits against, and the
-// plan the "Today against your plan" tile tracks), pin again, or clear it — showing when it was
+// plan the "Today against your baseline" tile tracks), pin again, or clear it — showing when it was
 // pinned and how the forecast differs from it now. Replaces the loose hints that
 // used to sit around the chart. Menu styles are the Dashboard's .db-menu.
 
@@ -31,9 +31,10 @@ export default function BaselineMenu({ pinned, pinnedShort, pinnedWhen, deltas, 
   return (
     <div ref={ref} className="db-menu-wrap">
       <button type="button" className={(pinned ? 'btn-primary' : 'btn-ghost') + ' btn-sm'} aria-haspopup="menu" aria-expanded={open}
-        onClick={() => setOpen(o => !o)}
+        onClick={() => setOpen(o => !o)} aria-label={pinned ? `Baseline: ${pinnedShort}` : 'Baseline'}
         title={pinned ? `Baseline pinned ${pinnedWhen}` : 'Pin this projection as a baseline to compare changes against'}>
-        <span aria-hidden="true">📌</span> {pinned ? `Baseline: ${pinnedShort}` : 'Baseline'} ▾
+        {/* On a phone the words give way (.fc-base-word) so the toolbar keeps to two rows. */}
+        <span aria-hidden="true" className="fc-emoji">📌</span><span className="fc-base-word"> {pinned ? `Baseline: ${pinnedShort}` : 'Baseline'}</span> ▾
       </button>
       {open && (
         <div className="db-menu fc-base-menu" role="menu">
@@ -46,16 +47,16 @@ export default function BaselineMenu({ pinned, pinnedShort, pinnedWhen, deltas, 
           {pinned ? (<>
             <button type="button" role="menuitem" onClick={pick(onRepin)}>
               Pin the current projection instead
-              <small>Replaces the baseline; plan tracking restarts from today</small>
+              <small>Replaces the baseline; tracking restarts from today</small>
             </button>
             <button type="button" role="menuitem" onClick={pick(onClear)}>
               Clear the baseline
-              <small>Removes the dashed line and ends plan tracking</small>
+              <small>Removes the dashed line and ends tracking</small>
             </button>
           </>) : (
             <button type="button" role="menuitem" onClick={pick(onPin)}>
               Pin the current projection
-              <small>Drawn as a dashed line to compare changes against; your net worth is tracked against it in the Today tile</small>
+              <small>Drawn as a dashed line to compare changes against; your net worth is tracked against it in the “Today against your baseline” tile</small>
             </button>
           )}
           <p className="fc-base-tip">Tip: drag the age axis to the right to show past years (a modeled back-projection), and back to the left to hide them.</p>

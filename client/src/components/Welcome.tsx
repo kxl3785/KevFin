@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type Ref } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps } from '../lib/modalStack.ts';
+import DialogCloseButton from './DialogCloseButton.tsx';
 import { requestOpenConnections } from '../lib/openConnections.ts';
 
 // First-run quick start, aimed at people who have never used the app: one screen
@@ -11,16 +13,17 @@ import { requestOpenConnections } from '../lib/openConnections.ts';
 // "Connect an account" closes the guide and asks the Dashboard to open its
 // Connect panel (lib/openConnections.ts; App.tsx switches to the Dashboard first
 // when another tab is showing). "Look around first", Escape and the backdrop just
-// close it. Every way out marks the guide as seen.
+// close it, as does the ✕. Every way out marks the guide as seen.
 //
 // Every name in here is a label on screen, and the privacy line is a claim about
 // what the app sends out. If one of these changes, change the guide with it:
 //   - + Connect / + Plaid / Save keys / + SimpleFIN / Connect: pages/Dashboard.tsx,
 //     ConnectPlaid.tsx, ConnectSimpleFIN.tsx
-//   - + Add Property, the ⋯ menu's Add loan terms, Manual assets, Add a key →:
+//   - Real estate, + Add property, the ⋯ menu's Add loan terms, Manual assets, Add a key →:
 //     pages/Dashboard.tsx, AddProperty.tsx, ZillowKey.tsx
 //   - Import transactions from a CSV, Download backup, Welcome guide: Setup.tsx
-//   - the chat button and Turn on the AI assistant: AiAssistant.tsx, ClaudeLoginGate.tsx
+//   - the chat button and Sign in to Claude: AiAssistant.tsx, ClaudeLoginGate.tsx
+//   - the ⚙ gear (Setup): TopNav.tsx, Setup.tsx
 //   - what is sent where: the server's services (prices, yahooMeta, expenseRatios,
 //     fundHoldings, listedHoldings, edgarHoldings, secCompany, secFees, figi, zhvi,
 //     zillow) and lib/merchantLogo.ts; the assistant's side is AssistantPrivacy.tsx
@@ -93,12 +96,15 @@ interface DialogProps {
 // Markup only, no hooks, so tests can render it and press its buttons.
 export function WelcomeDialog({ helpOpen, onToggleHelp, onConnect, onClose, dialogRef }: DialogProps) {
   return (
-    <div className="wel-overlay" onClick={onClose}>
-      <div className="wel-dialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true"
+    <div className="wel-overlay" {...backdropProps(onClose)}>
+      <div className="modal wel-dialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true"
         aria-labelledby="welcome-title" ref={dialogRef} tabIndex={-1}>
-        <div>
-          <h2 id="welcome-title" className="wel-title">Welcome to KevFin</h2>
-          <p className="wel-sub">Your accounts, investments, home and spending in one private place.</p>
+        <div className="modal-head">
+          <div>
+            <h2 id="welcome-title" className="modal-title">Welcome to KevFin</h2>
+            <p className="wel-sub">Your accounts, investments, home and spending in one private place.</p>
+          </div>
+          <DialogCloseButton onClick={onClose} />
         </div>
 
         {/* A real order: the other tabs stay empty until an account is in. */}
@@ -169,7 +175,7 @@ export function WelcomeDialog({ helpOpen, onToggleHelp, onConnect, onClose, dial
               <div>
                 <dt>AI assistant · optional</dt>
                 <dd>It runs on your own Claude subscription, with no API key. Click the chat button
-                  at the bottom right; if Claude isn't signed in yet, it shows how to turn it on. Setup
+                  at the bottom right; if Claude isn't signed in yet, it shows how to sign in to Claude. Setup
                   can switch it off.</dd>
               </div>
             </dl>
@@ -185,19 +191,12 @@ export function WelcomeDialog({ helpOpen, onToggleHelp, onConnect, onClose, dial
 export default function Welcome() {
   const open = useSyncExternalStore(subscribe, isOpen, isOpen);
   const [helpOpen, setHelpOpen] = useState(false);
-  // Focus into the dialog, Tab kept inside it, page behind held still, focus back on close.
-  const dialogRef = useModalDialog(open);
+  // Focus into the dialog, Tab kept inside it, Esc closes, page behind held still,
+  // focus back on close.
+  const dialogRef = useModalDialog(open, () => closeWelcome());
 
   // Each opening starts with the help folded.
   useEffect(() => { if (open) setHelpOpen(false); }, [open]);
-
-  // Close on Escape while open.
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') closeWelcome(); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
 
   if (!open) return null;
   return (

@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState.ts';
-import { fmtMoneyCompact } from '../../lib/format.ts';
 import { fmtRatio } from '../../lib/feeDrag.ts';
+import { displayName } from '../../lib/nameCase.ts';
 import type { MixPart } from '../../lib/holdingProfile.ts';
 import {
   splitPositions, unrealizedGain, sortPositions, defaultSortDir, type PositionSort, type PositionSortKey,
@@ -81,11 +81,11 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
   const estimated = h.costBasisSource === 'estimated';
   const costTitle = cb == null
     ? (editable ? 'Click to add a cost basis' : 'No cost basis available for this position')
-    : partial ? 'Partial basis — known for only some lots; gain is shown on the covered portion. Click to override.'
-    : h.costBasisSource === 'manual' ? 'Manually entered — click to edit or clear'
-    : h.costBasisSource === 'imported' ? 'Imported from a document (1099-B / statement) — click to override'
-    : estimated ? 'Estimated: shares × price on the acquisition date — a rough guess. Click to set the real value.'
-    : 'Reported by your institution — click to override';
+    : partial ? 'Partial basis: known for only some lots, so the gain is shown on the covered portion. Click to override.'
+    : h.costBasisSource === 'manual' ? 'Entered by you: click to edit or clear'
+    : h.costBasisSource === 'imported' ? 'Imported from a document (1099-B or statement): click to override'
+    : estimated ? 'Estimated: shares × price on the acquisition date, a rough guess. Click to set the real value.'
+    : 'Reported by your institution: click to override';
 
   // Fee cells: only investments have a fund fee; other assets read n/a.
   let feeCell: React.ReactNode, feeCostCell: React.ReactNode;
@@ -116,36 +116,37 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
 
   return (
     <>
-      <tr>
-        <td className="l" style={{ width: 18, paddingRight: 0 }}>
+      <tr className="row">
+        <td className="l x" style={{ width: 18, paddingRight: 0 }}>
           {expandable && (
             <button type="button" className="inv-cell-btn" onClick={() => setExpanded(e => !e)} aria-expanded={expanded}
               aria-label={`${expanded ? 'Hide' : 'Show'} accounts holding ${h.symbol || h.name}`}
-              style={{ color: 'var(--muted)', fontSize: 10, width: 16 }}>{expanded ? '▾' : '▸'}</button>
+              style={{ color: 'var(--muted)', fontSize: 12, width: 16 }}>{expanded ? '▾' : '▸'}</button>
           )}
         </td>
-        <td className="l">
+        <td className="l h">
           <span className="inv-pos-holding">
             {h.symbol && <span className="tk">{h.symbol}</span>}
-            <span className="nm" title={h.name} style={!h.symbol ? { color: 'var(--text)' } : undefined}>
+            <span className="nm" title={displayName(h.name)} style={!h.symbol ? { color: 'var(--text)' } : undefined}>
               {h.profile?.length ? <span title="You described what this tracks" style={{ color: 'var(--accent)', marginRight: 5 }}>◆</span>
                 : limited && expandable ? <span title={`${LOOK_THROUGH[h.lookThrough!]} Open the row to describe what it tracks.`} style={{ color: 'var(--amber)', marginRight: 5 }}>◇</span> : null}
-              {h.name}
+              {displayName(h.name)}
             </span>
           </span>
         </td>
-        <td className="l">
+        <td className="l" data-label="Class">
           <button type="button" className="inv-cell-btn edit" onClick={() => onClassify(id)}
-            title={h.overridden ? 'Manually set — click to change asset class' : 'Click to change asset class'}
-            style={{ fontSize: 12, color: h.overridden ? 'var(--accent)' : 'var(--muted)' }}>
-            {h.assetClass}{h.overridden ? ' •' : ''} <span aria-hidden="true" style={{ opacity: 0.5 }}>✎</span>
+            title={h.overridden ? 'Set by you: click to change the asset class' : 'Click to change the asset class'}
+            style={{ fontSize: 12 }}>
+            {classLabel(h.assetClass)}{h.overridden && <span style={{ color: 'var(--accent)' }} title="Your choice"> •</span>}
+            <span aria-hidden="true" style={{ color: 'var(--muted)', marginLeft: 4 }}>✎</span>
           </button>
         </td>
-        <td>{money(h.value)}</td>
-        <td style={{ color: 'var(--muted)' }}>{invested && investedTotal > 0 ? `${(h.value / investedTotal * 100).toFixed(1)}%` : <small>n/a</small>}</td>
-        <td>
+        <td className="v">{money(h.value)}</td>
+        <td data-label="Share" style={{ color: 'var(--muted)' }}>{invested && investedTotal > 0 ? `${(h.value / investedTotal * 100).toFixed(1)}%` : <small>n/a</small>}</td>
+        <td data-label="Cost">
           {editable ? (
-            <button type="button" className="inv-cell-btn" onClick={() => onEditBasis(id)} title={costTitle}
+            <button type="button" className={'inv-cell-btn' + (cb != null ? ' edit' : '')} onClick={() => onEditBasis(id)} title={costTitle}
               style={{ color: cb == null ? 'var(--accent)' : estimated ? 'var(--muted)' : 'var(--text)', fontSize: cb == null ? 12 : 13 }}>
               {cb != null ? (
                 <>
@@ -159,7 +160,7 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
             </button>
           ) : <span style={{ color: 'var(--muted)' }} title={costTitle}>{cb != null ? money(cb) : '—'}</span>}
         </td>
-        <td style={{ color: gainColor }} title={partial ? 'Gain on the portion with a known basis only' : undefined}>
+        <td data-label="Gain" style={{ color: gainColor }} title={partial ? 'Gain on the portion with a known basis only' : undefined}>
           {gain == null ? '—' : (
             <>
               {partial && (
@@ -170,8 +171,8 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
             </>
           )}
         </td>
-        <td>{feeCell}</td>
-        <td>{feeCostCell}</td>
+        <td data-label="Fee">{feeCell}</td>
+        <td data-label="Cost/yr">{feeCostCell}</td>
       </tr>
 
       {editingFee && fee && (
@@ -191,7 +192,7 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
                 {describable && <HoldingProfileEditor id={h.profileId ?? id} name={h.name} mix={h.profile ?? null} onSaved={onProfileSaved} />}
               </div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 96px 110px 120px', maxWidth: 560, fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.5, padding: '2px 0 4px' }}>
+            <div className="inv-pos-accts" style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.4, padding: '2px 0 4px' }}>
               <span>Account</span><span style={{ textAlign: 'right' }}>Value</span><span style={{ textAlign: 'right' }}>Cost</span><span style={{ textAlign: 'right' }}>Gain / loss</span>
             </div>
             {h.accounts.map(a => {
@@ -199,7 +200,7 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
               const ag = acb != null ? a.value - acb : null;
               const agColor = gainTone(ag, privacy, 'var(--text)');
               return (
-                <div key={a.name} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 96px 110px 120px', maxWidth: 560, fontSize: 12, padding: '3px 0' }}>
+                <div key={a.name} className="inv-pos-accts" style={{ fontSize: 12, padding: '3px 0' }}>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingRight: 8 }}>{a.name}</span>
                   <span style={{ textAlign: 'right' }}>{money(a.value)}</span>
                   <span style={{ textAlign: 'right', color: 'var(--muted)' }} title={acb == null ? 'No cost basis reported for this account' : undefined}>{acb != null ? money(acb) : '—'}</span>
@@ -238,7 +239,6 @@ export default function PositionsCard({
   const [sort, setSort] = useState<PositionSort>({ key: 'value', dir: 'desc' });
   const bodyId = useId();
   const moneyFine = fineMoney(privacy);
-  const compactMoney = (n: number) => (privacy ? '••••••' : fmtMoneyCompact(n));
 
   const { invested, other } = useMemo(() => splitPositions(holdings), [holdings]);
   const investedTotal = invested.reduce((s, h) => s + h.value, 0);
@@ -291,7 +291,7 @@ export default function PositionsCard({
               {signedGain(g.gain, money, privacy)}
               {g.pct != null && !privacy && <span style={{ opacity: 0.8, fontWeight: 400, marginLeft: 5 }}>{signedPct(g.pct)}</span>}
             </span>
-            {' '}unrealized on investments · covers {g.withCost} of {g.count} ({compactMoney(g.coveredValue)} of {compactMoney(g.allValue)})
+            {' '}unrealized on investments · covers {g.withCost} of {g.count} ({money(g.coveredValue)} of {money(g.allValue)})
             {g.anyEstimated && estimateBasis ? ' · includes estimated basis' : ''}
             {' '}· click a column to sort
           </>
@@ -313,15 +313,17 @@ export default function PositionsCard({
             </div>
           )}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '10px 0 12px', flexWrap: 'wrap' }}>
+            {/* The app's one search box (.bud-search), as on the Budget page. */}
             <input
+              type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search symbol or name…"
-              aria-label="Search positions"
-              style={{ flex: '1 1 180px', maxWidth: 280, padding: '6px 10px', fontSize: 13 }}
+              aria-label="Search positions" className={`bud-fchip bud-search${search.trim() ? ' on' : ''}`}
+              style={{ flex: '1 1 180px', width: 'auto', maxWidth: 280 }}
             />
             <label
-              title="For positions with no basis, estimate one from shares × the price on the acquisition date. Rough — shown as ≈ and clearly flagged."
+              title="For positions with no basis, estimate one from shares × the price on the acquisition date. Rough, so shown as ≈ and clearly flagged."
               style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--muted)', cursor: 'pointer', whiteSpace: 'nowrap' }}
             >
               <input type="checkbox" checked={estimateBasis} onChange={e => onEstimateBasis(e.target.checked)} />
@@ -329,8 +331,11 @@ export default function PositionsCard({
             </label>
           </div>
 
-          {/* Wider than a phone: it scrolls sideways inside the card. */}
-          <div className="scroll-x"><div className="tbl-scroll" style={{ ['--tbl-min']: '820px' } as React.CSSProperties}>
+          {/* A real table, scrolling sideways inside the card on a narrow
+              desktop window; on a phone each row reflows instead (index.css):
+              holding and value on the first line, the other figures,
+              labelled, on the next, as the page's other lists read. */}
+          <div className="inv-pos-wrap">
             <table className="inv-pos">
               <caption style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Your positions</caption>
               <thead>
@@ -339,10 +344,10 @@ export default function PositionsCard({
                   {th('name', 'Holding', true)}
                   {th('class', 'Class', true)}
                   {th('value', 'Value')}
-                  {th('value', '% invested', false, 'Share of invested money — sorts by value', false)}
+                  {th('value', '% invested', false, 'Share of invested money: sorts by value', false)}
                   {th('cost', 'Cost')}
                   {th('gain', 'Gain / loss')}
-                  {th('fee', 'Fee', false, "Sort by yearly fee — the fund's expense ratio, taken out of its value automatically")}
+                  {th('fee', 'Fee', false, "Sort by yearly fee: the fund's expense ratio, taken out of its value automatically")}
                   {th('feeCost', 'Cost / yr', false, 'Sort by what the fee costs a year at today’s balance')}
                 </tr>
               </thead>
@@ -351,14 +356,14 @@ export default function PositionsCard({
                 {hiddenCount > 0 && (
                   <tr>
                     <td colSpan={COLS} className="l">
-                      <button type="button" className="inv-link" onClick={() => setShowAll(true)} style={{ minHeight: 28 }}>Show {hiddenCount} more</button>
+                      <button type="button" className="inv-link" onClick={() => setShowAll(true)}>Show {hiddenCount.toLocaleString('en-US')} more</button>
                     </td>
                   </tr>
                 )}
                 {showAll && !filtering && inv.length > POS_LIMIT && (
                   <tr>
                     <td colSpan={COLS} className="l">
-                      <button type="button" className="inv-link" onClick={() => setShowAll(false)} style={{ minHeight: 28 }}>Show fewer</button>
+                      <button type="button" className="inv-link" onClick={() => setShowAll(false)}>Show fewer</button>
                     </td>
                   </tr>
                 )}
@@ -383,7 +388,7 @@ export default function PositionsCard({
                 )}
               </tbody>
             </table>
-          </div></div>
+          </div>
 
           {anyPartial && (
             <p style={{ ...NOTE, marginTop: 10 }}>
