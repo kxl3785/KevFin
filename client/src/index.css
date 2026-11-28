@@ -619,8 +619,26 @@ a.link-btn:hover { text-decoration: underline; }
    column and tighten page chrome on narrow screens (phones, split windows).
    `!important` is required to win over the inline grid-template-columns. */
 /* Every page leaves room at the bottom for the fixed chat button (24px inset +
-   56px tall), so it never sits on top of the last control on the page. */
+   56px tall; 16px + 48px on a phone), so it never sits on top of the last
+   control on the page. */
 .page { width: 100%; padding-bottom: 104px !important; }
+
+/* The AI assistant's floating launcher. On a phone it is smaller and closer to
+   the corner, and tucks away below the screen (.tucked) while the page scrolls
+   down, since there it sits over the right-hand money column. --lift raises it
+   on the report view. */
+.assistant-fab {
+  position: fixed; z-index: 1000; right: 24px; bottom: calc(24px + var(--lift, 0px));
+  width: 56px; height: 56px; border-radius: 50%; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-pop);
+  transition: transform 0.2s ease, background 0.15s;
+}
+@media (max-width: 680px) {
+  .assistant-fab { width: 48px; height: 48px; right: 16px; bottom: calc(16px + var(--lift, 0px)); }
+  .assistant-fab.tucked { transform: translateY(calc(100% + 32px + var(--lift, 0px))); }
+}
+@media (prefers-reduced-motion: reduce) { .assistant-fab { transition: none; } }
 
 /* AI assistant panel: position and size. Kept here rather than inline so each
    height can fall back from dvh to vh (on a phone 100vh includes the strip under
@@ -641,7 +659,7 @@ a.link-btn:hover { text-decoration: underline; }
 }
 @media (max-width: 680px) {
   /* Pinned to both edges, so it can never be wider than the screen. */
-  .assistant-panel, .assistant-panel.large { left: 8px; right: 8px; width: auto; max-width: none; }
+  .assistant-panel, .assistant-panel.large { left: 8px; right: 8px; width: auto; max-width: none; bottom: calc(76px + var(--lift, 0px)); }
   .assistant-panel.large {
     height: calc(100vh - 100px - var(--lift, 0px));
     height: calc(100dvh - 100px - var(--lift, 0px));
