@@ -36,8 +36,12 @@ export default function NumberInput({ value, onCommit, mul = 1, step, width = 10
   const [text, setText] = useState(() => inputEditText(value, mul));
   const [focused, setFocused] = useState(false);
   const last = useRef(value);
+  // The note from the last commit that `limit` adjusted (shown once the box is left).
+  const [limitNote, setLimitNote] = useState<string | null>(null);
   useEffect(() => {
-    if (Math.abs(value - last.current) > 1e-9) { last.current = value; setText(inputEditText(value, mul)); }
+    // Changed from elsewhere (an Apply button, a loaded scenario): the box follows,
+    // and a note about an earlier typed value no longer applies.
+    if (Math.abs(value - last.current) > 1e-9) { last.current = value; setText(inputEditText(value, mul)); setLimitNote(null); }
   }, [value, mul]);
   // "Saved" feedback lives on the box itself: the field flashes green with a ✓
   // once you click off it (on blur) after an edit — not on every keystroke, which
@@ -52,8 +56,6 @@ export default function NumberInput({ value, onCommit, mul = 1, step, width = 10
   };
   useEffect(() => () => window.clearTimeout(savedTimer.current), []);
   const empty = text.trim() === '';
-  // The note from the last commit that `limit` adjusted (shown once the box is left).
-  const [limitNote, setLimitNote] = useState<string | null>(null);
   const pendingNote = useRef<string | null>(null);
   // Refused text: the red border while it is in the box, and for a moment after.
   const [badFlash, setBadFlash] = useState(false);

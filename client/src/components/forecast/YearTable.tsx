@@ -32,15 +32,21 @@ export default function YearTable({ bands, bal, flow, retireAge, money, privacy,
   const fig = exact ? money : short;
 
   const rows = tableRowIndices(bands.map(b => b.age), interval, retireAge).map(i => bands[i]);
-  const cols: { key: string; label: string; fmt: (b: SimBand) => string; red?: (b: SimBand) => boolean }[] = [
+  // Under a spending rule the sim also returns what the rule spends (the median
+  // across runs); it gets its own column beside the plan's, and the red mark
+  // follows it.
+  const ruleCol = bands.some(b => b.ruleSpending != null);
+  const spent = (b: SimBand) => b.ruleSpending ?? b.spending;
+  const cols: { key: string; label: string; fmt: (b: SimBand) => string; red?: (b: SimBand) => boolean; muted?: boolean }[] = [
     { key: 'year', label: 'Year', fmt: b => (yearLabel ? yearLabel(b) : String(b.year)) },
     { key: 'age', label: 'Age', fmt: b => String(b.age) },
     { key: 'income', label: 'Income', fmt: b => fig(flow(b.income, b)) },
-    { key: 'spending', label: spendLabel, fmt: b => fig(flow(b.spending, b)), red: b => b.spending > b.income },
+    { key: 'spending', label: spendLabel, fmt: b => fig(flow(b.spending, b)), red: ruleCol ? undefined : b => b.spending > b.income, muted: ruleCol },
+    ...(ruleCol ? [{ key: 'ruleSpending', label: 'Spending under your rule (median)', fmt: (b: SimBand) => fig(flow(spent(b), b)), red: (b: SimBand) => spent(b) > b.income }] : []),
     { key: 'invP50', label: 'Investable (median)', fmt: b => fig(bal(b.invP50, b)) },
     { key: 're', label: 'Real estate', fmt: b => fig(bal(b.re, b)) },
     { key: 'p50', label: 'Net worth (median)', fmt: b => fig(bal(b.p50, b)) },
-    { key: 'range', label: 'Net worth 10th–90th pct', fmt: b => `${short(bal(b.p10, b))} – ${short(bal(b.p10 + b.band, b))}` },
+    { key: 'range', label: 'Net worth 10th–90th pct', fmt: b => `${fig(bal(b.p10, b))} – ${fig(bal(b.p10 + b.band, b))}` },
   ];
 
   return (
@@ -80,7 +86,7 @@ export default function YearTable({ bands, bal, flow, retireAge, money, privacy,
                       return ci === 0
                         ? <th key={c.key} scope="row" className="fc-left" style={{ fontWeight: retire ? 700 : 500 }}>{body}</th>
                         : <td key={c.key} title={c.key === 'age' && retire ? 'Retirement age' : over ? 'Spending is more than income this year' : undefined}
-                            style={{ color: over ? 'var(--red)' : undefined, fontWeight: retire ? 600 : undefined, filter: privacy && ci >= 2 ? 'blur(5px)' : 'none' }}>{body}</td>;
+                            style={{ color: over ? 'var(--red)' : c.muted ? 'var(--muted)' : undefined, fontWeight: retire ? 600 : undefined, filter: privacy && ci >= 2 ? 'blur(5px)' : 'none' }}>{body}</td>;
                     })}
                   </tr>
                 );

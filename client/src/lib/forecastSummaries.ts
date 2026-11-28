@@ -38,11 +38,15 @@ export function spendingSummary(s: { living: number; housing: number }, money: M
 }
 
 // Savings: the invested total, which tax buckets hold it (names as written in a
-// sentence: "taxable", "pre-tax", "Roth"), and what goes in yearly.
-export function savingsSummary(s: { total: number; buckets: string[]; contribPerYear: number; connected: boolean }, money: Money): string {
+// sentence: "taxable", "pre-tax", "Roth"), and what goes in yearly: your own
+// contributions plus any employer match (`match`, today's $ a year, from the
+// earners still working), which the summary names when it is part of the figure.
+export function savingsSummary(s: { total: number; buckets: string[]; contribPerYear: number; connected: boolean; match?: number }, money: Money): string {
   if (!s.connected) return 'No accounts connected';
   const where = s.buckets.length ? ` in ${joinAnd(s.buckets)}` : '';
-  return `${money(s.total)}${where} · ${s.contribPerYear > 0 ? `+${money(s.contribPerYear)}` : '$0'} a year going in`;
+  const match = s.match && s.match > 0 ? s.match : 0;
+  const inflow = s.contribPerYear + match;
+  return `${money(s.total)}${where} · ${inflow > 0 ? `+${money(inflow)}` : '$0'} a year going in${match ? ' (incl. employer match)' : ''}`;
 }
 
 export function homeSummary(h: { count: number; equity: number; sellable: boolean }, money: Money): string {

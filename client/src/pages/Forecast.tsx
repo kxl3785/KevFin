@@ -22,7 +22,7 @@ import BaselineMenu from '../components/forecast/BaselineMenu.tsx';
 import YearTable from '../components/forecast/YearTable.tsx';
 import { FitTip } from '../components/forecast/FitTip.tsx';
 import { CardHead } from '../components/forecast/ui.tsx';
-import { capYAxis, fmtAxisMoneyAt, planYearLabel, planYearSpanText, planTaxYear, payoffPlanYear } from '../lib/forecastDisplay.ts';
+import { capYAxis, fmtAxisMoneyAt, fmtAxisMoneyAuto, planMilestones, planYearLabel, planYearSpanText, planTaxYear, payoffPlanYear } from '../lib/forecastDisplay.ts';
 import { ChartTip, tipProps } from '../components/ChartTooltip.tsx';
 import { earnerSummary, ssSummary, spendingSummary, savingsSummary, homeSummary, familySummary, assumptionsSummary, leverPhrases, whatIfSentence,
   peopleShort, spendingShort, savingsShort, homeFamilyShort, ratesShort, retiresLabel } from '../lib/forecastSummaries.ts';
@@ -208,6 +208,8 @@ const successTint = (pct: number) => `color-mix(in srgb, ${successColor(pct)} 12
 // blue in Ember), not green/red, so saving vs drawing down reads by lightness
 // too, not hue alone.
 const CF_INCOME = 'var(--accent)', CF_SPEND = 'var(--cf-spend)';
+// The Cash flow line and table column for what a spending rule actually spends.
+const RULE_SPEND_LABEL = 'Spending under your rule (median)';
 const RUNS = MONTE_CARLO_RUNS;
 const PLOT_LEFT = 60, PLOT_RIGHT = 16;
 // The Monte Carlo simulation (and its PRNG/percentile helpers) lives in
@@ -310,9 +312,13 @@ function ForecastTooltip({ active, payload, viewBox, tab, yearLabel, currentAge0
   }
   else if (tab === 'Investable assets') addMedianRange('Median investable assets', 'invP50', 'invP10', 'invBand', 'var(--amber)', 'baseInvP50');
   else {
-    const inc = num('income'), sp = num('spending');
+    // Under a spending rule the line is what the rule spends (median); the plan's
+    // own spending follows as a muted reference.
+    const planned = num('spending'), ruled = num('ruleSpending');
+    const inc = num('income'), sp = ruled ?? planned;
     if (inc != null) lines.push({ label: 'Income + SS', value: money(inc), color: CF_INCOME });
-    if (sp != null) lines.push({ label: spendLabel, value: money(sp), color: CF_SPEND });
+    if (sp != null) lines.push({ label: ruled != null ? RULE_SPEND_LABEL : spendLabel, value: money(sp), color: CF_SPEND });
+    if (ruled != null && planned != null) lines.push({ label: spendLabel, value: money(planned), color: 'var(--muted)' });
     if (inc != null && sp != null && Math.abs(inc - sp) > 0.5) {
       lines.push(inc >= sp
         ? { label: 'Saving', value: money(inc - sp), color: CF_INCOME }
@@ -583,19 +589,15 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       taxGrowth: A.propertyTaxGrowth, insuranceGrowth: A.insuranceGrowth, hoaGrowth: A.hoaGrowth, rentalGrowth: A.rentalGrowth,
     };
   }, [breakdown, excludedRE, sellableRE, A.propertyTaxGrowth, A.insuranceGrowth, A.hoaGrowth, A.rentalGrowth]);
-  // Latest mortgage payoff age across the included loans, for a chart marker.
-  const payoffAge = useMemo(() => {
-    const props = (breakdown?.properties ?? []).filter(p => !excludedRE[String(p.id)]);
-    let maxYrs = 0;
-    for (const p of props) {
-      if (p.mortgage_start && p.mortgage_principal != null) {
-        maxYrs = Math.max(maxYrs, payoffYearsFromNow(p.mortgage_start, p.mortgage_term_years ?? 30));
-      }
-    }
-    // The age of the plan year that holds the last payment (the same row the
-    // Year by year table shows it in).
-    return maxYrs > 0 ? currentAge0 + payoffPlanYear(maxYrs) : null;
-  }, [breakdown, excludedRE, currentAge0]);
+  // Each included loan's remaining term, for its own payoff pin and chart line
+  // (planMilestones puts each in the plan year that holds its last payment, the
+  // same row the Year by year table shows it in). Named by the street part of
+  // the address, which the page already shows.
+  const payoffs = useMemo(() => (breakdown?.properties ?? [])
+    .filter(p => !excludedRE[String(p.id)] && p.mortgage_start && p.mortgage_principal != null)
+    .map(p => ({ name: (p.address || 'Home').split(',')[0].trim(), yearsFromNow: payoffYearsFromNow(p.mortgage_start as string, p.mortgage_term_years ?? 30) })),
+  [breakdown, excludedRE]);
+  const payoffAges = payoffs.filter(p => p.yearsFromNow > 0).map(p => currentAge0 + payoffPlanYear(p.yearsFromNow));
 
   // Drop any events persisted under the old schema (e.g. the retired 'retire'
   // type) so they don't render as dead chips. Runs once on mount.
@@ -850,17 +852,19 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // higher, `cfDraw` where spending is.
   const displayData = useMemo(() => {
     const balanceKeys = ['p10', 'p50', 'band', 'invP10', 'invP50', 'invBand', 're', 'basep50', 'baseInvP50', 'scn0', 'scn1', 'scn2', 'scn3'] as const;
-    const flowKeys = ['income', 'spending'] as const;
+    const flowKeys = ['income', 'spending', 'ruleSpending'] as const;
     return chartData.map(b => {
       const o: Record<string, number> = { ...b };
       if (realDollars) {
         for (const k of balanceKeys) if (typeof o[k] === 'number') o[k] = deflYears(o[k], balanceYearsOut(b.age, currentAge0));
         for (const k of flowKeys) if (typeof o[k] === 'number') o[k] = deflYears(o[k], flowYearsOut(b.age, currentAge0));
       }
-      if (typeof o.income === 'number' && typeof o.spending === 'number') {
-        o.cfBase = Math.min(o.income, o.spending);
-        o.cfSave = Math.max(0, o.income - o.spending);
-        o.cfDraw = Math.max(0, o.spending - o.income);
+      // The gap is against what is spent: the rule's spending when there is one.
+      const out = typeof o.ruleSpending === 'number' ? o.ruleSpending : o.spending;
+      if (typeof o.income === 'number' && typeof out === 'number') {
+        o.cfBase = Math.min(o.income, out);
+        o.cfSave = Math.max(0, o.income - out);
+        o.cfDraw = Math.max(0, out - o.income);
       }
       return o;
     });
@@ -1148,7 +1152,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         label: n > 1 || ssMarks.length === 1 ? 'Social Security starts' : (ssMarks.find(m => m.age === age)?.label ?? 'Social Security starts'),
       }));
     })(),
-    ...(payoffAge != null && payoffAge > currentAge0 ? [{ key: 'payoff', age: payoffAge, icon: '🔑', label: 'Mortgage paid off', tone: 'var(--teal)', section: 'home' }] : []),
+    // Each mortgage's payoff, the first required withdrawal and the plan's end.
+    ...planMilestones({ currentAge0, endAge: A.endAge, payoffs, rmdAge, hasPretax: pools0.pretax > 0.5 || contribByBucket.pretax > 0 || earners.some((e, i) => (i === 0 || e.enabled) && (e.employerMatch ?? 0) > 0) }),
     ...[...new Set(collegeMarks)].map(age => {
       const n = collegeMarks.filter(a => a === age).length;
       return { key: 'c' + age, age, icon: '🎓', label: n > 1 ? `${n} kids start college` : 'A kid starts college', plural: 'Kids start college', tone: 'var(--accent-2)', section: 'family' };
@@ -1234,6 +1239,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // for spending (no 529, no fixed-rate manual assets), as investableOf counts it.
   const investableNow = pools0.taxable + pools0.pretax + pools0.roth + pools0.hsa;
   const totalContribAnnual = contribByBucket.taxable + contribByBucket.pretax + contribByBucket.roth + contribByBucket.hsa + contribByBucket.college;
+  // The employer match going in this year (today's $), from earners still working.
+  const matchAnnual = earners.reduce((t, e, i) => t + ((i === 0 || e.enabled) && e.currentAge < e.retireAge ? Math.max(0, e.employerMatch ?? 0) : 0), 0);
   const hasAccounts = !!taxData && taxData.accounts.length > 0;
   const hasProjection = !!projection && projection.monthsAnalyzed > 0;
   const pctTxt = (v: number) => `${Math.round(v * 1000) / 10}%`;
@@ -1516,9 +1523,9 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       detail: spendingSummary({ living: firstLiving, housing: firstHousing }, n => money(n), ruleOn ? RULE_LABELS[spendRule.kind].toLowerCase() : undefined),
     },
     savings: {
-      short: savingsShort({ total: totalBal, contribPerYear: totalContribAnnual, connected: hasAccounts }, n => money(n)),
-      detail: savingsSummary({ total: totalBal, connected: hasAccounts, contribPerYear: totalContribAnnual, buckets: savingsBuckets }, n => money(n)),
-      warn: hasAccounts && totalContribAnnual === 0,
+      short: savingsShort({ total: totalBal, contribPerYear: totalContribAnnual + matchAnnual, connected: hasAccounts }, n => money(n)),
+      detail: savingsSummary({ total: totalBal, connected: hasAccounts, contribPerYear: totalContribAnnual, match: matchAnnual, buckets: savingsBuckets }, n => money(n)),
+      warn: hasAccounts && totalContribAnnual === 0 && matchAnnual === 0,
     },
     home: {
       short: homeFamilyShort({ homes: homesIn, kids: kidAges.length + futureKids.length }),
@@ -1605,7 +1612,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           return `Projected median net worth when ${retireWho}${yrs > 0 ? `, in ${yrs} year${yrs === 1 ? '' : 's'}` : ' (already reached)'}, ${unitLabel}: ${money(dRet - currentNW, { sign: true })} (${dDelta >= 0 ? '+' : MINUS}${Math.abs(Math.round(dDelta))}%) vs today. “Likely” is the 10th–90th percentile range: 1 in 10 ${histOn ? 'past starting years ends' : 'futures ends'} below it, 1 in 10 above.`;
         })()} />
         )}
-        <AnswerHeadTiles answers={answers} money={n => money(n)} endAge={A.endAge} earnerLabel={i => earners[i]?.label} />
+        <AnswerHeadTiles answers={answers} money={n => money(n)} endAge={A.endAge} earnerLabel={i => earners[i]?.label} todaysLabel={!realDollars} />
         {/* Today's net worth against the pinned plan; opens the tracking detail. */}
         <TodayTile value={money(currentNW)} asOf={latest ? fmtDate(latest.date) : null} baseline={baseline} history={hist ?? null}
           money={money} privacy={privacy} onPin={pinBaseline} onRepin={repinBaseline} onClear={clearBaseline} breakdown={
@@ -1723,7 +1730,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                     </g>
                   )} />
                 <YAxis tick={{ fill: 'var(--muted)', fontSize: 11 }} tickLine={false} axisLine={false} width={52}
-                  tickFormatter={yCap && yCap.ticks.length > 1 ? (v: number) => (privacy ? '•••' : fmtAxisMoneyAt(v, yCap.ticks[1] - yCap.ticks[0], Math.max(...yCap.ticks.map(Math.abs)))) : moneyM}
+                  tickFormatter={yCap && yCap.ticks.length > 1 ? (v: number) => (privacy ? '•••' : fmtAxisMoneyAt(v, yCap.ticks[1] - yCap.ticks[0], Math.max(...yCap.ticks.map(Math.abs)))) : (v: number) => (privacy ? '•••' : fmtAxisMoneyAuto(v))}
                   {...(yCap ? { domain: yCap.domain, ticks: yCap.ticks, allowDataOverflow: true } : {})} />
                 <Tooltip {...tipProps('line')} content={p => (
                   <ForecastTooltip active={p.active} payload={p.payload} viewBox={p.viewBox} tab={tab} yearLabel={yearLabel} currentAge0={currentAge0}
@@ -1744,7 +1751,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 {historyYears > 0 && <ReferenceLine x={currentAge0} stroke="var(--muted)" strokeWidth={1.5}
                   label={{ value: 'Today', position: 'insideTopRight', fontSize: 10, fill: 'var(--muted)' }} />}
                 {/* Mortgage payoff — housing outflow drops here. */}
-                {payoffAge != null && payoffAge <= A.endAge && <ReferenceLine x={payoffAge} stroke="var(--teal)" strokeDasharray="3 3" />}
+                {payoffAges.filter(a => a > currentAge0 && a <= A.endAge).map((a, i) => <ReferenceLine key={'p' + i} x={a} stroke="var(--teal)" strokeDasharray="3 3" />)}
                 {tab === 'Net Worth' && <>
                   <Area dataKey="p10" stackId="nw" stroke="none" fill="transparent" name=" " legendType="none" />
                   <Area dataKey="band" stackId="nw" stroke="none" fill="url(#gBand)" name="Likely range (10th–90th pct)" />
@@ -1760,7 +1767,11 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                   <Area dataKey="cfBase" stackId="cfd" stroke="none" fill="transparent" name="  " legendType="none" isAnimationActive={false} />
                   <Area dataKey="cfDraw" stackId="cfd" stroke="none" fill={CF_SPEND} fillOpacity={0.3} name="Drawing from savings" isAnimationActive={false} />
                   <Line dataKey="income" name="Income + SS" stroke={CF_INCOME} strokeWidth={2} dot={false} />
-                  <Line dataKey="spending" name={spendLabel} stroke={CF_SPEND} strokeWidth={2} dot={false} />
+                  {ruleOn ? <>
+                    {/* The plan's spending as a faint reference; the rule's, solid. */}
+                    <Line dataKey="spending" name={spendLabel} stroke={CF_SPEND} strokeOpacity={0.4} strokeDasharray="4 4" strokeWidth={1.5} dot={false} />
+                    <Line dataKey="ruleSpending" name={RULE_SPEND_LABEL} stroke={CF_SPEND} strokeWidth={2} dot={false} />
+                  </> : <Line dataKey="spending" name={spendLabel} stroke={CF_SPEND} strokeWidth={2} dot={false} />}
                 </>}
                 {tab === 'Investable assets' && <>
                   <Area dataKey="invP10" stackId="iv" stroke="none" fill="transparent" name=" " legendType="none" />
@@ -1898,7 +1909,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         <p className="fc-legend" aria-hidden="true">
           {tab === 'Cash Flow' ? (<>
             <span><span className="fc-legend-line" style={{ borderTopColor: CF_INCOME }} />Income + SS</span>
-            <span><span className="fc-legend-line" style={{ borderTopColor: CF_SPEND }} />{spendLabel}</span>
+            {ruleOn && <span><span className="fc-legend-line" style={{ borderTopColor: CF_SPEND }} />{RULE_SPEND_LABEL}</span>}
+            <span><span className={'fc-legend-line' + (ruleOn ? ' dashed' : '')} style={{ borderTopColor: CF_SPEND, opacity: ruleOn ? 0.5 : 1 }} />{spendLabel}</span>
             <span><span className="fc-swatch" style={{ background: CF_INCOME, opacity: 0.35 }} />Saving</span>
             <span><span className="fc-swatch" style={{ background: CF_SPEND, opacity: 0.45 }} />Drawing from savings</span>
           </>) : (<>
@@ -1919,7 +1931,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
 
         {tab === 'Cash Flow' && ruleOn && (
           <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>
-            Planned spending is shown before your spending rule; once retired, the rule may spend less or more each year.
+            The solid line is what your spending rule spends in a typical future (the median each year); the dashed line is your planned spending before the rule.
           </p>
         )}
 
@@ -2271,7 +2283,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   Kids
-                  <FitTip label="About kids" text="Current kids are already in your spending: it drops by the per-kid cost as each reaches independence (the empty-nest effect). Planned kids add the per-kid cost from birth to the independence age. College is modeled separately below." />
+                  <FitTip label="About kids" text="Each kid’s share of spending is not an extra cost for a kid you have now: it is already inside your Annual spending, and the forecast takes it off once they reach independence (so a larger share means a bigger drop later, which helps the forecast). A planned kid adds it from birth to the independence age. College is modeled separately below." />
                 </span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button className="btn-ghost btn-sm" onClick={() => setKidAges(prev => [...prev, 0])}>+ Add kid</button>
@@ -2304,7 +2316,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                     </span>
                   ))}
                 </div>
-                {numRow('Cost per kid / yr', 'costPerKid', 1000, 1, '$')}
+                {numRow('Each kid’s share of spending / yr', 'costPerKid', 1000, 1, '$')}
                 {numRow('Independent at age', 'kidIndependentAge', 1, 1)}
                 {/* Show each kid's actual effect on the projection so it's clearly not a dead-end field. */}
                 {kidAges.length > 0 && (<>
@@ -2500,7 +2512,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             flow={(v, b) => deflYears(v, flowYearsOut(b.age, currentAge0))}
             spendLabel={spendLabel} unitLabel={realDollars ? 'today’s dollars' : 'future dollars'}
             yearLabel={b => yearLabel(b.age)} firstYearSpan={planYearSpanText(planStart)}
-            footnote={<>Income and spending are single projections; the median and 10th–90th figures come from {histOn ? `the ${histSpanText}, replayed with actual returns and inflation` : `the ${RUNS} simulated market paths`}.{ruleOn ? ' Spending is your plan before the spending rule; in retirement the rule may spend less or more.' : ''} Spending includes housing costs (mortgage until payoff, plus property tax, insurance and HOA).</>} />
+            footnote={<>Income and spending are single projections; the median and 10th–90th figures come from {histOn ? `the ${histSpanText}, replayed with actual returns and inflation` : `the ${RUNS} simulated market paths`}.{ruleOn ? ' Planned spending is your plan before the spending rule; the next column is what the rule spends in a typical future (the median each year).' : ''} Spending includes housing costs (mortgage until payoff, plus property tax, insurance and HOA).</>} />
         </div>
       </div>{/* /fc-stack */}
 

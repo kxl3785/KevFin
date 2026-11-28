@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fmtMoneyShort, fmtAxisMoneyAt, inputDisplayText, inputEditText, tableRowIndices, capYAxis, layoutPins, fitPinSize, foldKey, planYearLabel, planYearSpanText, planTaxYear, payoffPlanYear } from './forecastDisplay.ts';
+import { fmtMoneyShort, fmtAxisMoneyAt, fmtAxisMoneyAuto, inputDisplayText, inputEditText, tableRowIndices, capYAxis, layoutPins, fitPinSize, foldKey, planYearLabel, planYearSpanText, planTaxYear, payoffPlanYear, planMilestones } from './forecastDisplay.ts';
 
 describe('fmtMoneyShort', () => {
   it('writes three significant figures with k / M / B', () => {
@@ -29,6 +29,14 @@ describe('fmtMoneyShort', () => {
   it('uses a true minus sign for negatives', () => {
     expect(fmtMoneyShort(-60000)).toBe('−$60.0k');
     expect(fmtMoneyShort(-0.2)).toBe('$0');
+  });
+});
+
+describe('fmtAxisMoneyAuto', () => {
+  it('never rounds a tick to a value other than its position (the future-dollar axis read $23M for $22.5M)', () => {
+    expect([0, 7.5e6, 15e6, 22.5e6, 30e6].map(fmtAxisMoneyAuto)).toEqual(['$0', '$7.5M', '$15M', '$22.5M', '$30M']);
+    expect(fmtAxisMoneyAuto(250_000)).toBe('$250k');
+    expect(fmtAxisMoneyAuto(1_250_000)).toBe('$1.25M');
   });
 });
 
@@ -252,5 +260,23 @@ describe('plan years', () => {
     expect(payoffPlanYear(24)).toBe(23);
     expect(payoffPlanYear(1 / 12)).toBe(0);
     expect(payoffPlanYear(0)).toBe(0);
+  });
+});
+
+describe('planMilestones', () => {
+  it('gives each mortgage its own payoff pin, plus required withdrawals and the end of the plan', () => {
+    const m = planMilestones({
+      currentAge0: 40, endAge: 90, rmdAge: 75, hasPretax: true,
+      payoffs: [{ name: 'Evergreen', yearsFromNow: 26.5 }, { name: 'Lakeview', yearsFromNow: 12.2 }],
+    });
+    expect(m.map(x => [x.key, x.age, x.label])).toEqual([
+      ['payoff0', 66, 'Evergreen paid off'], ['payoff1', 52, 'Lakeview paid off'],
+      ['rmd', 75, 'Required withdrawals start'], ['end', 90, 'Plan ends'],
+    ]);
+  });
+  it('one mortgage keeps its old name; no pre-tax money, no withdrawal pin; nothing past the plan', () => {
+    const m = planMilestones({ currentAge0: 70, endAge: 80, rmdAge: 75, hasPretax: false, payoffs: [{ name: 'Home', yearsFromNow: 30 }] });
+    expect(m.map(x => x.key)).toEqual(['end']);
+    expect(planMilestones({ currentAge0: 40, endAge: 90, rmdAge: 75, hasPretax: false, payoffs: [{ name: 'Home', yearsFromNow: 5 }] })[0].label).toBe('Mortgage paid off');
   });
 });

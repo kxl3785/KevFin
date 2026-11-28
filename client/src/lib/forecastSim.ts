@@ -371,6 +371,11 @@ export interface SimBand {
   // carry them, the modeled past doesn't.
   housing?: number;
   living?: number;
+  // With a spending rule (guardrails, share of savings): the median across runs of
+  // the year's spending as the rule set it (the same parts as `spending`, with the
+  // rule's cut or raise to everyday living), in the plan's dollars. Display only;
+  // absent without a rule, so the default result is unchanged.
+  ruleSpending?: number;
 }
 // --- Historical backtest (opt-in) --------------------------------------------
 // With returnModel 'historical' the runs are not random: there is one per starting
@@ -713,6 +718,8 @@ export function runForecastSim(input: SimInput): SimResult {
     const magiHist: number[] = [], recs: SimTaxYear[] = [];
     let lifeN = 0, lifeR = 0;
     const nwRow: number[] = [], invRow: number[] = [];
+    // With a spending rule: the year's spending as the rule set it (ruleSpending).
+    const spendRow: number[] = [];
     // Spending-rule memory and the path's statistics (SimPathStat).
     let ruleState = initialRuleState();
     let ranOutAge: number | null = null, minFactor = 1, lowestSpendReal: number | null = null, endInv = 0, endNW = 0;
@@ -937,6 +944,9 @@ export function runForecastSim(input: SimInput): SimResult {
       if (wasSolvent && !solvent) ranOutAge = d.age0;
       if (toPlan) { const k = toPlan(i); nwRow.push((inv + reEquity) * k); invRow.push(inv * k); }
       else { nwRow.push(inv + reEquity); invRow.push(inv); }
+      // Restated at the plan's mid-year price level (yr[i].f), as a replayed year's
+      // flows are priced at its own; the identity for Monte Carlo (yrs is yr).
+      if (rule) spendRow.push((d.spendN + d.collegeNom + d.oneTimeN + d.housingOutflow - ruleDelta) / d.f * yr[i].f);
       if (i === years - 1) { endInv = inv; endNW = inv + reEquity; }
     }
     const dEnd = balDefl(years - 1);
@@ -949,11 +959,12 @@ export function runForecastSim(input: SimInput): SimResult {
       endInvReal: dEnd > 0 ? endInv / dEnd : 0,
       endNWReal: dEnd > 0 ? endNW / dEnd : 0,
     };
-    return { solvent, nwRow, invRow, recs, lifeN, lifeR, stat };
+    return { solvent, nwRow, invRow, spendRow, recs, lifeN, lifeR, stat };
   };
 
   // --- Runs: Monte Carlo draws, or one path per historical starting year -----
   const nw: number[][] = Array.from({ length: years }, () => []);
+  const ruleSpend: number[][] = Array.from({ length: years }, () => []);
   const invv: number[][] = Array.from({ length: years }, () => []);
   let successCount = 0, runCount = 0;
   // Bracket model only: each run's year-by-year tax records and lifetime federal tax.
@@ -963,6 +974,7 @@ export function runForecastSim(input: SimInput): SimResult {
   const collect = (r: ReturnType<typeof runPath>) => {
     r.nwRow.forEach((v, i) => nw[i].push(v));
     r.invRow.forEach((v, i) => invv[i].push(v));
+    r.spendRow.forEach((v, i) => ruleSpend[i].push(v));
     if (r.solvent) successCount++;
     runCount++;
     if (taxIn) { taxPaths.push(r.recs); lifeNom.push(r.lifeN); lifeReal.push(r.lifeR); }
@@ -1030,6 +1042,7 @@ export function runForecastSim(input: SimInput): SimResult {
       income: Math.round(d.grossN + d.ssN + d.windfallN + d.housingIncome), spending: Math.round(d.spendN + d.collegeNom + d.oneTimeN + d.housingOutflow),
       housing: Math.round(d.housingOutflow),
       living: Math.round(d.livingN),
+      ...(rule && ruleSpend[i].length ? { ruleSpending: Math.round(pc([...ruleSpend[i]].sort((x, y) => x - y), 0.5)) } : {}),
     };
   });
   const successPct = Math.round(successCount / Math.max(1, runCount) * 100);
