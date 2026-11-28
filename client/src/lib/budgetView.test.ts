@@ -174,6 +174,11 @@ describe('categoryGroups (the Overview categories card)', () => {
     expect(g.insertable).toEqual(['Coffee', 'Dining', 'Gas & Electric', 'Travel']);
   });
 
+  it('an added name that is no longer a category draws no phantom row', () => {
+    const g = run([], ['Cafes']); // a label from before a rename
+    expect(names(g.flexible)).not.toContain('Cafes');
+  });
+
   it('adds an inserted category, at $0 when it has no row this month', () => {
     const g = run([], ['Coffee']);
     expect(g.flexible.at(-1)).toEqual({ category: 'Coffee', spent: 0, count: 0, target: 0 });
