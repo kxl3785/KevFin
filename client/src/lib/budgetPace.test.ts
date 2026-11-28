@@ -92,6 +92,15 @@ describe('billState', () => {
     expect(billState(90, 185, false)).toBe('paid');
     expect(billState(0.004, 185, false)).toBe('none'); // float dust isn't a charge
   });
+  it('a weekly bill is paid when the charges due so far have posted (four $25 Mondays by the 28th)', () => {
+    expect(billState(100, 125, true, 100)).toBe('paid'); // was measured against ~$108 a month
+    expect(billState(75, 125, true, 100)).toBe('partial');
+  });
+  it('a month that expects nothing from the bill reads not due, until something posts', () => {
+    expect(billState(0, 0, true, 0)).toBe('notDue'); // a donation every 3 to 4 months, between charges
+    expect(billState(0, 0, false, 0)).toBe('notDue');
+    expect(billState(50, 0, true, 0)).toBe('paid');
+  });
 });
 
 describe('a category refunded past its charges', () => {

@@ -21,7 +21,7 @@ describe('summarizeBacktest', () => {
     expect(s.lasted).toBe(2);
     expect(s.ranOut.map(r => r.startYear)).toEqual([1929, 1966]);
     expect(s.worst?.startYear).toBe(1929);
-    expect(s.medianEndReal).toBe(0); // [0, 0, 900k, 2M] → lower middle
+    expect(s.medianEndReal).toBe(450000); // [0, 0, 900k, 2M] → mean of the two middle values
   });
 
   it('when everything lasted, the worst is the deepest cut, then the smallest balance', () => {
@@ -40,7 +40,7 @@ describe('helpers', () => {
     expect(medianOf([])).toBe(0);
     expect(medianOf([NaN, Infinity])).toBe(0);
     expect(medianOf([3, 1, 2])).toBe(2);
-    expect(medianOf([4, 1, 3, 2])).toBe(2);
+    expect(medianOf([4, 1, 3, 2])).toBe(2.5); // even count: mean of the two middle values (was the lower one, 2)
   });
   it('summarizeCuts reports the median and hardest-tenth cut', () => {
     expect(summarizeCuts([])).toEqual({ median: 0, worstTenth: 0, anyCut: 0 });

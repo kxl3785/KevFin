@@ -216,7 +216,7 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
 }
 
 export default function PositionsCard({
-  holdings, realEstateNames, selectedClass, onClearClass, money, privacy, estimateBasis, onEstimateBasis,
+  holdings, realEstateNames, selectedClass, onClearClass, money, privacy, estimateBasis, onEstimateBasis, estimateNote,
   onClassify, onEditBasis, onProfileSaved, onFeeSaved, fees, reserveRight = 0,
 }: {
   holdings: HoldingRow[];
@@ -227,6 +227,8 @@ export default function PositionsCard({
   privacy: boolean;
   estimateBasis: boolean;
   onEstimateBasis: (on: boolean) => void;
+  /** What the last estimate did (lib/investments.ts estimateNote); null when none is on hand. */
+  estimateNote?: string | null;
   onClassify: (id: string) => void;
   onEditBasis: (id: string) => void;
   onProfileSaved: () => void;
@@ -332,6 +334,9 @@ export default function PositionsCard({
               Estimate missing (≈)
             </label>
           </div>
+          {/* What the estimate did, so the box never seems to do nothing
+              (a position the feed gives no share count or date for). */}
+          <p role="status" style={{ ...NOTE, margin: estimateNote ? '-4px 0 12px' : 0 }}>{estimateNote ?? ''}</p>
 
           {/* A real table, scrolling sideways inside the card on a narrow
               desktop window; on a phone each row reflows instead (index.css):

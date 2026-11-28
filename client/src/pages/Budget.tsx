@@ -23,6 +23,7 @@ import { txnToDetail, txnRowLabel, stop, type BudgetData, type RecatCtx } from '
 import { fmtMoney, fmtMonth as fmtMonthShort } from '../lib/format.ts';
 import { fmtTxnAmount, fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
 import { monthLong, resolveBudgetTab, incomeCategoryNames, NO_FILTERS, type BudgetTab, type CashView, type TxnFilters } from '../lib/budgetView.ts';
+import { ruleAppliedToast } from '../lib/ruleConditions.ts';
 
 interface ImportedTxn { id: string; date: string; amount: number; payee: string; account: string; category: string | null; accepted: boolean }
 
@@ -269,7 +270,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
           onCategorized={changed} />
       )}
       <RuleSuggestModal ctx={ruleCtx} onClose={() => setRuleCtx(null)}
-        onApplied={m => { changed(); if (m > 0) toast(`✨ Categorized ${m} transaction${m === 1 ? '' : 's'}`); }} />
+        onApplied={m => { const cat = ruleCtx?.category ?? ''; changed(); toast(ruleAppliedToast(m, cat)); }} />
       {ruleMsg && (
         <div role="status" aria-live="polite" style={{
           position: 'fixed', left: '50%', bottom: 28, transform: 'translateX(-50%)', zIndex: 6000, maxWidth: '92vw',

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { resolveCompanies, namesAgree, cusipOf, possiblyLocal, normalizeIssuerName, type Sighting } from './companyIdentity.js';
+import {
+  resolveCompanies, namesAgree, cusipOf, possiblyLocal, normalizeIssuerName, shareClassTicker, shareClassBaseName, type Sighting,
+} from './companyIdentity.js';
 
 // The rows each list of sightings resolves to, as [symbol, name, aliases,
 // total weight], plus whether sightings i and j landed together.
@@ -135,6 +137,68 @@ describe('R3: same symbol', () => {
   });
   it('treats symbols case- and space-insensitively', () => {
     expect(together([s('aapl ', 'Apple', 1), s('AAPL', 'Apple', 1)], 0, 1)).toBe(true);
+  });
+});
+
+describe('R4: share classes under one ticker root, one country, one name', () => {
+  it('reads the ticker shapes it is meant for, and no others', () => {
+    expect(shareClassTicker('INVE-A')).toEqual({ root: 'INVE', cls: 'A' });
+    expect(shareClassTicker('maersk-b')).toEqual({ root: 'MAERSK', cls: 'B' });
+    expect(shareClassTicker('BRK.B')).toEqual({ root: 'BRK', cls: 'B' });
+    expect(shareClassTicker('BBDC4')).toEqual({ root: 'BBDC', cls: '4' });
+    expect(shareClassTicker('TAEE11')).toEqual({ root: 'TAEE', cls: '11' });
+    for (const t of ['857', '601857', 'ITUB', 'SIE', 'INVE-D', 'AB1', 'ABCDE3', 'BBDC9', 'BRK-AB']) expect(shareClassTicker(t)).toBeNull();
+  });
+  it('drops only the share-class words at the end of a name', () => {
+    expect(shareClassBaseName('INVESTOR AB-A')).toBe('INVESTORAB');
+    expect(shareClassBaseName('Investor AB Class B')).toBe('INVESTORAB');
+    expect(shareClassBaseName('BRADESCO SA-PREF')).toBe('BRADESCOSA');
+    expect(shareClassBaseName('Itau Unibanco Holding SA PN')).toBe('ITAUUNIBANCOHOLDINGSA');
+    expect(shareClassBaseName('Foo Corp Ser. B')).toBe('FOOCORP');
+    // Legal forms stay: they are how Titan Co and Titan SA come to look alike.
+    expect(shareClassBaseName('Titan SA')).toBe('TITANSA');
+    expect(shareClassBaseName('A')).toBe('');
+  });
+  // The pairs the sanity test found as separate rows, as Vanguard lists them.
+  const pairs: [Sighting, Sighting][] = [
+    [s('INVE-B', 'INVESTOR AB-B', 61.94, { isin: 'SE0015811963', cusip: 'W5R777115' }), s('INVE-A', 'INVESTOR AB-A', 17.21, { isin: 'SE0015811955' })],
+    [s('ATCO-A', 'ATLAS COPCO-A', 37.85, { isin: 'SE0017486889' }), s('ATCO-B', 'ATLAS COPCO-B', 17.21, { isin: 'SE0017486897' })],
+    [s('EPI-A', 'EPIROC AB-A', 10.32, { isin: 'SE0015658109', cusip: 'BDZV11902' }), s('EPI-B', 'EPIROC AB-B', 6.88, { isin: 'SE0015658117' })],
+    [s('MAERSK-B', 'AP MOLLER-B', 6.88, { isin: 'DK0010244508' }), s('MAERSK-A', 'AP MOLLER-A', 6.88, { isin: 'DK0010244425' })],
+    [s('SSAB-B', 'SSAB-B', 3.44, { isin: 'SE0000120669' }), s('SSAB-A', 'SSAB-A', 3.44, { isin: 'SE0000171100' })],
+    [s('INDU-C', 'INDUSTRIVARDEN-C', 6.88, { isin: 'SE0000107203' }), s('INDU-A', 'INDUSTRIVARDEN-A', 3.44, { isin: 'SE0000190126' })],
+    // Brazil's common and preferred, with no shared code in either sighting.
+    [s('BBDC4', 'BRADESCO SA-PREF', 10.32, { isin: 'BRBBDCACNPR8' }), s('BBDC3', 'BRADESCO SA', 3.44, { isin: 'BRBBDCACNOR1' })],
+  ];
+  it.each(pairs.map(p => [p[0].symbol, p[1].symbol, p] as const))('joins %s and %s into one row', (_a, _b, p) => {
+    const r = rows(p);
+    expect(r).toHaveLength(1);
+    expect(r[0][2]).toHaveLength(1); // the other class is listed as an alias
+  });
+  it('leaves a pair alone when the names differ in any other way', () => {
+    // Vanguard cuts names at 16 characters: "ITAU UNIBAN-PREF" is not "ITAU UNIBANCO".
+    expect(together([s('ITUB4', 'ITAU UNIBAN-PREF', 31, { isin: 'BRITUBACNPR1' }), s('ITUB3', 'ITAU UNIBANCO', 3, { isin: 'BRITUBACNOR4' })], 0, 1)).toBe(false);
+    // Two unrelated companies whose tickers differ by a letter after a hyphen.
+    expect(together([s('NOVA-A', 'NOVA BANK-A', 5, { isin: 'SE0000000011' }), s('NOVA-B', 'NOVA MINING-B', 5, { isin: 'SE0000000029' })], 0, 1)).toBe(false);
+    expect(together([s('LUND-B', 'LUNDBERGFORETAGEN-B', 5, { isin: 'SE0000108847' }), s('LUND-A', 'LUNDIN GOLD-A', 5, { isin: 'SE0000000037' })], 0, 1)).toBe(false);
+  });
+  it('leaves a pair alone across countries, without an ISIN, or when one side is a fund', () => {
+    expect(together([s('ABC-A', 'ABC AB-A', 5, { isin: 'SE0000000045' }), s('ABC-B', 'ABC AB-B', 5, { isin: 'DK0000000052' })], 0, 1)).toBe(false);
+    expect(together([s('ABC-A', 'ABC AB-A', 5), s('ABC-B', 'ABC AB-B', 5, { isin: 'SE0000000045' })], 0, 1)).toBe(false);
+    expect(together([s('ABC-A', 'ABC AB-A', 5, { isin: 'SE0000000060', fund: true }), s('ABC-B', 'ABC AB-B', 5, { isin: 'SE0000000045' })], 0, 1)).toBe(false);
+  });
+  it("leaves PetroChina's H and A shares apart: 857 and 601857 are not one root", () => {
+    expect(together([s('857', 'PETROCHINA-H', 24, { isin: 'CNE1000003W8' }), s('601857', 'PETROCHINA CO-A', 3, { isin: 'CNE1000007Q1' })], 0, 1)).toBe(false);
+  });
+  it('keeps the companies the sanity test listed apart', () => {
+    const list = [
+      s('TITAN', 'Titan Co Ltd', 10, { isin: 'INE280A01028' }), s('TITAN', 'Titan SA', 5, { isin: 'BE0974338700' }),
+      s('SIE', 'SIEMENS AG-REG', 10, { isin: 'DE0007236101' }), s('SIEMENS', 'Siemens Ltd', 5, { isin: 'INE003A01024' }),
+      s('CL', 'Colgate-Palmolive Co', 10, { isin: 'US1941621039' }), s('COLPAL', 'Colgate-Palmolive (India) Ltd', 5, { isin: 'INE259A01022' }),
+      s('APA', 'APA Corp', 10, { isin: 'US03743Q1085' }), s('APA', 'APA GROUP', 5, { isin: 'AU000000APA1' }),
+      s('BN', 'Brookfield Corp', 10, { isin: 'CA11271J1075' }), s('BAM', 'Brookfield Asset Management Ltd', 5, { isin: 'CA1130041058' }),
+    ];
+    expect(rows(list)).toHaveLength(list.length);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseNum, parseNumOrNull, sqliteUtcToIso } from './parseNum.ts';
+import { parseNum, parseNumOrNull, parseNumStrict, sqliteUtcToIso } from './parseNum.ts';
 
 describe('parseNumOrNull / parseNum', () => {
   it('tolerates commas, $ and spaces', () => {
@@ -24,6 +24,26 @@ describe('parseNumOrNull / parseNum', () => {
     expect(parseNumOrNull('abc')).toBeNull();
     expect(parseNum('')).toBe(0);
     expect(parseNum('0')).toBe(0);
+  });
+});
+
+describe('parseNumStrict (the Forecast number boxes)', () => {
+  it('reads what the box itself shows and the k / m / b scales', () => {
+    expect(parseNumStrict('$71,772')).toBe(71772);
+    expect(parseNumStrict('15%')).toBe(15);
+    expect(parseNumStrict('72k')).toBe(72000);
+    expect(parseNumStrict('-1.5k')).toBe(-1500);
+    expect(parseNumStrict('\u22125,000')).toBe(-5000);
+    expect(parseNumStrict('.5')).toBe(0.5);
+  });
+  it('rejects letters instead of dropping them (the tester typed 1e12 and got $112)', () => {
+    expect(parseNumOrNull('1e12')).toBe(112); // the lenient reader, unchanged
+    expect(parseNumStrict('1e12')).toBeNull();
+    expect(parseNumStrict('1e9')).toBeNull();
+    expect(parseNumStrict('12mo')).toBeNull();
+    expect(parseNumStrict('abc')).toBeNull();
+    expect(parseNumStrict('')).toBeNull();
+    expect(parseNumStrict('1.2.3')).toBeNull();
   });
 });
 

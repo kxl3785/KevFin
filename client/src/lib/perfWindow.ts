@@ -140,6 +140,9 @@ export function gapWords(mine: number, bench: number): string {
 // points) that always includes 0, so the zero line is a labelled tick. The
 // domain is the data plus a little headroom, not rounded out to whole steps:
 // rounding out let −23%…+84% become an axis of −50%…+100%, a third of it empty.
+// One exception: when the data dips below zero but by less than a step, the
+// domain reaches down to −1 step, so the dip has a labelled tick under it
+// (−6%…+18% had drawn with only 0% and +10%).
 export function percentTicks(min: number, max: number, target = 5): { domain: [number, number]; ticks: number[] } {
   let lo = Math.min(0, Number.isFinite(min) ? min : 0);
   let hi = Math.max(0, Number.isFinite(max) ? max : 0);
@@ -151,6 +154,7 @@ export function percentTicks(min: number, max: number, target = 5): { domain: [n
   const mag = Math.pow(10, Math.floor(Math.log10(rough)));
   const norm = rough / mag;
   const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+  if (min < 0 && lo > -step) lo = -step;
   // Ticks are the step's multiples inside the domain (0 always is one).
   const first = Math.ceil(lo / step - 1e-9);
   const last = Math.floor(hi / step + 1e-9);

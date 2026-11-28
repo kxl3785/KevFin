@@ -31,6 +31,10 @@
   --danger-fill: var(--red);
   /* Secondary series colour (529 bucket, college markers) — distinct from accent. */
   --accent-2: #a78bfa;
+  /* The Dashboard's "Cash & banking" slice of the Accounts & assets bar. It is
+     the secondary colour, except in Ember, whose secondary is a blue outside
+     its warm palette (Ember sets its own below). */
+  --mix-cash: var(--accent-2);
   /* Mortgage paid-off marker on the Forecast chart. */
   --teal: #2dd4bf;
   /* Spending as a series: this month's line on the Budget pace chart and the
@@ -187,6 +191,7 @@
   --spend: #0369a1;
   --cf-spend: #0284c7;
   --budget-open: var(--accent-2);
+  --mix-cash: var(--chart-2);
   /* Mist's light steps, except the second: its orange would pass for the
      accent, so a plum takes that slot (still apart from its neighbours for
      red-green colour-blind readers). */
@@ -969,6 +974,8 @@ button.cat-chip { cursor: pointer; }
 .rec-cat { min-width: 0; display: flex; }
 .rec-remove { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; border-radius: 7px; }
 .rec-remove:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+/* Under a less-than-monthly bill's usual charge: how often it comes. */
+.rec-usual-per { display: block; font-size: 10px; font-weight: 400; color: var(--muted); white-space: normal; line-height: 1.25; }
 @media (max-width: 680px) {
   .rec-head { display: none; }
   .rec-grid {
@@ -1922,3 +1929,15 @@ body.chart-page-open { overflow: hidden; }
 .wel-help dt { color: var(--text); font-weight: 600; }
 .wel-help a { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .wel-foot { color: var(--muted); font-size: 12px; text-align: center; line-height: 1.5; }
+
+/* A Forecast number box (NumberInput) and its note: what a limit changed, or a
+   warning, on its own line under the box. The note is a fixed 170px (less in a
+   narrower spot), so a long one wraps rather than widening its column. */
+.fc-num-field { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; max-width: 100%; }
+.fc-num-note { width: 170px; max-width: 100%; font-size: 11px; line-height: 1.35;
+  color: var(--amber); text-align: right; white-space: normal; overflow-wrap: anywhere; }
+/* Social Security on People: the claim age with the yearly amount it pays under
+   it, and the estimated-benefit choice, which wraps rather than widening the column. */
+.fc-ss-claim { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; padding: 3px 0; }
+.fc-ss-paid { font-size: 11px; color: var(--muted); white-space: nowrap; margin-right: 16px; }
+.fc-plan-best > .fc-ss-est { white-space: normal; text-align: right; max-width: 200px; }

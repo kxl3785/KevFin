@@ -131,6 +131,30 @@ export function wageBaseFor(year: number, infl: number): number {
   return b.base * growthFactor(year, b.year, infl);
 }
 
+// Social Security benefit formula (primary insurance amount, PIA), for the
+// Forecast's benefit estimate. The PIA is 90% of average indexed monthly earnings
+// (AIME) up to the first bend point, 32% up to the second and 15% above it.
+//   2026: bend points $1,286 and $7,749; contribution and benefit base $184,500
+//         (the PAYROLL wage base above). SSA notice, Federal Register document
+//         2025-19763 (Nov. 3, 2025), and ssa.gov/oact/cola/piaformula.html.
+// Bend points follow average wages; the estimate is in today's dollars, so years
+// past the last table use it as published, earlier years the first.
+export const SS_PIA_FORMULA = [{ year: 2026, bend1: 1286, bend2: 7749 }];
+
+// Monthly PIA for `aime` under year `year`'s formula, to the dime below as SSA
+// rounds it.
+export function ssMonthlyPia(aime: number, year: number): number {
+  let f = SS_PIA_FORMULA[0];
+  for (const x of SS_PIA_FORMULA) if (x.year <= year) f = x;
+  const a = Math.max(0, aime);
+  const pia = 0.9 * Math.min(a, f.bend1) + 0.32 * Math.max(0, Math.min(a, f.bend2) - f.bend1) + 0.15 * Math.max(0, a - f.bend2);
+  return Math.floor(pia * 10 + 1e-9) / 10;
+}
+
+// The wage base the estimate caps earnings at: the year's published base, held
+// at the last published figure (today's dollars) for later years.
+export const ssEstimateWageBase = (year: number) => wageBaseFor(Math.min(year, PAYROLL.wageBases[PAYROLL.wageBases.length - 1].year), 0);
+
 // Medicare income-related monthly adjustment amounts (IRMAA), per enrollee per
 // month, by PREMIUM year. Premiums for year Y are set from MAGI on the tax return
 // from two years earlier (Y − 2): medicare.gov/node/38266 ("your IRS tax return

@@ -100,6 +100,15 @@ export const ACCOUNT_CATEGORY_LABELS: Record<Account['category'], string> = {
 export type MixKey = 'investing' | 'cash' | 'other';
 export interface MixSlice { key: MixKey; label: string; value: number; share: number }
 
+// Slices of the "Accounts & assets" mix bar, from each theme's own palette:
+// the accent (as the History chart draws accounts) and a chart step. Cash was
+// --accent-2, a bright blue that sits outside Ember's warm palette.
+export const MIX_COLORS: Record<MixKey, string> = {
+  investing: 'var(--accent)',
+  cash: 'var(--mix-cash)',
+  other: 'var(--muted)',
+};
+
 const MIX: { key: MixKey; label: string; categories: string[] }[] = [
   { key: 'investing', label: ACCOUNT_CATEGORY_LABELS.brokerage, categories: ['brokerage'] },
   { key: 'cash', label: ACCOUNT_CATEGORY_LABELS.banking, categories: ['banking'] },

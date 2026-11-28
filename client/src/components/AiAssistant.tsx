@@ -8,6 +8,7 @@ import AssistantPrivacyNote from './AssistantPrivacy.tsx';
 import AssistantActionCard, { type ActionState } from './AssistantActionCard.tsx';
 import { splitMessage } from '../lib/assistantChart.ts';
 import { useIsMobile } from '../hooks/useIsMobile.ts';
+import { earnersAtFullAge } from '../lib/socialSecurity.ts';
 import { FORECAST_CHANGED_KEY } from '../lib/forecastEdit.ts';
 import { nextTuck, type ScrollState } from '../lib/fabTuck.ts';
 
@@ -77,7 +78,9 @@ function readForecastContext(): Record<string, unknown> | undefined {
   const read = (key: string) => { try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : null; } catch { return null; } };
   const forecast = {
     assumptions: read('mon.fcAssumptions'),
-    earners: read('mon.fcEarners'),
+    // A plan saved before the Social Security benefit was stated at 67 is
+    // converted here too, in case the Forecast page hasn't been opened since.
+    earners: (() => { const e = read('mon.fcEarners'); return Array.isArray(e) ? earnersAtFullAge(e) : e; })(),
     lifeEvents: read('mon.fcEvents'),
     kidAges: read('mon.fcKidAges'),
     accountContributions: read('mon.fcAccountContribs'),

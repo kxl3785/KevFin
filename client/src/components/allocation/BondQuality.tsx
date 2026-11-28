@@ -125,7 +125,7 @@ export default function BondQuality({ bonds, money, reserveRight = 0, initialGra
           note={[
             chosen.name === 'Not rated' ? 'Bonds that their own funds report as unrated.' : '',
             bonds.coverage < 0.9995
-              ? `${noBreakdown.length ? namedList(noBreakdown) : 'Funds that publish no breakdown'} ${noBreakdown.length === 1 ? 'is' : 'are'} in no grade; as in the bar, these dollars are scaled up to cover ${noBreakdown.length === 1 ? 'it' : 'them'}.`
+              ? `${noBreakdown.length === 1 ? `${noBreakdown[0]}’s bonds have` : noBreakdown.length ? `The bonds in ${namedList(noBreakdown)} have` : 'Some funds’ bonds have'} no published grade, so the grades shown are scaled up to cover them.`
               : '',
           ].filter(Boolean).join(' ')} />
       ) : bonds.heldIn && bonds.heldIn.length > 0 && <HeldIn rows={bonds.heldIn} total={bonds.value} money={money} />}

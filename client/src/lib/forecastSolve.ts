@@ -77,6 +77,22 @@ export function normalizeTargets(raw: unknown): SolveTargets {
   return { target, lower, upper };
 }
 
+// Changing one of the three settings. The guardrails the user picked are kept
+// as their picks (lowerPick / upperPick, stored beside the targets): when a new
+// confidence pushes a guardrail aside, it comes back once the confidence allows
+// it again. Moving Confidence from 85% to 95% and back restores "Raise above"
+// 95%, where it used to stay at the 97.5% it had been pushed to.
+export interface StoredTargets extends SolveTargets { lowerPick?: number; upperPick?: number }
+export function changeTargets(stored: unknown, patch: Partial<SolveTargets>): StoredTargets {
+  const r = (stored && typeof stored === 'object' ? stored : {}) as Partial<StoredTargets>;
+  const cur = normalizeTargets(r);
+  const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const lowerPick = fin(patch.lower) ? patch.lower : fin(r.lowerPick) ? r.lowerPick : cur.lower;
+  const upperPick = fin(patch.upper) ? patch.upper : fin(r.upperPick) ? r.upperPick : cur.upper;
+  const target = fin(patch.target) ? patch.target : cur.target;
+  return { ...normalizeTargets({ target, lower: lowerPick, upper: upperPick }), lowerPick, upperPick };
+}
+
 // --- Dials --------------------------------------------------------------------
 // "Investable" here means the money that can be drawn for spending: taxable,
 // pre-tax, Roth and HSA. The 529 (earmarked for college), fixed-rate manual assets

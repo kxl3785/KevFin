@@ -59,17 +59,20 @@ const CategoryList = forwardRef<HTMLDivElement, {
     setExtraCats(x => clean([...x, ...names.filter(n => !x.includes(n))]));
   };
 
-  // A bill's expected amount is its usual recurring charge (its budget, if any,
-  // is still checked separately for going over).
-  const expectedOf = (c: CatRow) => bills.get(c.category)?.recurringMonthly || monthlyTarget(c);
+  // A bill's expected amount is what its recurring charges come to in this month
+  // (the server works it out per cadence: a quarterly bill only in a month it is
+  // due); its budget, if any, is still checked separately for going over.
+  const expectedOf = (c: CatRow) => { const b = bills.get(c.category); return b ? (b.expected ?? b.recurringMonthly) : monthlyTarget(c); };
+  const soFarOf = (c: CatRow) => bills.get(c.category)?.expectedSoFar ?? expectedOf(c);
   const { flexSpent, flexBudget } = g;
   const billSpent = billRows.reduce((s, c) => s + c.spent, 0);
   const billExpected = billRows.reduce((s, c) => s + expectedOf(c), 0);
-  const billStates = billRows.map(c => billState(c.spent, expectedOf(c), pace.inProgress));
+  const billStates = billRows.map(c => billState(c.spent, expectedOf(c), pace.inProgress, soFarOf(c)));
   const paidCount = billStates.filter(s => s === 'paid').length;
+  const dueCount = billStates.filter(s => s !== 'notDue').length; // a bill not due this month isn't one to pay
 
   const row = (c: CatRow, bill?: BillCategory) => (
-    <CategoryRow key={c.category} cat={c} bill={bill} expected={bill ? expectedOf(c) : 0} open={openCat === c.category}
+    <CategoryRow key={c.category} cat={c} bill={bill} expected={bill ? expectedOf(c) : 0} soFar={bill ? soFarOf(c) : 0} open={openCat === c.category}
       onToggle={() => setOpenCat(o => (o === c.category ? null : c.category))}
       txns={data.transactions.filter(t => t.category === c.category)}
       cats={cats} groups={groups} money={money} moneyCents={moneyCents} month={data.month}
@@ -100,7 +103,7 @@ const CategoryList = forwardRef<HTMLDivElement, {
         <>
           <div className="bud-group-head" title={data.bills?.rule} style={{ marginTop: flexible.length ? 12 : 0 }}>
             <span>Recurring <span aria-label={data.bills?.rule} style={{ cursor: 'help' }}>ⓘ</span></span>
-            <span>{money(billSpent)} of ~{money(billExpected)} expected · {paidCount} of {billRows.length} paid</span>
+            <span>{money(billSpent)} of ~{money(billExpected)} expected · {paidCount} of {dueCount} paid</span>
           </div>
           {billRows.map(c => row(c, bills.get(c.category)))}
         </>
@@ -138,17 +141,21 @@ const CategoryList = forwardRef<HTMLDivElement, {
 });
 export default CategoryList;
 
-function BillLine({ state, spent, expected, money }: { state: BillState; spent: number; expected: number; money: Money }) {
+function BillLine({ state, spent, expected, soFar, inProgress, money }: { state: BillState; spent: number; expected: number; soFar: number; inProgress: boolean; money: Money }) {
   switch (state) {
-    case 'paid': return <><span style={{ color: 'var(--green)', fontWeight: 600 }}>✓ Paid</span> {money(spent)}</>;
+    // Paid up to date with more scheduled later this month (a weekly bill): say so.
+    case 'paid': return inProgress && expected > soFar + 0.005 && expected > spent + 0.005
+      ? <><span style={{ color: 'var(--green)', fontWeight: 600 }}>✓ Paid so far</span> {money(spent)} <small>of ~{money(expected)}</small></>
+      : <><span style={{ color: 'var(--green)', fontWeight: 600 }}>✓ Paid</span> {money(spent)}</>;
     case 'partial': return <>{money(spent)} <small>of ~{money(expected)}</small></>;
     case 'due': return <><span style={{ color: 'var(--muted)' }}>Due</span> ~{money(expected)}</>;
+    case 'notDue': return <span style={{ color: 'var(--muted)' }}>Not due this month</span>;
     default: return <span style={{ color: 'var(--muted)' }}>Not charged</span>;
   }
 }
 
-function CategoryRow({ cat, bill, expected, open, onToggle, txns, cats, groups, money, moneyCents, month, paceTick, inProgress, onRecategorize, onCreateCategory, onSaveTarget, onHide }: {
-  cat: CatRow; bill?: BillCategory; expected: number; open: boolean; onToggle: () => void; txns: BudgetTxn[]; cats: string[]; groups: PickerGroup[];
+function CategoryRow({ cat, bill, expected, soFar, open, onToggle, txns, cats, groups, money, moneyCents, month, paceTick, inProgress, onRecategorize, onCreateCategory, onSaveTarget, onHide }: {
+  cat: CatRow; bill?: BillCategory; expected: number; soFar: number; open: boolean; onToggle: () => void; txns: BudgetTxn[]; cats: string[]; groups: PickerGroup[];
   money: Money; moneyCents: Money; month: string; paceTick: number | null; inProgress: boolean;
   onRecategorize: Recategorize; onCreateCategory: CreateCategory; onSaveTarget: (c: string, n: number, period: 'monthly' | 'annual') => void;
   onHide?: () => void;
@@ -171,7 +178,7 @@ function CategoryRow({ cat, bill, expected, open, onToggle, txns, cats, groups, 
   const left = categoryLeft(periodSpent, cat.target);
   const refunded = netRefund(periodSpent); // refunds outgrew the charges: say so, no negative spend
   const refundNote = refunded > 0 && <small>{money(refunded)} refunded, net</small>;
-  const bState = bill ? billState(cat.spent, expected, inProgress) : null;
+  const bState = bill ? billState(cat.spent, expected, inProgress, soFar) : null;
   const overBudget = bill && cat.target > 0 && !isAnnual && cat.spent > cat.target + 0.005;
 
   // Bar: a bill fills toward its expected amount; a budgeted category toward its
@@ -198,7 +205,7 @@ function CategoryRow({ cat, bill, expected, open, onToggle, txns, cats, groups, 
             {excluded ? <>{money(cat.spent)} <small>paid, counted on its own</small></>
               : bill ? (
                 <>
-                  {netRefund(cat.spent) > 0 ? <small>{money(netRefund(cat.spent))} refunded, net</small> : <BillLine state={bState!} spent={cat.spent} expected={expected} money={money} />}
+                  {netRefund(cat.spent) > 0 ? <small>{money(netRefund(cat.spent))} refunded, net</small> : <BillLine state={bState!} spent={cat.spent} expected={expected} soFar={soFar} inProgress={inProgress} money={money} />}
                   {overBudget && <span style={{ color: 'var(--red)', fontWeight: 600 }}> · {money(cat.spent - cat.target)} over</span>}
                 </>
               )

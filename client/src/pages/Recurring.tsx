@@ -10,7 +10,7 @@ import { fmtTxnAmount, fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
 import { backdropProps } from '../lib/modalStack.ts';
 import DialogCloseButton from '../components/DialogCloseButton.tsx';
-import { nextChargeDate, lastChargeRise, billingCadenceLabel, billedMoreThanMonthly } from '../lib/recurringSchedule.ts';
+import { nextChargeDate, lastChargeRise, billingCadenceLabel, usualForSparse } from '../lib/recurringSchedule.ts';
 
 interface RecurringItem {
   merchant: string;
@@ -495,7 +495,7 @@ function Section({ title, subtitle, items, groups, money, moneyWhole, privacy, o
       <div className="rec-grid rec-head">
         <span>Merchant</span>
         <span title="When the next charge is expected: one billing cycle after the last one">Next</span>
-        <span style={{ textAlign: 'right' }} title="The usual monthly amount (yearly bills spread over 12 months, weekly ones counted at 52 charges a year). Click one to edit it.">Usually</span>
+        <span style={{ textAlign: 'right' }} title="The usual monthly amount (weekly bills counted at 52 charges a year). A bill charged less often than monthly shows its usual charge and how often it comes; the totals use its monthly share. Click one to edit it.">Usually</span>
         <span style={{ textAlign: 'right' }} title="The latest charge. ▲ marks one at least 10% (and $2) above the usual charge.">Last</span>
         <span style={{ textAlign: 'right' }}>Per year</span>
         <span>Category</span>
@@ -508,9 +508,12 @@ function Section({ title, subtitle, items, groups, money, moneyWhole, privacy, o
         const dates = item.transactions.map(t => t.date);
         const next = hasCharges ? nextChargeDate(dates, !!item.annual, today) : null;
         const cadence = hasCharges ? billingCadenceLabel(dates, !!item.annual) : null;
-        // A weekly bill's Usually is several charges a month: compare its last
-        // charge with the charges before it instead.
-        const rise = !hasCharges || item.annual ? null : lastChargeRise(item.transactions, billedMoreThanMonthly(dates) ? undefined : item.monthlyAvg);
+        // The last charge is measured against the charges before it, never the
+        // Usually figure: that can be a monthly equivalent (several weekly
+        // charges, or a share of a quarterly one).
+        const rise = hasCharges ? lastChargeRise(item.transactions) : null;
+        // Charged less often than monthly: Usually is its real charge and cadence.
+        const sparse = usualForSparse(item);
         return (
         <div key={item.merchant}
           {...rowProps(() => onInspect(item))}
@@ -535,12 +538,14 @@ function Section({ title, subtitle, items, groups, money, moneyWhole, privacy, o
             {next?.late && <span style={{ display: 'block', fontSize: 10, color: 'var(--amber)' }}>not seen yet</span>}
           </span>
           {privacy ? (
-            <span className="rec-usual rec-num" style={{ fontWeight: 600 }}>{money(item.monthlyAvg)}</span>
+            <span className="rec-usual rec-num" style={{ fontWeight: 600 }}>{money(sparse ? sparse.amount : item.monthlyAvg)}{sparse && <span className="rec-usual-per">{sparse.cadence}</span>}</span>
           ) : (
             <button type="button" onClick={e => openEdit(item, e)}
-              title="Click to edit the monthly amount" className="rec-usual rec-num inv-cell-btn edit"
+              title={sparse ? `Usually ${money(sparse.amount)}, ${sparse.cadence}: ${money(item.monthlyAvg)} a month. Click to edit the monthly amount` : 'Click to edit the monthly amount'}
+              className="rec-usual rec-num inv-cell-btn edit"
               style={{ justifySelf: 'end', fontWeight: 600, cursor: 'text' }}
-            >{money(item.monthlyAvg)}{item.edited && <span title="You changed this from the detected amount. Open it to reset"> ✎</span>}</button>
+            >{money(sparse ? sparse.amount : item.monthlyAvg)}{item.edited && <span title="You changed this from the detected amount. Open it to reset"> ✎</span>}
+              {sparse && <span className="rec-usual-per">{sparse.cadence}</span>}</button>
           )}
           {/* An annual bill's last charge is the whole year's payment, not a monthly figure. */}
           <span className="rec-last rec-num" style={{ color: 'var(--muted)' }}>

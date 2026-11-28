@@ -42,11 +42,15 @@ const SHORT_LABELS: Record<AnswerTile['key'], string> = {
 
 // The answer tiles, with a loading state while the first solve runs (and the
 // previous answers dimmed while a newer one does).
-export function AnswerHeadTiles({ answers, money, endAge, earnerLabel }: {
+// The answers are amounts in today's dollars (a yearly spending that keeps its
+// buying power, a balance today), so with the page in future dollars their tiles
+// say so (`todaysLabel`) rather than pass for the future dollars around them.
+export function AnswerHeadTiles({ answers, money, endAge, earnerLabel, todaysLabel = false }: {
   answers: PlanAnswersState;
   money: (n: number) => string;
   endAge: number;
   earnerLabel: (i: number) => string | undefined;
+  todaysLabel?: boolean;
 }) {
   const r = answers.result;
   const working = answers.progress != null;
@@ -73,7 +77,7 @@ export function AnswerHeadTiles({ answers, money, endAge, earnerLabel }: {
       const t = tiles.find(x => x.key === k);
       if (!t) return null;
       return (
-        <HeadTile key={k} label={k === 'spend' ? t.label : SHORT_LABELS[k]} value={t.value}
+        <HeadTile key={k} label={`${k === 'spend' ? t.label : SHORT_LABELS[k]}${todaysLabel && k !== 'retire' ? ' (today’s $)' : ''}`} value={t.value}
           tip={t.tip} tipLabel={`About ${t.label.toLowerCase()}`} dim={answers.stale}
           sub={answers.stale && working ? `${t.sub} · updating…` : t.sub}>
           {t.bar != null && (

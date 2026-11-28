@@ -224,3 +224,62 @@ describe('published holdings that do not add to 100%', () => {
     expect(capAtWhole(under)).toBe(under);
   });
 });
+
+describe('one bond fund, three bond figures that agree', () => {
+  // The demo's BND: its filing lists 99.0% bonds and 0.9% cash, adding to
+  // 99.9% (the rest is beyond the published list). Held directly, it was all
+  // Bonds by name in Sectors and asset classes ($19,000) while Bond quality
+  // counted its bond part.
+  const cash = (percent: number): Constituent => ({ symbol: '— cash —', name: 'Cash', percent, country: 'Bonds / Commodities / Cash', kind: 'cash' });
+  beforeEach(() => { s.deep.set('BND', [bondLump(0.99003), cash(0.009)]); });
+  const of = (sl: { name: string; contributors: { label: string; value: number }[] }[], name: string, label: string) =>
+    sl.find(x => x.name === name)?.contributors.find(c => c.label === label)?.value ?? 0;
+
+  it('a bond fund held directly follows its published split, as a described one does', async () => {
+    const a = await getAllocation();
+    const bonds = 5000 * 0.99003 / 0.99903, cashPart = 5000 * 0.009 / 0.99903;
+    expect(of(a.byAssetClass, 'Bonds', 'BND')).toBeCloseTo(bonds, 6);
+    expect(of(a.byAssetClass, 'Short Term', 'BND')).toBeCloseTo(cashPart, 6);
+    expect(of(a.bySector, 'Bonds', 'BND')).toBeCloseTo(bonds, 6);
+    expect(of(a.bySector, 'Cash / Other', 'BND')).toBeCloseTo(cashPart, 6);
+    expect(a.bonds!.heldIn!.find(h => h.symbol === 'BND')!.value).toBeCloseTo(bonds, 6);
+    expect(a.holdings.find(h => h.symbol === 'BND')?.assetClass).toBe('Bonds');
+  });
+
+  it('the same fund described (QQQ as "BND") lands on the very same split', async () => {
+    s.holdings.get('a1')!.push(pos('QQQ', 'Invesco QQQ Trust', 5000));
+    s.profiles.set('QQQ', [{ ticker: 'BND', weight: 1 }]);
+    const a = await getAllocation();
+    for (const [view, name] of [[a.byAssetClass, 'Bonds'], [a.byAssetClass, 'Short Term'], [a.bySector, 'Bonds'], [a.bySector, 'Cash / Other']] as const) {
+      expect(of(view, name, 'QQQ')).toBeCloseTo(of(view, name, 'BND'), 6);
+    }
+  });
+
+  it('without a published split, a bond fund is still all bonds by its name', async () => {
+    s.deep.delete('BND');
+    s.metas.set('BND', fund({ quoteType: 'ETF' }));
+    const a = await getAllocation();
+    expect(of(a.byAssetClass, 'Bonds', 'BND')).toBeCloseTo(5000);
+    expect(of(a.bySector, 'Bonds', 'BND')).toBeCloseTo(5000);
+  });
+});
+
+describe('sector weights that do not add to 100%', () => {
+  it('puts the gap of weights summing under 1 in Cash / Other, so every dollar is placed once', async () => {
+    s.metas.set('AOR', fund({ quoteType: 'ETF', sectorWeightings: { Technology: 0.5, Healthcare: 0.49 }, composition: { stock: 0.6, bond: 0.4, cash: 0, other: 0 } }));
+    const a = await getAllocation();
+    const sector = (n: string) => a.bySector.find(x => x.name === n)?.contributors.find(c => c.label === 'AOR')?.value ?? 0;
+    expect(sector('Technology')).toBeCloseTo(3000);
+    expect(sector('Healthcare')).toBeCloseTo(2940);
+    expect(sector('Cash / Other')).toBeCloseTo(60);
+    expect(a.bySector.flatMap(x => x.contributors).filter(c => c.label === 'AOR').reduce((t, c) => t + c.value, 0)).toBeCloseTo(10000, 6);
+  });
+  it('scales weights summing past 1 down alike', async () => {
+    s.metas.set('AOR', fund({ quoteType: 'ETF', sectorWeightings: { Technology: 0.6, Healthcare: 0.6 }, composition: { stock: 0.6, bond: 0.4, cash: 0, other: 0 } }));
+    const a = await getAllocation();
+    const sector = (n: string) => a.bySector.find(x => x.name === n)?.contributors.find(c => c.label === 'AOR')?.value ?? 0;
+    expect(sector('Technology')).toBeCloseTo(3000);
+    expect(sector('Healthcare')).toBeCloseTo(3000);
+    expect(sector('Cash / Other')).toBe(0);
+  });
+});

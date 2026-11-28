@@ -80,15 +80,22 @@ export function barColor(spent: number, target: number): string {
 }
 
 // A bill category for the month. Mid-month: paid once the month's charges reach
-// (nearly) the usual recurring amount, part-paid when something but less has
+// (nearly) what is expected by now, part-paid when something but less has
 // posted (more may still come), due when nothing has. In a completed month the
 // bill is settled: any charge means it was paid, just perhaps smaller than usual
 // (a low utility bill isn't "part-paid"), and nothing charged reads "not
 // charged", since it can no longer come due in that month.
-export type BillState = 'paid' | 'partial' | 'due' | 'none';
-export function billState(spent: number, expected: number, inProgress: boolean): BillState {
+//
+// `expected` is the month's whole expectation, `soFar` the part of it due by
+// today (server util/bills.ts). They differ only for a bill charged more often
+// than monthly: four $25 Mondays by the 28th is paid so far, though a fifth is
+// still to come. A month that expects nothing from the bill (a quarterly one
+// between its charges) reads "not due this month" until something posts.
+export type BillState = 'paid' | 'partial' | 'due' | 'none' | 'notDue';
+export function billState(spent: number, expected: number, inProgress: boolean, soFar: number = expected): BillState {
   const charged = spent > 0.005;
+  if (!charged && !(expected > 0)) return 'notDue';
   if (!inProgress) return charged ? 'paid' : 'none';
-  if (charged && (expected <= 0 || spent >= expected * 0.9)) return 'paid';
+  if (charged && (soFar <= 0 || spent >= soFar * 0.9)) return 'paid';
   return charged ? 'partial' : 'due';
 }

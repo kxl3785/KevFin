@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { PickerGroup } from '../CategoryPicker.tsx';
+import { adoptServerPrefs } from '../../hooks/usePersistentState.ts';
+
+// A rename, removal, undo or reset carries the saved hidden / added category
+// lists on the server (server/src/util/categoryPrefs.ts); take the carried
+// lists from its reply so the Overview shows them without a reload.
+async function adoptCarriedPrefs(res: Response) {
+  try { adoptServerPrefs((await res.json())?.prefs); } catch { /* the next page load reads them */ }
+}
 
 const PROTECTED = new Set(['Paychecks', 'Other Income', 'Dividends & Capital Gains', 'Transfers', 'Credit Card Payment', 'Mortgage', 'Miscellaneous']);
 
@@ -44,12 +52,12 @@ export default function CategoryManager({ groups, onChanged, toast, snapshot: ca
   }
   async function removeCat(name: string, label: string) {
     if (!confirm(`Remove the “${label}” category? Its transactions fall back to auto-categorization (you can re-add it any time).`)) return;
-    await fetch(`/api/budget/category/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    await adoptCarriedPrefs(await fetch(`/api/budget/category/${encodeURIComponent(name)}`, { method: 'DELETE' }));
     onChanged();
   }
   // Rename a category's display label (canonical id stays stable everywhere).
   async function renameCat(canonical: string, label: string) {
-    await fetch(`/api/budget/category/${encodeURIComponent(canonical)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ label }) });
+    await adoptCarriedPrefs(await fetch(`/api/budget/category/${encodeURIComponent(canonical)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ label }) }));
     onChanged();
   }
   // Reclassify a category into another group, or reorder it within its group.
@@ -62,7 +70,7 @@ export default function CategoryManager({ groups, onChanged, toast, snapshot: ca
     if (catSnapshot == null) return;
     setCatBusy(true);
     try {
-      await fetch('/api/budget/categories/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(catSnapshot) });
+      await adoptCarriedPrefs(await fetch('/api/budget/categories/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(catSnapshot) }));
       onChanged(); toast('↩ Reverted category changes');
     } finally { setCatBusy(false); }
   }
@@ -71,7 +79,7 @@ export default function CategoryManager({ groups, onChanged, toast, snapshot: ca
     if (!confirm('Reset all categories, names and emojis to defaults? Custom categories will be removed (their transactions fall back to auto-categorization).')) return;
     setCatBusy(true);
     try {
-      await fetch('/api/budget/categories/reset', { method: 'POST' });
+      await adoptCarriedPrefs(await fetch('/api/budget/categories/reset', { method: 'POST' }));
       onChanged(); toast('⟲ Categories reset to defaults');
     } finally { setCatBusy(false); }
   }

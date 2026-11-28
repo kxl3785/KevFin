@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { billingCycleMonths, nextChargeDate, lastChargeRise, billingCadenceLabel, billedMoreThanMonthly } from './recurringSchedule.ts';
+import { billingCycleMonths, nextChargeDate, lastChargeRise, billingCadenceLabel, billedMoreThanMonthly, usualForSparse } from './recurringSchedule.ts';
 
 describe('billingCycleMonths', () => {
   it('monthly, quarterly and annual cycles', () => {
@@ -100,5 +100,18 @@ describe('bills billed more often than monthly', () => {
     expect(billingCadenceLabel(['2025-10-15', '2026-01-15', '2026-04-15'])).toBe('quarterly');
     expect(billingCadenceLabel(['2026-03-14'], true)).toBe('yearly');
     expect(billedMoreThanMonthly(monthly)).toBe(false);
+  });
+});
+
+describe('a bill charged less often than monthly (the $50 donation every 3 to 4 months)', () => {
+  const tx = [{ date: '2026-08-25', amount: 50 }, { date: '2026-04-25', amount: 50 }, { date: '2026-01-25', amount: 50 }];
+  it('shows its usual charge and cadence in Usually, not $13.64', () => {
+    expect(usualForSparse({ transactions: tx })).toEqual({ amount: 50, cadence: 'about every 4 months' });
+    expect(usualForSparse({ transactions: tx, edited: true })).toBeNull(); // a typed-in monthly figure stays
+    expect(usualForSparse({ transactions: [{ date: '2026-05-02', amount: 20 }, { date: '2026-06-02', amount: 20 }] })).toBeNull();
+  });
+  it('raises no flag: its last charge is measured against its earlier charges', () => {
+    expect(lastChargeRise(tx)).toBeNull(); // against the monthly $13.64 it read "▲ 267%"
+    expect(lastChargeRise(tx, 13.64)).not.toBeNull();
   });
 });

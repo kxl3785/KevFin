@@ -49,6 +49,11 @@ export function fmtAxisMoneyAt(v: number, step: number, top: number): string {
   return `${v < 0 ? MINUS : ''}$${(a / unit).toFixed(d)}${suffix}`;
 }
 
+// An axis label when the chart picked the ticks itself (no step known): each tick
+// written with just the decimals it needs, so $22.5M is never shown as "$23M"
+// (fmtMoneyCompact rounds to whole millions at that size).
+export const fmtAxisMoneyAuto = (v: number) => fmtAxisMoneyAt(v, v, v);
+
 // --- Number boxes ------------------------------------------------------------------
 // While a box is being edited it holds plain digits (the model value × `mul`,
 // to two decimals); otherwise it shows the value written out: money with a $ and
@@ -68,6 +73,80 @@ export function inputDisplayText(value: number, mul = 1, kind: InputKind = 'plai
   }
   if (kind === 'percent') return `${n < 0 ? MINUS : ''}${Math.abs(n)}%`;
   return n < 0 ? `${MINUS}${Math.abs(n)}` : String(n);
+}
+
+// --- Plan years ---------------------------------------------------------------------
+// The forecast counts years from today: plan year i is the twelve months starting
+// i years after the day the plan starts. Unless that day is January 1, a plan
+// year runs across two calendar years, so it is named by both: "2026-27" for
+// Nov 28, 2026 to Nov 27, 2027. A plan that starts on January 1 keeps the plain
+// year. One helper, so the table, the Tax picture, the tooltips and the summary
+// line all name a year the same way.
+const isJan1 = (d: Date) => d.getMonth() === 0 && d.getDate() === 1;
+export function planYearLabel(start: Date, i: number): string {
+  const y = start.getFullYear() + Math.round(i);
+  if (isJan1(start)) return String(y);
+  return `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
+}
+
+// One plan year's span in words, for the table's caption: "2026-27 runs from
+// Nov 28, 2026 to Nov 27, 2027". Empty when the plan starts on January 1 (each
+// row is then a calendar year and needs no explaining).
+export function planYearSpanText(start: Date, i = 0): string {
+  if (isJan1(start)) return '';
+  const y = start.getFullYear() + Math.round(i);
+  const from = new Date(y, start.getMonth(), start.getDate());
+  const to = new Date(y + 1, start.getMonth(), start.getDate() - 1);
+  const f = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return `${planYearLabel(start, i)} runs from ${f(from)} to ${f(to)}`;
+}
+
+// The calendar year whose tax tables apply to plan year i: the one in which most
+// of that plan year's days fall (an exact half goes to the earlier year). A plan
+// starting Nov 28, 2026 runs mostly through 2027, so its first year is taxed
+// with 2027's tables; one starting Jun 30 or Jul 2 stays in its own year.
+export function planTaxYear(start: Date, i = 0): number {
+  const y = start.getFullYear();
+  const day = 86_400_000;
+  const from = Date.UTC(y, start.getMonth(), start.getDate());
+  const to = Date.UTC(y + 1, start.getMonth(), start.getDate());
+  const inStartYear = (Date.UTC(y + 1, 0, 1) - from) / day;
+  const total = (to - from) / day;
+  return (2 * inStartYear >= total ? y : y + 1) + Math.round(i);
+}
+
+// The plan year (0 = the twelve months from today) that holds a loan's last
+// payment, from its remaining term in years (payoffYearsFromNow): 24 years and 8
+// months left puts the last payment in plan year 24; exactly 24 years, in year 23.
+export function payoffPlanYear(yearsFromNow: number): number {
+  if (!(yearsFromNow > 0)) return 0;
+  return Math.max(0, Math.ceil(Math.round(yearsFromNow * 12) / 12) - 1);
+}
+
+// The plan's dated milestones for the pin lane besides retirement, Social Security
+// and college: each mortgage's payoff (its own pin, in the plan year holding its
+// last payment), the first required withdrawal (when there is pre-tax money) and
+// the end of the plan. Ages are the first person's; pins on one age share a pin
+// in the lane. Only milestones after today and within the plan are returned.
+export interface PlanMilestone { key: string; age: number; icon: string; label: string; plural?: string; tone: string; section: string }
+export function planMilestones(o: {
+  currentAge0: number; endAge: number;
+  payoffs: { name: string; yearsFromNow: number }[];
+  rmdAge: number; hasPretax: boolean;
+}): PlanMilestone[] {
+  const out: PlanMilestone[] = [];
+  const several = o.payoffs.length > 1;
+  o.payoffs.forEach((p, i) => {
+    if (!(p.yearsFromNow > 0)) return;
+    const age = o.currentAge0 + payoffPlanYear(p.yearsFromNow);
+    if (age <= o.currentAge0 || age > o.endAge) return;
+    out.push({ key: `payoff${i}`, age, icon: '🔑', label: several ? `${p.name} paid off` : 'Mortgage paid off', plural: 'Mortgages paid off', tone: 'var(--teal)', section: 'home' });
+  });
+  if (o.hasPretax && o.rmdAge > o.currentAge0 && o.rmdAge <= o.endAge) {
+    out.push({ key: 'rmd', age: o.rmdAge, icon: '📤', label: 'Required withdrawals start', tone: 'var(--muted)', section: 'savings' });
+  }
+  if (o.endAge > o.currentAge0) out.push({ key: 'end', age: o.endAge, icon: '🏁', label: 'Plan ends', tone: 'var(--muted)', section: 'spending' });
+  return out;
 }
 
 // --- Year-by-year table rows -----------------------------------------------------
