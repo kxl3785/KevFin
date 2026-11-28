@@ -14,6 +14,7 @@ import Backtest from '../components/forecast/Backtest.tsx';
 import SpendingRule from '../components/forecast/SpendingRule.tsx';
 import PlanAnswers from '../components/forecast/PlanAnswers.tsx';
 import NumberInput from '../components/forecast/NumberInput.tsx';
+import { limitRate, limitEarnerAge, limitEndAge, endAgeAfterAges, limitRetireAge, limitUntilAge, limitCollegeStart, contributionWarning, type Limited, type LimitedRate } from '../lib/forecastLimits.ts';
 import { HeadTile, AnswerHeadTiles, HEADLINE_ANSWERS } from '../components/forecast/HeadlineTiles.tsx';
 import { usePlanAnswers } from '../components/forecast/usePlanAnswers.ts';
 import MilestoneLane, { type LaneMark } from '../components/forecast/MilestoneLane.tsx';
@@ -1185,12 +1186,21 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
 
   // One label + field row in the input groups (same height everywhere).
   const rowStyle: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '4px 0', minHeight: 38 };
+  // The ages of everyone in the plan today: the plan has to run past the oldest.
+  const oldestAge = Math.max(currentAge0, ...(earners[1]?.enabled ? [earners[1].currentAge] : []));
+  // Each limited assumption's rule (lib/forecastLimits.ts); the box notes any change.
+  const assumptionLimit = (key: keyof Assumptions): ((n: number) => Limited) | undefined => {
+    if (key === 'endAge') return n => limitEndAge(n, oldestAge);
+    if (key === 'collegeStartAge') return limitCollegeStart;
+    if (key === 'investReturn' || key === 'volatility' || key === 'inflation' || key === 'effTaxRate' || key === 'retireTaxRate') return n => limitRate(key as LimitedRate, n);
+    return undefined;
+  };
   const numRow = (label: string, key: keyof Assumptions, step: number, mul: number, prefix?: string, suffix?: string) => {
     const impKey = `assumptions.${key}`;
     return (
     <div key={key} style={rowStyle}>
       <span style={{ fontSize: 13, color: 'var(--muted)' }}>{label}</span>
-      <NumberInput value={A[key] as number} mul={mul} step={step} width={104} prefix={prefix} suffix={suffix} imported={!!importedSet[impKey]}
+      <NumberInput value={A[key] as number} mul={mul} step={step} width={104} prefix={prefix} suffix={suffix} imported={!!importedSet[impKey]} limit={assumptionLimit(key)}
         onCommit={n => { setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, [key]: n })); clearImported(impKey); }} />
     </div>
   );};
@@ -1360,16 +1370,29 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       })}
     </div>
   );
-  // An earner's number box on the People grid. Import highlights and validation
-  // are as before: an age outside 0–110 or a negative income broke the chart
-  // (axis from age −3, "at retirement · 65" for a 150-year-old).
+  // An earner's number box on the People grid, with its import highlight. An age
+  // is an adult earner's, 18 to 100 (lib/forecastLimits.ts); one past the plan's
+  // end moves the end with it, and the box says so. A negative income is refused.
+  const ageAfter = (idx: number, age: number) => Math.max(idx === 0 ? age : currentAge0, ...(earners[1]?.enabled ? [idx === 1 ? age : earners[1].currentAge] : []));
+  const earnerAgeLimit = (idx: number) => (n: number): Limited => {
+    const r = limitEarnerAge(n);
+    // The plan's end is on the first person's ages: the partner's age counts as is,
+    // as the end age rule does (the oldest person's age + 1).
+    const end = endAgeAfterAges(A.endAge, ageAfter(idx, r.value));
+    return { value: r.value, note: [r.note, end.note].filter(Boolean).join('. ') || null };
+  };
   const earnerNum = (key: 'currentAge' | 'income', pre?: string) => (e: Earner, idx: number) => {
     const impKey = `earner${idx}.${key}`;
     return (
       <NumberInput value={e[key]} prefix={pre} width={key === 'income' ? 100 : 64} imported={!!importedSet[impKey]}
+        limit={key === 'currentAge' ? earnerAgeLimit(idx) : undefined}
         onCommit={n => {
-          const v = key === 'currentAge' ? Math.min(110, Math.max(0, Math.round(n))) : Math.max(0, n);
+          const v = key === 'currentAge' ? n : Math.max(0, n);
           updateEarner(idx, { [key]: v } as Partial<Earner>); clearImported(impKey);
+          if (key === 'currentAge') {
+            const end = endAgeAfterAges(A.endAge, ageAfter(idx, v));
+            if (end.value !== A.endAge) setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, endAge: end.value }));
+          }
           if (key === 'income' && idx === 0) setIncomeEstimate(null);
         }} />
     );
@@ -1423,7 +1446,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       {/* Yearly raise: the income's own growth rate, independent of inflation. */}
       {personRow('raise', 'Yearly raise', 'Yearly raise', (e, idx) => (
         <NumberInput value={e.raisePct ?? 0.02} mul={100} step={0.5} suffix="%" width={64} required={false}
-          onCommit={n => updateEarner(idx, { raisePct: n })} />
+          limit={n => limitRate('raisePct', n)} onCommit={n => updateEarner(idx, { raisePct: n })} />
       ), { field: true, title: 'Income’s own yearly growth, compounded each working year. Independent of inflation: set 0% for a field with no cost-of-living raises.' })}
       {/* Employer match: free money into pre-tax, on top of the per-account
           contributions under Savings (which are employee dollars only). */}
@@ -1432,7 +1455,10 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           onCommit={n => updateEarner(idx, { employerMatch: n })} />
       ), { field: true, title: 'Employer 401(k)/403(b) match or profit-sharing. Added straight to the pre-tax pool on top of your own contributions. It isn’t part of your cash income and isn’t your tax deduction. Grows with the raise and stops at retirement.' })}
       {personRow('retire', 'Retire at', 'Retire at', (e, idx) => (
-        <NumberInput value={e.retireAge} width={64} onCommit={n => updateEarner(idx, { retireAge: n })} />
+        <NumberInput value={e.retireAge} width={64}
+          // Past the plan's end (on this person's own ages) it is brought back to the end.
+          limit={n => limitRetireAge(n, A.endAge + (idx === 0 ? 0 : e.currentAge - currentAge0))}
+          onCommit={n => updateEarner(idx, { retireAge: n })} />
       ), { field: true })}
 
       {/* Social Security, in the same columns. */}
@@ -1593,12 +1619,19 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             : `Share of ${RUNS} simulated futures where your money never runs out before age ${A.endAge}.`} Real-estate equity isn’t counted unless you mark a property “Sell” under Home.${ruleOn
             ? ` With the “${RULE_LABELS[spendRule.kind]}” spending rule, everyday spending is cut instead of running out, so a high figure here can still mean deep cuts${ruleCuts ? `: ${Math.round(ruleCuts.median * 100)}% at most in a typical ${histOn ? 'starting year' : 'future'}, ${Math.round(ruleCuts.worstTenth * 100)}% in the hardest tenth` : ''}.`
             : ' Higher is safer: aim for 90% or more.'}`} />
-        <HeadTile label={`At retirement · age\u00a0${retireAge0}`} value={money(deflYears(retireNW, retireYearsOut))}
+        {/* A retirement age at or below today's age means already retired: the
+            tile shows today's net worth and says so. */}
+        {retireAge0 <= currentAge0 ? (
+          <HeadTile label="Already retired" value={money(currentNW)} sub="today’s net worth"
+            tip={`The retirement age (${retireAge0}) is not after today’s age (${currentAge0}), so the plan treats ${retireWho.replace(/ retires?$/, '')} as already retired: no pay from today. This is today’s net worth; the chart and Year by year table show how it lasts.`} />
+        ) : (
+          <HeadTile label={`At retirement · age\u00a0${retireAge0}`} value={money(deflYears(retireNW, retireYearsOut))}
           sub={`likely ${money(deflYears(retireLo, retireYearsOut))} – ${money(deflYears(retireHi, retireYearsOut))}`} tip={(() => {
           const yrs = retireAge0 - currentAge0;
           const dRet = deflYears(retireNW, retireYearsOut), dDelta = currentNW ? ((dRet - currentNW) / currentNW) * 100 : 0;
           return `Projected median net worth when ${retireWho}${yrs > 0 ? `, in ${yrs} year${yrs === 1 ? '' : 's'}` : ' (already reached)'}, ${unitLabel}: ${money(dRet - currentNW, { sign: true })} (${dDelta >= 0 ? '+' : MINUS}${Math.abs(Math.round(dDelta))}%) vs today. “Likely” is the 10th–90th percentile range: 1 in 10 ${histOn ? 'past starting years ends' : 'futures ends'} below it, 1 in 10 above.`;
         })()} />
+        )}
         <AnswerHeadTiles answers={answers} money={n => money(n)} endAge={A.endAge} earnerLabel={i => earners[i]?.label} />
         {/* Today's net worth against the pinned plan; opens the tracking detail. */}
         <TodayTile value={money(currentNW)} asOf={latest ? fmtDate(latest.date) : null} baseline={baseline} history={hist ?? null}
@@ -1875,7 +1908,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 {(editingEvent.type === 'recurring' || editingEvent.type === 'recurringEvery') && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <span style={{ fontSize: 13, color: 'var(--muted)' }}>Until age</span>
-                    <NumberInput value={editingEvent.untilAge ?? A.endAge} required={false} onCommit={n => updateEvent(editingEvent.id, { untilAge: n })} />
+                    <NumberInput value={editingEvent.untilAge ?? A.endAge} required={false}
+                      limit={n => limitUntilAge(n, editingEvent.age)} onCommit={n => updateEvent(editingEvent.id, { untilAge: n })} />
                   </div>
                 )}
               </>)}
