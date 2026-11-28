@@ -9,8 +9,8 @@
 // in it, or a stored copy will outlive the change.
 import { createHash } from 'crypto';
 import { getDb } from '../db/schema.js';
-import { getAllocation, type Allocation } from './allocation.js';
-import { getPerformance, type PerformanceData } from './performance.js';
+import { getAllocation, ALLOCATION_FORMAT, type Allocation } from './allocation.js';
+import { getPerformance, PERFORMANCE_FORMAT, type PerformanceData } from './performance.js';
 import { getFeeCheckup, type FeeCheckup } from './feeCheckup.js';
 import { getPref } from './prefs.js';
 import { listProviderCache, countProviderCache } from '../db/providerCache.js';
@@ -33,6 +33,8 @@ export function investmentFingerprint(): Fingerprint {
   const edits = digest([
     // A new build may compute (or shape) the answer differently.
     appVersion(),
+    // ...and so may a fix inside one build's line (a dev install, a branch).
+    ALLOCATION_FORMAT, PERFORMANCE_FORMAT,
     rows('SELECT id, name, custom_name, org_name, category, hidden FROM accounts ORDER BY id'),
     rows('SELECT symbol, asset_class FROM asset_class_overrides ORDER BY symbol'),
     rows('SELECT symbol, cost_basis FROM cost_basis_overrides ORDER BY symbol'),

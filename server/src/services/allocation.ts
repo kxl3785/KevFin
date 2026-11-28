@@ -129,6 +129,12 @@ export function bondRatings(funds: RatedBondFund[], totalBond: number): BondRati
     .sort((a, b) => RATING_ORDER.indexOf(a.name) - RATING_ORDER.indexOf(b.name));
 }
 export interface RealEstateLot { id: number; address: string; equity: number; excluded: boolean }
+// Bump when what getAllocation returns changes for the same inputs: it is in
+// the stored results' fingerprint (investmentResults.ts), so a copy stored by
+// an earlier build is recomputed rather than served.
+// 2: a described holding's sector follows its description; a fund's published
+//    weights that sum past 100% are scaled to its value.
+export const ALLOCATION_FORMAT = 2;
 export interface Allocation {
   total: number;
   holdings: HoldingRow[];
@@ -243,6 +249,19 @@ export function nonStockSplit(deepHoldings: Constituent[] | null, comp: FundComp
     return { stock: Math.max(0, 1 - bond - cash - other), bond, cash, other };
   }
   return comp;
+}
+
+// A fund's published holdings as shares of the fund that add to at most 100%.
+// Filings round, and count a few positions twice (a security and its
+// collateral), so the weights can sum past 1: QQQ's sum to 1.0028, which
+// counted an $8,000 position as $8,022 of stocks. Over 1, every weight is
+// scaled down alike, so the fund's opened holdings add to exactly its value in
+// every view (stocks, regions, asset classes, its bond / cash split). Under 1
+// the list is left as published: the stocks view keeps the gap as "beyond
+// published holdings", and the other views spread it in proportion. Pure.
+export function capAtWhole(list: Constituent[]): Constituent[] {
+  const sum = list.reduce((s, h) => s + h.percent, 0);
+  return sum > 1 ? list.map(h => ({ ...h, percent: h.percent / sum })) : list;
 }
 
 function addNonStock(map: Map<string, Map<string, number>>, split: FundComposition, label: string, value: number, names: { bond: string; cash: string; other: string }) {
@@ -453,7 +472,7 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
   await Promise.all(distinctSymbols.map(async s => {
     const [m, d] = await Promise.all([fetchSecurityMeta(s), fetchDeepConstituents(s).catch(() => null)]);
     metas.set(s, m);
-    deep.set(s, d);
+    deep.set(s, d && capAtWhole(d));
   }));
   for (const [key, mix] of mixes) {
     const { meta, holdings } = composeMix(mix, metas, deep);
@@ -581,12 +600,16 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
     const split = nonStockSplit(deepHoldings, comp);
     // The user's own description beats any guess from the holding's name.
     const described = !!holdingRow.profile?.length;
+    // What a name guess goes by: the holding's own symbol and name, or, for one
+    // described as a single ticker (QQQ described as "BND"), that ticker. A
+    // described mix has no one name; its split is known from its parts.
+    const [guessSym, guessName] = described && !mixes.has(r.metaSymbol) ? [r.metaSymbol, ''] : [r.displaySymbol, r.name];
     // Bond funds (by split, or by name when nothing is known) are non-equity
     // throughout — not a "diversified" stock remainder.
     const nonEquityFund = !r.isCrypto && meta?.quoteType !== 'EQUITY' && (split
       ? split.stock < 0.05
       : !deepHoldings && !meta?.sectorWeightings && !meta?.sector &&
-        ['Bonds', 'Commodities / Alternatives'].includes(fallbackSector(r.displaySymbol, r.name, false)));
+        ['Bonds', 'Commodities / Alternatives'].includes(fallbackSector(guessSym, guessName, false)));
     // A bond fund's split is all there is to know about it for these views.
     if (holdingRow.lookThrough === 'split' && nonEquityFund) holdingRow.lookThrough = 'full';
 
@@ -603,8 +626,16 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
     // the rest goes to Bonds / Cash / Commodities.
     if (r.isCrypto) {
       add(sectorMap, 'Crypto', label, r.value);
+    } else if (nonEquityFund && described && split) {
+      // A holding the user described (QQQ described as "BND") follows the
+      // description, as its asset classes, tax location and bond quality do:
+      // the described fund's own bond / cash / other split. Placing it by its
+      // own name put a bond fund under "Cash and other". The stock sliver a
+      // bond fund can carry (under 5%) has no sector of its own here.
+      addNonStock(sectorMap, split, label, r.value, { bond: 'Bonds', cash: 'Cash / Other', other: 'Commodities / Alternatives' });
+      if (split.stock > 0) add(sectorMap, 'Cash / Other', label, r.value * split.stock);
     } else if (nonEquityFund) {
-      add(sectorMap, fallbackSector(r.displaySymbol, r.name, false), label, r.value);
+      add(sectorMap, fallbackSector(guessSym, guessName, false), label, r.value);
     } else if (meta?.sectorWeightings) {
       const stockShare = split ? split.stock : 1;
       for (const [sector, w] of Object.entries(meta.sectorWeightings)) add(sectorMap, sector, label, r.value * stockShare * w);
@@ -614,7 +645,7 @@ export async function getAllocation(opts: { estimate?: boolean } = {}): Promise<
       add(sectorMap, meta.sector, label, r.value);
       if (direct) moveListedSectors(direct, label, r.value);
     } else {
-      add(sectorMap, fallbackSector(r.displaySymbol, r.name, r.isCrypto), label, r.value);
+      add(sectorMap, fallbackSector(guessSym, guessName, r.isCrypto), label, r.value);
     }
 
     // --- Stock look-through: full holdings if reachable, else Yahoo top-10 ---
