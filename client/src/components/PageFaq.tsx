@@ -177,7 +177,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
       items: [
         {
           q: 'How is the projection computed?',
-          a: `It runs a ${MONTE_CARLO_RUNS}-path Monte Carlo. Investment returns are sampled each year from your expected return ± volatility (a normal draw); income, spending, and real-estate growth are deterministic. The shaded band is the 10–90% range of outcomes and the line is the median.`,
+          a: `It runs a ${MONTE_CARLO_RUNS}-path Monte Carlo. Investment returns are sampled each year from your expected return ± volatility (a normal draw); income, spending, and real-estate growth are deterministic. Within each year, money that comes in or goes out is counted at mid-year: savings grow for half the year, that year’s pay, spending, taxes and withdrawals move, then savings grow for the other half. No year loses more than everything (−100%), and volatility above 60% is treated as 60%. Each year of the forecast is counted from today, so when today isn’t January 1 a year is named by the two calendar years it spans (for example 2026-27). The shaded band is the 10–90% range of outcomes and the line is the median.`,
         },
         {
           q: 'Are the dollar figures in today’s or future money?',
@@ -213,7 +213,11 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'What does the tax model leave out?',
-          a: 'State tax brackets (one flat state rate stands in), the alternative minimum tax, tax credits, itemised deductions, health-insurance (ACA) subsidies and estate tax. Interest and dividends earned inside the taxable account aren’t taxed year by year, and the filing status is single or married filing jointly only.',
+          a: 'State tax brackets (one flat state rate stands in), the alternative minimum tax, tax credits, itemised deductions, health-insurance (ACA) subsidies and estate tax. Interest and dividends earned inside the taxable account aren’t taxed year by year, half of every withdrawal from a taxable account is treated as gain whatever you paid for the investments, and the filing status is single or married filing jointly only.',
+        },
+        {
+          q: 'What else does the model simplify?',
+          a: 'HSA money is spent like any other account, with no tax and no penalty, whatever it pays for. Someone who retires before 60 pays the 10% early-withdrawal penalty on pre-tax money before any Roth money is touched, and Roth contributions (which could come out penalty-free) are not tracked separately. Yearly contribution limits are not enforced as the years go by: the contributions you set grow with inflation and are never checked against later years’ IRS limits. For a couple, required withdrawals and the early-withdrawal penalty follow the first person’s age.',
         },
         {
           q: 'What does the “Past markets” card show?',
