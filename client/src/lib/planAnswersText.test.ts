@@ -88,10 +88,10 @@ describe('tiles under a spending rule (AM-3 / AU-1 / XR-5)', () => {
     expect(answersNote(r)).toMatch(/aren’t shown/);
   });
 
-  it('guardrails: "safe starting spending", cut in bad years; no card guardrails', () => {
+  it('guardrails: "safe living spending to start", cut in bad years; no card guardrails', () => {
     const r = runToEnd(solvePlan(plan({ withdrawal: { ...DEFAULT_WITHDRAWAL_RULE, kind: 'guardrails' } }), DEFAULT_TARGETS, RUNS));
     const t = tilesOf(r);
-    expect(t.spend.label).toBe('Safe starting spending');
+    expect(t.spend.label).toBe('Safe living spending to start');
     expect(t.spend.sub).toContain('cut in bad years');
     expect(t.spend.tip).toContain('guardrails spending rule');
     expect(guardrailLines(r, money)).toEqual([]);
@@ -101,7 +101,8 @@ describe('tiles under a spending rule (AM-3 / AU-1 / XR-5)', () => {
   it('steady spending: no note, the original labels and guardrail lines', () => {
     const r = runToEnd(solvePlan(plan(), DEFAULT_TARGETS, RUNS));
     expect(answersNote(r)).toBeNull();
-    expect(tilesOf(r).spend.label).toBe('Safe yearly spending');
+    expect(tilesOf(r).spend.label).toBe('Safe living spending');
+    expect(tilesOf(r).spend.sub).toMatch(/^you plan \$[\d,]+ living$/);
     expect(guardrailLines(r, money).map(l => l.glyph)).toEqual(['▼', '▲']);
   });
 });

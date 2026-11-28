@@ -5,7 +5,6 @@ import {
   peopleShort, spendingShort, savingsShort, homeFamilyShort, ratesShort, retiresLabel,
 } from './forecastSummaries.ts';
 import { fmtMoney } from './format.ts';
-import { fmtMoneyShort } from './forecastDisplay.ts';
 
 const money = (n: number) => fmtMoney(n);
 const masked = () => '••••••';
@@ -87,18 +86,18 @@ describe('what-if', () => {
   it('states the combined effect on chance and retirement value', () => {
     expect(whatIfSentence({
       changes: ['retiring at 62 instead of 65'], chance: { plan: 100, now: 100 },
-      retire: { planAge: 65, planValue: 6.37e6, nowAge: 62, nowValue: 5.1e6 }, money: fmtMoneyShort,
-    })).toBe('Retiring at 62 instead of 65: chance stays 100%, and you’d have $5.1M at 62 instead of $6.37M at 65.');
+      retire: { planAge: 65, planValue: 6.37e6, nowAge: 62, nowValue: 5.1e6 }, money,
+    })).toBe('Retiring at 62 instead of 65: chance stays 100%, and you’d have $5,100,000 at 62 instead of $6,370,000 at 65.');
     expect(whatIfSentence({
       changes: ['spending 20% more ($23,270 a year)', 'a 6% return instead of 7%'], chance: { plan: 92, now: 81 },
-      retire: { planAge: 65, planValue: 6.37e6, nowAge: 65, nowValue: 5.9e6 }, money: fmtMoneyShort,
-    })).toBe('Spending 20% more ($23,270 a year) and a 6% return instead of 7%: chance falls from 92% to 81%, and you’d have $5.9M at retirement instead of $6.37M.');
+      retire: { planAge: 65, planValue: 6.37e6, nowAge: 65, nowValue: 5.9e6 }, money,
+    })).toBe('Spending 20% more ($23,270 a year) and a 6% return instead of 7%: chance falls from 92% to 81%, and you’d have $5,900,000 at retirement instead of $6,370,000.');
   });
   it('says when the retirement value barely moves', () => {
     expect(whatIfSentence({
       changes: ['saving $1,000 more a year'], chance: { plan: 80, now: 82 },
-      retire: { planAge: 65, planValue: 1e6, nowAge: 65, nowValue: 1.002e6 }, money: fmtMoneyShort,
-    })).toBe('Saving $1,000 more a year: chance rises from 80% to 82%, and you’d have about the same $1M at retirement.');
+      retire: { planAge: 65, planValue: 1e6, nowAge: 65, nowValue: 1.002e6 }, money,
+    })).toBe('Saving $1,000 more a year: chance rises from 80% to 82%, and you’d have about the same $1,002,000 at retirement.');
   });
   it('is null when nothing is moved', () => {
     expect(whatIfSentence({ changes: [], chance: { plan: 1, now: 1 }, retire: { planAge: 1, planValue: 1, nowAge: 1, nowValue: 1 }, money })).toBeNull();

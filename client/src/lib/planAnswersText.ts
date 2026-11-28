@@ -43,14 +43,14 @@ export function answerTiles(r: PlanAnswersResult, ctx: {
   const ss = r.safeSpending;
   tiles.push({
     key: 'spend',
-    label: guard ? 'Safe starting spending' : 'Safe yearly spending',
+    label: guard ? 'Safe living spending to start' : 'Safe living spending',
     value: ss.status === 'ok' ? money(ss.amount) : ss.status === 'unbounded' ? 'No limit found' : 'None',
-    sub: ss.status === 'ok' ? `you plan ${money(r.current.spending)}${guard ? ' · cut in bad years' : ''}`
+    sub: ss.status === 'ok' ? `you plan ${money(r.current.spending)} living${guard ? ' · cut in bad years' : ''}`
       : ss.status === 'unbounded' ? 'the plan holds at any everyday spending tried'
       : `fixed costs alone fall short of ${pct(t.target)}`,
     tip: guard
-      ? `The most everyday spending a year to start retirement with (your Annual spending figure, in $${SPEND_STEP} steps) at which at least ${pct(t.target)} of simulated futures never run out.${ruleTip} Housing, college, kids yet to come and life events stay as entered.`
-      : `The most everyday spending a year (your Annual spending figure, in $${SPEND_STEP} steps) at which at least ${pct(t.target)} of simulated futures never run out. Housing, college, kids yet to come and life events stay as entered. The technical name is a safe withdrawal amount at a ${pct(t.target)} success rate.`,
+      ? `The most living spending a year to start retirement with (your Annual spending figure, without housing, in $${SPEND_STEP} steps) at which at least ${pct(t.target)} of simulated futures never run out.${ruleTip} Housing, college, kids yet to come and life events stay as entered.`
+      : `The most living spending a year (your Annual spending figure, without housing, in $${SPEND_STEP} steps) at which at least ${pct(t.target)} of simulated futures never run out. Housing, college, kids yet to come and life events stay as entered. The technical name is a safe withdrawal amount at a ${pct(t.target)} success rate.`,
   });
 
   const er = r.earliestRetirement;

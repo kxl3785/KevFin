@@ -119,8 +119,8 @@ export function leverPhrases(l: {
 }
 
 // The combined effect of the moved sliders on the headline numbers, e.g.
-// "Retiring at 62 instead of 65: chance stays 100%, and you'd have $5.1M at 62
-// instead of $6.37M at 65." Null when nothing is moved.
+// "Retiring at 62 instead of 65: chance stays 100%, and you'd have $5,100,000 at
+// 62 instead of $6,370,000 at 65." Null when nothing is moved.
 export function whatIfSentence(p: {
   changes: string[];
   chance: { plan: number; now: number };

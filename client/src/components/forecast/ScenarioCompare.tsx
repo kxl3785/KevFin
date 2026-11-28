@@ -73,8 +73,8 @@ export function ScenarioTable({ scn, money }: { scn: ScenariosApi; money: (n: nu
             <tbody>
               <tr>
                 <th scope="row">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>Safe yearly spending
-                    <Tip label="About safe yearly spending" text={`The most everyday spending (in $500 steps) that keeps at least ${target} of simulated futures from running out.${anyRule ? ' With a guardrails spending rule it is a starting amount the rule cuts in bad years; with a share-of-savings rule it doesn’t apply, because savings never run out on everyday spending.' : ''}`} />
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>Safe living spending
+                    <Tip label="About safe living spending" text={`The most living spending (without housing) (in $500 steps) that keeps at least ${target} of simulated futures from running out.${anyRule ? ' With a guardrails spending rule it is a starting amount the rule cuts in bad years; with a share-of-savings rule it doesn’t apply, because savings never run out on everyday spending.' : ''}`} />
                   </span>
                 </th>
                 {cols.map(c => <td key={c.id}>{spendText(c.row)}</td>)}

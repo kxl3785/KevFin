@@ -3,7 +3,8 @@ import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Respon
 import { monthTicks, type PlanVsActual as PlanVsActualData, type TrackStatus } from '../../lib/planTrack.ts';
 import { fmtDate } from '../../lib/format.ts';
 import { ChartTip, tipProps } from '../ChartTooltip.tsx';
-import { axisScale, fmtAxisMoney } from '../../lib/axis.ts';
+import { axisScale } from '../../lib/axis.ts';
+import { fmtAxisMoneyAt } from '../../lib/forecastDisplay.ts';
 
 // Plan versus actual: recorded net worth since the forecast was pinned (📌),
 // drawn over the median and likely range that pin projected, with the sentence
@@ -80,7 +81,7 @@ export default function PlanVsActual({ data, status, money, privacy }: {
             tick={{ fill: 'var(--muted)', fontSize: 12 }} tickLine={false} axisLine={false} minTickGap={24} />
           <YAxis tick={{ fill: 'var(--muted)', fontSize: 12 }} tickLine={false} axisLine={false} width={privacy ? 20 : 56}
             domain={yScale ? yScale.domain : ['auto', 'auto']} ticks={yScale?.ticks} allowDataOverflow={!!yScale}
-            tickFormatter={(v: number) => (privacy ? '' : fmtAxisMoney(v, yScale?.step))} />
+            tickFormatter={(v: number) => (privacy ? '' : (yScale ? fmtAxisMoneyAt(v, yScale.step, Math.max(...yScale.ticks.map(Math.abs))) : fmtAxisMoneyAt(v, 1, v)))} />
           {/* Blurred in privacy mode, and `money` is the page's masking formatter. */}
           <Tooltip {...tipProps('line')} content={p => {
             const r: Row | undefined = p.active ? p.payload?.[0]?.payload : undefined;

@@ -37,7 +37,7 @@ export const HEADLINE_ANSWERS: AnswerTile['key'][] = ['spend', 'retire', 'indepe
 // Shorter labels than the card's, to fit six tiles across; the "i" on each says
 // exactly what the figure is.
 const SHORT_LABELS: Record<AnswerTile['key'], string> = {
-  spend: 'Safe yearly spending', retire: 'Earliest retirement', independence: 'Enough to stop working', coast: 'Enough to stop saving',
+  spend: 'Safe living spending', retire: 'Earliest retirement', independence: 'Enough to stop working', coast: 'Enough to stop saving',
 };
 
 // The answer tiles, with a loading state while the first solve runs (and the

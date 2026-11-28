@@ -18,8 +18,7 @@ import MilestoneLane, { type LaneMark } from '../components/forecast/MilestoneLa
 import BaselineMenu from '../components/forecast/BaselineMenu.tsx';
 import YearTable from '../components/forecast/YearTable.tsx';
 import { FitTip } from '../components/forecast/FitTip.tsx';
-import { capYAxis, fmtMoneyShort } from '../lib/forecastDisplay.ts';
-import { fmtAxisMoney } from '../lib/axis.ts';
+import { capYAxis, fmtAxisMoneyAt } from '../lib/forecastDisplay.ts';
 import { ChartTip, tipProps } from '../components/ChartTooltip.tsx';
 import { earnerSummary, ssSummary, spendingSummary, savingsSummary, homeSummary, familySummary, assumptionsSummary, leverPhrases, whatIfSentence,
   peopleShort, spendingShort, savingsShort, homeFamilyShort, ratesShort, retiresLabel } from '../lib/forecastSummaries.ts';
@@ -1255,7 +1254,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     }, n => (privacy ? '••••••' : fmtMoney(n))),
     chance: { plan: planSim.successPct, now: sim.successPct },
     retire: { planAge: planRetireAge, planValue: planRetireValue, nowAge: retireAge0, nowValue: deflYears(retireNW, retireYearsOut) },
-    money: n => (privacy ? '•••' : fmtMoneyShort(n)),
+    money: n => money(n),
   }) : null;
   // The first year's spending as the forecast spends it: everyday living plus
   // housing, from the plan's own simulation (so it matches the table's first row).
@@ -1553,7 +1552,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         } />
       </section>
       <p className="fc-kpi-line">
-        Median path: <strong>{moneyM(currentNW)} today → {moneyM(deflYears(futureNW, finalYearsOut))} at {A.endAge}</strong>, {unitLabel}.
+        Median path: <strong>{money(currentNW)} today → {money(deflYears(futureNW, finalYearsOut))} at {A.endAge}</strong>, {unitLabel}.
         {sim.successPct < 90 && ' Try retiring later or spending less with the What-if sliders.'}
         {anyLever && <span style={{ color: 'var(--accent)' }}> Includes your what-if changes.</span>}
       </p>
@@ -1644,7 +1643,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                     </g>
                   )} />
                 <YAxis tick={{ fill: 'var(--muted)', fontSize: 11 }} tickLine={false} axisLine={false} width={52}
-                  tickFormatter={yCap && yCap.ticks.length > 1 ? (v: number) => (privacy ? '•••' : fmtAxisMoney(v, yCap.ticks[1] - yCap.ticks[0])) : moneyM}
+                  tickFormatter={yCap && yCap.ticks.length > 1 ? (v: number) => (privacy ? '•••' : fmtAxisMoneyAt(v, yCap.ticks[1] - yCap.ticks[0], Math.max(...yCap.ticks.map(Math.abs)))) : moneyM}
                   {...(yCap ? { domain: yCap.domain, ticks: yCap.ticks, allowDataOverflow: true } : {})} />
                 <Tooltip {...tipProps('line')} content={p => (
                   <ForecastTooltip active={p.active} payload={p.payload} viewBox={p.viewBox} tab={tab} yearNow={yearNow} currentAge0={currentAge0}
@@ -1861,7 +1860,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             <Lever id="fc-lever-retire" label="Retire at" valueText={String(leverRetire)} min={leverRetireMin} max={leverRetireMax} step={1}
               value={leverRetire} onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, retireAge: n }))} active={retireLeverOn} />
             <Lever id="fc-lever-spend" min={-50} max={50} step={5} value={leverSpendPct}
-              label={`Spending${leverSpendPct ? ` ${leverSpendPct > 0 ? '+' : '−'}${Math.abs(leverSpendPct)}%` : ''}`}
+              label={`Living spending${leverSpendPct ? ` ${leverSpendPct > 0 ? '+' : '−'}${Math.abs(leverSpendPct)}%` : ''}`}
               valueText={`${moneyM(A.annualSpending * spendingAdjust)}/yr`}
               onChange={n => setSpendingAdjust(1 + n / 100)} active={spendLeverOn} />
             <Lever id="fc-lever-save" label="Extra saving" min={0} max={50000} step={1000} value={levers.extraSave}
@@ -1932,7 +1931,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             {hasProjection && projection && (
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 2 }}>
                 <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                  Your {projection.monthsAnalyzed}-month average: {money(projection.avgMonthlySpending * 12)}/yr spending · {money(projection.avgMonthlyIncome * 12)}/yr income
+                  Your {projection.monthsAnalyzed}-month average: {money(projection.avgMonthlySpending * 12)} a year spending · {money(projection.avgMonthlyIncome * 12)} a year income
                 </span>
                 <button className="btn-ghost btn-sm" style={{ marginLeft: 'auto' }}
                   onClick={() => {
@@ -2219,7 +2218,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                       const yearsToIndep = kidIndependentAge - k;
                       return yearsToIndep <= 0
                         ? <p key={idx} style={{ fontSize: 12, color: 'var(--muted)' }}>🧒 age {k}: already independent — no spending effect</p>
-                        : <p key={idx} style={{ fontSize: 12, color: 'var(--text)' }}>🧒 age {k}: independent in {yearsToIndep}y → spending <strong>−{money(costPerKid)}/yr</strong> after</p>;
+                        : <p key={idx} style={{ fontSize: 12, color: 'var(--text)' }}>🧒 age {k}: independent in {yearsToIndep}y → spending <strong>{money(-costPerKid)} a year</strong> after</p>;
                     })}
                   </div>
                 </>)}
