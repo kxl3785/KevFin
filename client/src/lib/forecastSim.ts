@@ -35,10 +35,40 @@ const RMD_DIVISORS: Record<number, number> = {
   109: 3.7, 110: 3.5, 111: 3.4, 112: 3.3, 113: 3.1, 114: 3.0, 115: 2.9, 116: 2.8, 117: 2.7,
   118: 2.5, 119: 2.3, 120: 2.0,
 };
-// Fraction of the pre-tax balance that must be withdrawn at `age`. Kicks in at 73.
-export function rmdFactor(age: number) {
-  if (age < 73) return 0;
+// Age at which required withdrawals begin, by birth year (SECURE 2.0): 73 for
+// people born 1951–1959, 75 for 1960 or later. Anyone born 1950 or earlier is
+// already past it today (72 under the older rule), so the exact age no longer
+// matters for them.
+export function rmdStartAge(birthYear: number): number {
+  if (!Number.isFinite(birthYear)) return 75;
+  if (birthYear >= 1960) return 75;
+  if (birthYear >= 1951) return 73;
+  return 72;
+}
+// Birth year from the plan's start year and the age the person is in it. Someone
+// 66 in 2026 was born late 1959 or in 1960; the later year is taken, which is the
+// one that holds for most of the year's birthdays.
+export const birthYearFor = (yearNow: number, ageNow: number) => yearNow - ageNow;
+// Fraction of the pre-tax balance that must be withdrawn at `age` for someone whose
+// withdrawals begin at `startAge` (rmdStartAge). The rule divides the balance at
+// the END of the previous year by the divisor for this year's age.
+export function rmdFactor(age: number, startAge: number) {
+  if (age < startAge) return 0;
   return 1 / (RMD_DIVISORS[Math.min(120, Math.floor(age))] ?? 2.0);
+}
+// Shared default period for a "repeat purchase every N years" event that has no
+// period saved (the preset and a type change used to leave it unset). The editor
+// shows the same number, so the model and the editor can never disagree.
+export const DEFAULT_REPEAT_EVERY_YEARS = 5;
+export function repeatEveryYears(e: { everyYears?: number }): number {
+  const n = e.everyYears;
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.max(1, Math.round(n)) : DEFAULT_REPEAT_EVERY_YEARS;
+}
+// Does a repeat purchase land at `age0`? Every period from its start age to its
+// end age (the plan's end when unset), both inclusive.
+export function repeatHitsAt(e: SimEvent, age0: number, endAge: number): boolean {
+  return e.type === 'recurringEvery' && age0 >= e.age && age0 <= (e.untilAge ?? endAge)
+    && (age0 - e.age) % repeatEveryYears(e) === 0;
 }
 
 // Seed for Monte Carlo run `s`. Hashing the run index (murmur3 finalizer) gives each
@@ -406,9 +436,7 @@ export function runForecastSim(input: SimInput): SimResult {
   const kidDrop = (i: number) => kidAges.reduce((s, k) => s + (k < kidIndependentAge && k + i >= kidIndependentAge ? costPerKid : 0), 0);
   const recurringAt = (age0: number) => events.filter(e => e.type === 'recurring' && age0 >= e.age && age0 <= (e.untilAge ?? A.endAge)).reduce((t, e) => t + e.amount, 0);
   // Repeat purchases: hit every `everyYears` from `age` to `untilAge` (e.g. a car).
-  const repeatAt = (age0: number) => events.filter(e => e.type === 'recurringEvery' && (e.everyYears ?? 0) > 0
-    && age0 >= e.age && age0 <= (e.untilAge ?? A.endAge) && (age0 - e.age) % (e.everyYears as number) === 0)
-    .reduce((t, e) => t + e.amount, 0);
+  const repeatAt = (age0: number) => events.filter(e => repeatHitsAt(e, age0, A.endAge)).reduce((t, e) => t + e.amount, 0);
   // One-off costs / big purchases land in the single year they occur. Sales
   // (isSale) are one-off cash inflows (a windfall) rather than costs.
   const oneTimeAt = (age0: number) => events.filter(e => e.type === 'oneTime' && !e.isSale && e.age === age0).reduce((t, e) => t + e.amount, 0);
@@ -445,16 +473,25 @@ export function runForecastSim(input: SimInput): SimResult {
   })() : null;
 
   // --- Manual assets/liabilities (deterministic, fixed-rate) -----------------
-  // Each entry compounds at its own rate, independent of the market. We precompute
-  // two end-of-year trajectories (no drawdown baked in): the net signed value
-  // (assets − liabilities), which feeds net worth, and the spendable ceiling
-  // (positive entries only), which a retiree can draw against. Drawdowns are
-  // tracked per-run as a cumulative tap, mirroring the real-estate model.
+  // Each entry compounds at its own rate, independent of the market.
+  //   - Liabilities (negative entries) are never drawn against, so their path is
+  //     fixed: value × (1 + rate)^(i + 1) at the end of year i, precomputed once.
+  //   - Assets (positive entries) are real balances kept per run (see the sleeve
+  //     helpers in runPath): each grows at its own rate every year, a withdrawal
+  //     reduces it, and what was withdrawn stops earning. An emptied entry stays
+  //     at zero. With several entries the lowest rate is drawn first (the money
+  //     earning the least goes first), ties in their listed order.
   const manual = input.manualAssets ?? [];
-  const manualNetByYear = Array.from({ length: years }, (_, i) =>
-    manual.reduce((t, m) => t + m.value * Math.pow(1 + m.rate, i + 1), 0));
-  const manualSpendableByYear = Array.from({ length: years }, (_, i) =>
-    manual.reduce((t, m) => t + (m.value > 0 ? m.value * Math.pow(1 + m.rate, i + 1) : 0), 0));
+  const manualLiabByYear = Array.from({ length: years }, (_, i) =>
+    manual.reduce((t, m) => t + (m.value > 0 ? 0 : m.value * Math.pow(1 + m.rate, i + 1)), 0));
+  const sleeve = manual.filter(m => m.value > 0)
+    .map((m, k) => ({ ...m, k })).sort((a, b) => a.rate - b.rate || a.k - b.k);
+  const sleeveN = sleeve.length;
+  const sleeveStart = Float64Array.from(sleeve, m => m.value);
+  const sleeveGrowth = Float64Array.from(sleeve, m => 1 + m.rate);
+  // One buffer reused by every run (runs are sequential), reset at each run's start,
+  // so the Monte Carlo loop allocates nothing for it.
+  const sleeveBal = new Float64Array(sleeveN);
 
   // Flexible spending (what a spending rule may trim or raise): the everyday
   // spending less the cost of kids who are dependent today — kids, college,
@@ -570,7 +607,14 @@ export function runForecastSim(input: SimInput): SimResult {
         penaltyRate: age0 < 60 ? 0.10 : 0,
       };
     }
-    return { bx, f, age0, net, anyWorking, pretaxAdd: preN, employerAdd: employerN, rothAdd: rothN, hsaAdd: hsaN, c529Add: c529N, taxableAdd: taxN, collegeNom, oneTimeN, windfallN, grossN, ssN, spendN, livingN, flexN, housingOutflow, housingIncome };
+    // A required withdrawal divides LAST year-end's balance, which sits one year of
+    // inflation behind this year's prices. Monte Carlo: that year is the plan's, so
+    // the factor is 1. Replayed history: the year's actual inflation differs from the
+    // plan's, so last year-end's balance is restated by the ratio, keeping the real
+    // withdrawal (and its real tax) independent of the replayed inflation, the same
+    // rule the flows and tax tables follow above.
+    const rmdScale = hist ? hist.F[i + 1] / Math.max(1e-9, hist.F[i] * (1 + infl)) : 1;
+    return { bx, f, age0, net, anyWorking, rmdScale, pretaxAdd: preN, employerAdd: employerN, rothAdd: rothN, hsaAdd: hsaN, c529Add: c529N, taxableAdd: taxN, collegeNom, oneTimeN, windfallN, grossN, ssN, spendN, livingN, flexN, housingOutflow, housingIncome };
   });
   const yr = makeYears(null);
 
@@ -582,11 +626,32 @@ export function runForecastSim(input: SimInput): SimResult {
   // restates that year's balances at the plan's inflation for the bands.
   type YearFlows = ReturnType<typeof makeYears>[number];
   const rule = input.withdrawal && input.withdrawal.kind !== 'fixed' ? input.withdrawal : null;
-  const runPath = (yrs: YearFlows[], nextReturn: (age0: number) => number, balDefl: (i: number) => number, toPlan: ((i: number) => number) | null) => {
+  // Required withdrawal for the year: last year-end's pre-tax balance ÷ this age's
+  // divisor, from the start age the primary earner's birth year sets (73 or 75).
+  // Never more than is in the account now (after a fall in markets). Earner 0's
+  // age stands for the household's pre-tax pool, as it does for the early penalty.
+  const rmdStart = rmdStartAge(birthYearFor(yearNow, currentAge0));
+  const requiredDraw = (age0: number, prevEnd: number, now: number) => {
+    const f = rmdFactor(age0, rmdStart);
+    return f > 0 && prevEnd > 0 && now > 0 ? Math.min(now, prevEnd * f) : 0;
+  };
+  const runPath =(yrs: YearFlows[], nextReturn: (age0: number) => number, balDefl: (i: number) => number, toPlan: ((i: number) => number) | null) => {
     let taxable = pools0.taxable, pretax = pools0.pretax, roth = pools0.roth, hsa = pools0.hsa, c529 = pools0.college;
     // Legacy path grows `re` each year from baseRE; modeled path reads deterministic
     // equity from reYears and tracks a per-run cumulative tap (last-resort drawdown).
-    let re = baseRE, tappedCum = 0, manualTapped = 0, solvent = true;
+    let re = baseRE, tappedCum = 0, solvent = true;
+    // Fixed-rate sleeve (positive manual entries): this run's balances.
+    sleeveBal.set(sleeveStart);
+    const sleeveTotal = () => { let s = 0; for (let j = 0; j < sleeveN; j++) s += sleeveBal[j]; return s; };
+    // Draw up to `need` from the sleeve, lowest rate first; returns what was drawn.
+    const sleeveDraw = (need: number) => {
+      let drawn = 0;
+      for (let j = 0; j < sleeveN && need - drawn > 0; j++) {
+        const t = Math.min(sleeveBal[j], need - drawn);
+        if (t > 0) { sleeveBal[j] -= t; drawn += t; }
+      }
+      return drawn;
+    };
     const magiHist: number[] = [], recs: SimTaxYear[] = [];
     let lifeN = 0, lifeR = 0;
     const nwRow: number[] = [], invRow: number[] = [];
@@ -596,7 +661,11 @@ export function runForecastSim(input: SimInput): SimResult {
     for (let i = 0; i < years; i++) {
       const d = yrs[i];
       const g = 1 + nextReturn(d.age0);
+      // The pre-tax balance at the end of last year, before this year's growth:
+      // what a required withdrawal divides (see rmdFactor).
+      const pretaxPrevEnd = pretax;
       taxable *= g; pretax *= g; roth *= g; hsa *= g; c529 *= g;
+      for (let j = 0; j < sleeveN; j++) sleeveBal[j] *= sleeveGrowth[j];
       let reEquity: number;
       if (reYears) reEquity = Math.max(0, reYears[i].equity - tappedCum);
       else { re *= (1 + A.realEstateGrowth); reEquity = re; }
@@ -613,7 +682,7 @@ export function runForecastSim(input: SimInput): SimResult {
         let spend = d.flexN;
         if (rule) {
           const savings = Math.max(0, taxable) + Math.max(0, pretax) + Math.max(0, roth) + Math.max(0, hsa)
-            + Math.max(0, manualSpendableByYear[i] - manualTapped);
+            + sleeveTotal();
           const step = stepWithdrawalRule(rule, ruleState, d.flexN, savings);
           ruleState = step.state; spend = step.spend; ruleDelta = d.flexN - spend;
         }
@@ -627,7 +696,8 @@ export function runForecastSim(input: SimInput): SimResult {
 
       if (!d.bx) {
         // Required Minimum Distributions out of pre-tax (forced, taxed, to taxable).
-        if (d.age0 >= 73 && pretax > 0) { const rmd = pretax * rmdFactor(d.age0); pretax -= rmd; taxable += rmd * (1 - A.retireTaxRate); }
+        const rmd = requiredDraw(d.age0, pretaxPrevEnd * d.rmdScale, pretax);
+        if (rmd > 0) { pretax -= rmd; taxable += rmd * (1 - A.retireTaxRate); }
 
         // College: 529 first, then add the remainder to this year's cash need.
         let net = rule ? d.net + ruleDelta : d.net;
@@ -646,8 +716,7 @@ export function runForecastSim(input: SimInput): SimResult {
           const drawTaxed = (bal: number, rate: number) => { const grossNeed = need / (1 - rate); const t = Math.min(bal, grossNeed); need -= t * (1 - rate); return bal - t; };
           const penalty = d.age0 < 60 ? 0.10 : 0; // ~59½ early-withdrawal penalty
           // Cash-like manual assets (bonds/CDs/cash) come first — most liquid, untaxed.
-          const manualAvail = Math.max(0, manualSpendableByYear[i] - manualTapped);
-          if (manualAvail > 0) { const t = Math.min(manualAvail, need); need -= t; manualTapped += t; }
+          if (sleeveN > 0 && need > 0) need -= sleeveDraw(need);
           taxable = drawFlat(taxable);
           if (!hsaLast && need > 0) hsa = drawFlat(hsa); // tax-free, used before pre-tax
           if (need > 0) pretax = drawTaxed(pretax, A.retireTaxRate + penalty);
@@ -670,8 +739,8 @@ export function runForecastSim(input: SimInput): SimResult {
         const bxy = d.bx, tp = bxy.tp, hh = bxy.hh;
         // Required distribution: the whole amount lands as cash; its tax is part
         // of this year's bill below.
-        let rmd = 0;
-        if (d.age0 >= 73 && pretax > 0) { rmd = pretax * rmdFactor(d.age0); pretax -= rmd; }
+        const rmd = requiredDraw(d.age0, pretaxPrevEnd * d.rmdScale, pretax);
+        if (rmd > 0) pretax -= rmd;
         let cash = rule ? bxy.netPre + rmd + ruleDelta : bxy.netPre + rmd;
         // College: 529 first, then the remainder is a cash need.
         if (d.collegeNom > 0) { const fromC529 = Math.min(c529, d.collegeNom); c529 -= fromC529; cash -= (d.collegeNom - fromC529); }
@@ -703,8 +772,7 @@ export function runForecastSim(input: SimInput): SimResult {
           if (cash > -0.005) break;
           let need = -cash, fromTaxable = 0, fromPretax = 0;
           const take = (bal: number) => Math.min(Math.max(0, bal), need);
-          const manualAvail = Math.max(0, manualSpendableByYear[i] - manualTapped);
-          if (manualAvail > 0) { const t = Math.min(manualAvail, need); need -= t; manualTapped += t; }
+          if (sleeveN > 0 && need > 0) need -= sleeveDraw(need);
           { const t = take(taxable); taxable -= t; need -= t; fromTaxable = t; }
           if (!hsaLast && need > 0) { const t = take(hsa); hsa -= t; need -= t; }
           if (need > 0) { const t = take(pretax); pretax -= t; need -= t; fromPretax = t; }
@@ -794,9 +862,9 @@ export function runForecastSim(input: SimInput): SimResult {
         });
       }
 
-      // Manual sleeve: its net value (assets − liabilities) less what's been tapped.
-      // Added raw — a net-liability position legitimately drags net worth negative.
-      const manualNet = manualNetByYear[i] - manualTapped;
+      // Manual sleeve: what is left in its assets less its liabilities. Added raw:
+      // a net-liability position legitimately drags net worth negative.
+      const manualNet = (sleeveN > 0 ? sleeveTotal() : 0) + manualLiabByYear[i];
       const inv = Math.max(0, taxable) + Math.max(0, pretax) + Math.max(0, roth) + Math.max(0, hsa) + Math.max(0, c529) + manualNet;
       if (wasSolvent && !solvent) ranOutAge = d.age0;
       if (toPlan) { const k = toPlan(i); nwRow.push((inv + reEquity) * k); invRow.push(inv * k); }
@@ -981,8 +1049,7 @@ export function backcastHistory(input: SimInput, startAge: number): SimBand[] {
   const r = A.investReturn;
 
   const recurringAt = (age0: number) => events.filter(e => e.type === 'recurring' && age0 >= e.age && age0 <= (e.untilAge ?? A.endAge)).reduce((t, e) => t + e.amount, 0);
-  const repeatAt = (age0: number) => events.filter(e => e.type === 'recurringEvery' && (e.everyYears ?? 0) > 0
-    && age0 >= e.age && age0 <= (e.untilAge ?? A.endAge) && (age0 - e.age) % (e.everyYears as number) === 0).reduce((t, e) => t + e.amount, 0);
+  const repeatAt = (age0: number) => events.filter(e => repeatHitsAt(e, age0, A.endAge)).reduce((t, e) => t + e.amount, 0);
   const oneTimeAt = (age0: number) => events.filter(e => e.type === 'oneTime' && !e.isSale && e.age === age0).reduce((t, e) => t + e.amount, 0);
   const oneTimeSaleAt = (age0: number) => events.filter(e => e.type === 'oneTime' && e.isSale && e.age === age0).reduce((t, e) => t + e.amount, 0);
   const kidDrop = (i: number) => kidAges.reduce((s, k) => s + (k < kidIndependentAge && k + i >= kidIndependentAge ? costPerKid : 0), 0);

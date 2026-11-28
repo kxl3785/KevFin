@@ -185,7 +185,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'Where do the default income & spending come from?',
-          a: 'They’re seeded once from a trailing average of your real transaction data (more stable than a single month). Under You, “Use my averages” re-applies them, and Spending breakdown can set inflation to your observed spending trend.',
+          a: 'They’re seeded once from a trailing average of your real transaction data (more stable than a single month). Deposits are take-home pay, so income is estimated as the gross pay that leaves that much after the plan’s own tax for this year; pre-tax payroll deductions such as 401(k) contributions can’t be seen in deposits, so enter your gross pay if you know it. Under Spending, “Use my averages” re-applies them, and Spending breakdown can set inflation to your observed spending trend.',
         },
         {
           q: 'How are kids modeled?',

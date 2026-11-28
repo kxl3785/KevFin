@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  runForecastSim, completeHistoricalStarts, backcastHistory, rmdFactor, runSeed, mulberry32, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, restateFlow,
-  type SimInput, type SimRealEstate,
+  runForecastSim, completeHistoricalStarts, backcastHistory, rmdFactor, rmdStartAge, birthYearFor, repeatEveryYears, DEFAULT_REPEAT_EVERY_YEARS, runSeed, mulberry32, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, restateFlow,
+  type SimInput, type SimRealEstate, type SimResult,
 } from './forecastSim.ts';
 import { monthlyMortgagePayment, amortizeYear } from './mortgage.ts';
 import { HISTORICAL_RETURNS, type HistoricalYear } from './historicalReturns.ts';
@@ -486,14 +486,14 @@ describe('runForecastSim', () => {
   });
 
   describe('RMD divisors', () => {
-    it('is zero before 73 and follows the IRS Uniform Lifetime Table after', () => {
-      expect(rmdFactor(72)).toBe(0);
-      expect(rmdFactor(73)).toBeCloseTo(1 / 26.5, 10);
-      expect(rmdFactor(75)).toBeCloseTo(1 / 24.6, 10);
-      expect(rmdFactor(90)).toBeCloseTo(1 / 12.2, 10);
-      expect(rmdFactor(100)).toBeCloseTo(1 / 6.4, 10);
-      expect(rmdFactor(120)).toBeCloseTo(1 / 2.0, 10);
-      expect(rmdFactor(130)).toBeCloseTo(1 / 2.0, 10); // clamped
+    it('is zero before the start age and follows the IRS Uniform Lifetime Table after', () => {
+      expect(rmdFactor(72, 73)).toBe(0);
+      expect(rmdFactor(73, 73)).toBeCloseTo(1 / 26.5, 10);
+      expect(rmdFactor(75, 73)).toBeCloseTo(1 / 24.6, 10);
+      expect(rmdFactor(90, 73)).toBeCloseTo(1 / 12.2, 10);
+      expect(rmdFactor(100, 73)).toBeCloseTo(1 / 6.4, 10);
+      expect(rmdFactor(120, 73)).toBeCloseTo(1 / 2.0, 10);
+      expect(rmdFactor(130, 73)).toBeCloseTo(1 / 2.0, 10); // clamped
     });
   });
 
@@ -1150,5 +1150,136 @@ describe('spending-rule cut bookkeeping', () => {
     expect(s.deepestCut).toBe(0.1);
     expect(s.deepestCut >= 0.1).toBe(true);
     expect(s.endInvReal).toBeCloseTo(665000 - 45000, 6);
+  });
+});
+
+// --- Sanity-test fixes (v1.32) -------------------------------------------------
+// The fixed-rate sleeve as real balances, required withdrawals by birth year on
+// last year-end's balance, and the repeat-purchase default. Each runs in both
+// branches of the year loop (flat and bracket tax), with one deterministic run.
+describe('fixed-rate manual assets are real balances', () => {
+  const MODES: [string, SimInput['tax']][] = [['flat', undefined], ['brackets', { mode: 'brackets', filing: 'single', stateRate: 0, conversions: null }]];
+  // Retired, nothing in the market pools, no everyday spending: the only cash need
+  // is the one-time cost at 40, so the sleeve alone pays it.
+  const sleeveRun = (manualAssets: SimInput['manualAssets'], cost: number, tax: SimInput['tax']) => runForecastSim(baseInput({
+    A: { ...baseInput().A, endAge: 55, investReturn: 0 },
+    pools0: { taxable: 0, pretax: 0, roth: 0, hsa: 0, college: 0 },
+    events: cost > 0 ? [{ type: 'oneTime', age: 40, amount: cost }] : [],
+    manualAssets, runs: 1, ...(tax ? { tax } : {}),
+  }));
+
+  for (const [mode, tax] of MODES) {
+    describe(mode, () => {
+      it('an untouched entry equals value × (1 + rate)^n', () => {
+        const r = sleeveRun([{ value: 25000, rate: 0.06 }], 0, tax);
+        r.bands.forEach((b, i) => expect(b.invP50).toBeCloseTo(25000 * Math.pow(1.06, i + 1), 6));
+      });
+
+      it('once emptied it stays at zero for the rest of the run', () => {
+        // 25,000 grows to 26,500 in the first year and a 40,000 cost takes all of it.
+        // (Before: the ceiling kept compounding at 6%, so 1,590 reappeared the next
+        // year and 21,000+ by 55.)
+        const r = sleeveRun([{ value: 25000, rate: 0.06 }], 40000, tax);
+        expect(r.successPct).toBe(0);
+        r.bands.forEach(b => expect(b.invP50).toBe(0));
+      });
+
+      it('a partial draw leaves exactly the remainder compounding', () => {
+        const r = sleeveRun([{ value: 25000, rate: 0.06 }], 10000, tax);
+        expect(r.successPct).toBe(100);
+        r.bands.forEach((b, i) => expect(b.invP50).toBeCloseTo(16500 * Math.pow(1.06, i), 6));
+      });
+
+      it('draws the lowest rate first and keeps each entry at its own rate', () => {
+        // After a year: 10,800 at 8% and 10,200 at 2%. The 5,000 cost comes out of
+        // the 2% entry, leaving 5,200 there; the 8% entry is untouched.
+        const r = sleeveRun([{ value: 10000, rate: 0.08 }, { value: 10000, rate: 0.02 }], 5000, tax);
+        r.bands.forEach((b, i) => expect(b.invP50).toBeCloseTo(10800 * Math.pow(1.08, i) + 5200 * Math.pow(1.02, i), 6));
+      });
+
+      it('never draws against a liability, which keeps its own path', () => {
+        const r = sleeveRun([{ value: 20000, rate: 0.03 }, { value: -8000, rate: 0.05 }], 5000, tax);
+        r.bands.forEach((b, i) => expect(b.p50).toBeCloseTo((20600 - 5000) * Math.pow(1.03, i) - 8000 * Math.pow(1.05, i + 1), 6));
+      });
+    });
+  }
+});
+
+describe('required withdrawals start by birth year', () => {
+  it('starts at 73 for 1951–1959 and at 75 for 1960 or later', () => {
+    expect(rmdStartAge(1951)).toBe(73);
+    expect(rmdStartAge(1958)).toBe(73);
+    expect(rmdStartAge(1959)).toBe(73);
+    expect(rmdStartAge(1960)).toBe(75);
+    expect(rmdStartAge(1986)).toBe(75);
+    expect(birthYearFor(2026, 40)).toBe(1986);
+    expect(rmdFactor(74, 75)).toBe(0);
+    expect(rmdFactor(75, 75)).toBeCloseTo(1 / 24.6, 12);
+  });
+
+  const BR: SimInput['tax'] = { mode: 'brackets', filing: 'single', stateRate: 0, conversions: null };
+  // Retired, 1M pre-tax growing at 5%, nothing spent, so the pool is
+  // 1M × 1.05^n until the first required withdrawal.
+  const rmdRun = (ageNow: number, endAge: number, over: Partial<SimInput> = {}) => runForecastSim(baseInput({
+    A: { ...baseInput().A, endAge, investReturn: 0.05 }, currentAge0: ageNow,
+    earners: [{ currentAge: ageNow, income: 0, retireAge: ageNow, raisePct: 0, ssEnabled: false, ssClaimAge: 67, ssAnnual: 0, enabled: true }],
+    pools0: { taxable: 0, pretax: 1_000_000, roth: 0, hsa: 0, college: 0 },
+    runs: 1, yearNow: 2026, tax: BR, ...over,
+  }));
+
+  it('born 1958: the first required amount is at 73, on last year-end\'s balance', () => {
+    const r = rmdRun(68, 74);
+    const at = (age: number) => r.tax!.medianPath.find(y => y.age === age)!;
+    expect(at(72).rmd).toBe(0);
+    // End of 72 is 5 years of growth from today (ages 68–72).
+    expect(at(73).rmd).toBeCloseTo(1_000_000 * Math.pow(1.05, 5) / 26.5, 4);
+  });
+
+  for (const [born, ageNow] of [[1960, 66], [1986, 40]] as const) {
+    it(`born ${born}: nothing is required at 73 or 74, and the first amount at 75 is last year-end ÷ 24.6`, () => {
+      const r = rmdRun(ageNow, 76);
+      const at = (age: number) => r.tax!.medianPath.find(y => y.age === age)!;
+      expect(at(73).rmd).toBe(0);
+      expect(at(74).rmd).toBe(0);
+      expect(at(75).rmd).toBeCloseTo(1_000_000 * Math.pow(1.05, 75 - ageNow) / 24.6, 2);
+    });
+  }
+
+  it('flat tax mode: born 1986, the required withdrawal (taxed at the retirement rate) begins at 75', () => {
+    const run = (retireTaxRate: number) => rmdRun(40, 76, { tax: undefined, A: { ...baseInput().A, endAge: 76, investReturn: 0.05, retireTaxRate } });
+    const taxed = run(0.2), untaxed = run(0);
+    const band = (r: SimResult, age: number) => r.bands.find(b => b.age === age)!.p50;
+    expect(band(taxed, 74)).toBeCloseTo(band(untaxed, 74), 4);
+    // At 75: 20% of last year-end's balance ÷ 24.6 is lost to tax.
+    const prevEnd = 1_000_000 * Math.pow(1.05, 35);
+    expect(band(untaxed, 75) - band(taxed, 75)).toBeCloseTo(0.2 * prevEnd / 24.6, 2);
+  });
+});
+
+describe('repeat purchases without a saved period', () => {
+  it('defaults to the editor\'s 5 years', () => {
+    expect(DEFAULT_REPEAT_EVERY_YEARS).toBe(5);
+    expect(repeatEveryYears({})).toBe(5);
+    expect(repeatEveryYears({ everyYears: 0 })).toBe(5);
+    expect(repeatEveryYears({ everyYears: 8 })).toBe(8);
+  });
+
+  it('the "New car $40,000" preset (no period saved) costs the same as every 5 years', () => {
+    const input = (everyYears?: number) => baseInput({
+      A: { ...baseInput().A, endAge: 60, investReturn: 0.05 },
+      pools0: { taxable: 500000, pretax: 0, roth: 0, hsa: 0, college: 0 },
+      events: [{ type: 'recurringEvery', age: 42, amount: 40000, ...(everyYears ? { everyYears } : {}) }],
+    });
+    const none = runForecastSim(baseInput({ A: { ...baseInput().A, endAge: 60, investReturn: 0.05 }, pools0: { taxable: 500000, pretax: 0, roth: 0, hsa: 0, college: 0 } }));
+    const preset = runForecastSim(input());
+    const explicit = runForecastSim(input(5));
+    const last = (r: SimResult) => r.bands[r.bands.length - 1].p50;
+    // (Before: the preset was skipped entirely and equalled `none`.)
+    expect(last(preset)).toBeLessThan(last(none) - 100000);
+    expect(preset).toEqual(explicit);
+    // The modelled past counts it too.
+    const past = (everyYears?: number) => backcastHistory({ ...input(everyYears), events: [{ type: 'recurringEvery', age: 30, amount: 40000, ...(everyYears ? { everyYears } : {}) }] }, 30);
+    expect(past()).toEqual(past(5));
+    expect(past()[0].spending).toBe(40000);
   });
 });
