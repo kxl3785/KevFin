@@ -158,6 +158,53 @@ describe('monthlyCost (amortize annual fees)', () => {
   });
 });
 
+describe('monthlyCost by cadence (bills billed more often than monthly)', () => {
+  // Charges every `step` days from `start`, `n` of them, grouped by month as
+  // loadContext groups them; returns the byMonth map and the dates.
+  const run = (start: string, step: number, n: number, amount: number, skip: number[] = []) => {
+    const byMonth = new Map<string, number[]>();
+    const dates: string[] = [];
+    for (let i = 0; i < n; i++) {
+      if (skip.includes(i)) continue;
+      const d = new Date(Date.parse(start + 'T00:00:00Z') + i * step * 86400_000).toISOString().slice(0, 10);
+      dates.push(d);
+      byMonth.set(d.slice(0, 7), [...(byMonth.get(d.slice(0, 7)) ?? []), amount]);
+    }
+    return { byMonth, dates };
+  };
+  it('weekly: the sanity test\'s $25 dog walker, every Monday Sep 7 to Nov 23', () => {
+    const { byMonth, dates } = run('2026-09-07', 7, 12, 25);
+    const r = monthlyCost(byMonth, 'PAWS DOG WALKING', dates);
+    expect(r.annual).toBe(false);
+    expect(r.monthlyAvg).toBeCloseTo((25 * 52) / 12, 5); // $108.33 a month (was $100)
+    expect(r.monthlyAvg * 12).toBeCloseTo(1300, 5);      // $1,300 a year (was $1,200)
+  });
+  it('every two weeks', () => {
+    const { byMonth, dates } = run('2026-01-02', 14, 10, 80);
+    expect(monthlyCost(byMonth, 'Cleaner', dates).monthlyAvg).toBeCloseTo((80 * 26) / 12, 5);
+  });
+  it('weekly with one skipped week is still weekly', () => {
+    const { byMonth, dates } = run('2026-09-07', 7, 12, 25, [5]);
+    expect(monthlyCost(byMonth, 'PAWS DOG WALKING', dates).monthlyAvg).toBeCloseTo((25 * 52) / 12, 5);
+  });
+  it('monthly, quarterly and annual bills keep exactly their month-based figures when dates are given', () => {
+    const m = (obj: Record<string, number[]>) => new Map(Object.entries(obj));
+    const monthly = m({ '2024-01': [50], '2024-02': [50], '2024-03': [50] });
+    expect(monthlyCost(monthly, 'Some Sub', ['2024-01-15', '2024-02-15', '2024-03-15'])).toEqual(monthlyCost(monthly, 'Some Sub'));
+    const quarterly = m({ '2025-01': [300], '2025-04': [300], '2025-07': [300], '2025-10': [300] });
+    expect(monthlyCost(quarterly, 'Water Utility', ['2025-01-10', '2025-04-10', '2025-07-10', '2025-10-10']).monthlyAvg).toBeCloseTo(100, 5);
+    const annual = m({ '2025-11': [120], '2026-11': [120] });
+    const r = monthlyCost(annual, 'ACME CLOUD PLAN', ['2025-11-24', '2026-11-24']);
+    expect(r.annual).toBe(true);
+    expect(r.monthlyAvg).toBeCloseTo(10, 5); // the tester's annual $120 item at $10 a month
+  });
+  it('a monthly bill that posts twice a few days apart stays monthly', () => {
+    const m = new Map(Object.entries({ '2026-01': [20, 20], '2026-02': [20, 20], '2026-03': [20, 20] }));
+    const dates = ['2026-01-01', '2026-01-03', '2026-02-01', '2026-02-03', '2026-03-01', '2026-03-03'];
+    expect(monthlyCost(m, 'Phone Lines', dates)).toEqual(monthlyCost(m, 'Phone Lines'));
+  });
+});
+
 describe('fuzzyNameKey (same-merchant-different-spelling)', () => {
   it('collapses digits, punctuation and noise tokens', () => {
     // The motivating case: a service split across two spellings.

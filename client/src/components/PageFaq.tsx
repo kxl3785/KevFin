@@ -151,7 +151,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'How is the monthly amount for a recurring item computed?',
-          a: 'It’s the average across the months the merchant appears in, weighting recent activity, so it stays stable and reflects current spending rather than a single month.',
+          a: 'A monthly bill shows its average charge across the months it appears in. A bill that comes every few months or once a year is spread over its cycle (a $120 yearly fee is $10 a month). A weekly or every-2-weeks bill is its average charge times 52 or 26 charges a year, divided by 12 (a $25 weekly bill is about $108 a month, $1,300 a year), and its next date is a week or two after the last charge.',
         },
         {
           q: 'Can I import transactions from elsewhere?',
