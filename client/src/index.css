@@ -1547,6 +1547,13 @@ button.cat-chip { cursor: pointer; }
   .fc-card { padding: 16px; }
 }
 
+/* People: the line under the income box when it was estimated from take-home
+   deposits, or the prompt to gross up a saved take-home figure. Full width in the
+   grid; in the stacked phone layout it stays in the first person's block. */
+.fc-plan-people .fc-plan-note { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;
+  margin: -2px 0 6px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.fc-plan-people .fc-plan-note > span { flex: 1 1 220px; min-width: 0; }
+
 /* --- Assistant chart, "Open as page" ---------------------------------------
    A full-window view of one chart from the AI assistant (AssistantChart.tsx),
    rendered in a portal on <body>. It is paper-white in every theme — it exists
