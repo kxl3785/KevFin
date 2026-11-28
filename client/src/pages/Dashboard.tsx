@@ -11,6 +11,7 @@ import { DEFAULT_ASSUMPTIONS, type Assumptions } from '../lib/forecastConfig.ts'
 import { remainingMortgageBalance, monthlyMortgagePayment, amortizeYear } from '../lib/mortgage.ts';
 import { parseNum, parseNumOrNull, sqliteUtcToIso } from '../lib/parseNum.ts';
 import { RANGES, rangeCutoff, type RangeKey } from '../lib/dateRange.ts';
+import { useActiveInView } from '../hooks/useActiveInView.ts';
 import { sinceLabel, visitTitle } from '../lib/sinceLabel.ts';
 import { fmtMoney, fmtDate, fmtMonth } from '../lib/format.ts';
 import {
@@ -1275,6 +1276,8 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
   const [refreshing, setRefreshing] = useState(false);
   const [byInstitution, setByInstitution] = usePersistentState('mon.byInstitution', true);
   const [range, setRange] = usePersistentState<RangeKey>('mon.range', 'ALL');
+  // On a phone the range row scrolls sideways: keep the selected range in view.
+  const rangeRowRef = useActiveInView<HTMLDivElement>(range);
   const [chartMode, setChartMode] = usePersistentState<'stacked' | 'lines'>('mon.chartMode', 'stacked');
   const [backfilling, setBackfilling] = useState(false);
   // Last sync / backfill problem or result, shown inline (dismissible / replaced on the next run).
@@ -1726,8 +1729,9 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
-            {/* Range selector — scrolls sideways on a phone instead of overflowing */}
-            <div className="seg scroll-row" role="group" aria-label="Range">
+            {/* Range selector — scrolls sideways on a phone instead of overflowing,
+                kept scrolled so the selected range is in view */}
+            <div ref={rangeRowRef} className="seg scroll-row" role="group" aria-label="Range">
               {RANGES.map(r => (
                 <button key={r} className={'seg-btn' + (range === r ? ' active' : '')} aria-pressed={range === r}
                   onClick={() => setRange(r)}>{r}</button>
