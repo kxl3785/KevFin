@@ -76,8 +76,11 @@ export function peopleShort(list: { income: number; retireAge: number }[], money
     : `${pay} a year, retire at ${joinAnd(ages.map(String))}`;
 }
 
-export function spendingShort(total: number, money: Money): string {
-  return `${money(total)} a year`;
+// Spending: the first year's total as the forecast spends it. With a home that
+// is living plus housing, and it says so, since the Spending lever, the safe
+// spending answer and the Annual spending box are the living part alone.
+export function spendingShort(s: { living: number; housing: number }, money: Money): string {
+  return s.housing > 0.5 ? `${money(s.living + s.housing)} a year incl. housing` : `${money(s.living)} a year`;
 }
 
 export function savingsShort(s: { total: number; contribPerYear: number; connected: boolean }, money: Money): string {
@@ -92,6 +95,11 @@ export function homeFamilyShort(h: { homes: number; kids: number }): string {
 
 export function ratesShort(r: { investReturn: number; inflation: number }): string {
   return `${pctTxt(r.investReturn)} return, ${pctTxt(r.inflation)} inflation`;
+}
+
+// "you retire" / "Alex retires": the verb agrees with a named person.
+export function retiresLabel(who: string): string {
+  return /^you$/i.test(who.trim()) ? `${who.trim()} retire` : `${who.trim()} retires`;
 }
 
 // --- What-if -----------------------------------------------------------------------

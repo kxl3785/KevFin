@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   joinAnd, earnerSummary, ssSummary, spendingSummary, savingsSummary, homeSummary, familySummary,
   assumptionsSummary, leverPhrases, whatIfSentence,
-  peopleShort, spendingShort, savingsShort, homeFamilyShort, ratesShort,
+  peopleShort, spendingShort, savingsShort, homeFamilyShort, ratesShort, retiresLabel,
 } from './forecastSummaries.ts';
 import { fmtMoney } from './format.ts';
 import { fmtMoneyShort } from './forecastDisplay.ts';
@@ -62,7 +62,8 @@ describe('plan tabs footer', () => {
     expect(peopleShort([], money)).toBe('');
   });
   it('spending, savings, home and rates in a few words', () => {
-    expect(spendingShort(105676, money)).toBe('$105,676 a year');
+    expect(spendingShort({ living: 19392, housing: 86284 }, money)).toBe('$105,676 a year incl. housing');
+    expect(spendingShort({ living: 19392, housing: 0 }, money)).toBe('$19,392 a year');
     expect(savingsShort({ total: 640000, contribPerYear: 36000, connected: true }, money)).toBe('$640,000 + $36,000 a year');
     expect(savingsShort({ total: 640000, contribPerYear: 0, connected: true }, money)).toBe('$640,000');
     expect(savingsShort({ total: 0, contribPerYear: 0, connected: false }, money)).toBe('no accounts');
@@ -101,5 +102,14 @@ describe('what-if', () => {
   });
   it('is null when nothing is moved', () => {
     expect(whatIfSentence({ changes: [], chance: { plan: 1, now: 1 }, retire: { planAge: 1, planValue: 1, nowAge: 1, nowValue: 1 }, money })).toBeNull();
+  });
+});
+
+describe('retiresLabel', () => {
+  it('agrees with "you" and with a named person', () => {
+    expect(retiresLabel('you')).toBe('you retire');
+    expect(retiresLabel('You')).toBe('You retire');
+    expect(retiresLabel('Alex')).toBe('Alex retires');
+    expect(retiresLabel(' Partner ')).toBe('Partner retires');
   });
 });

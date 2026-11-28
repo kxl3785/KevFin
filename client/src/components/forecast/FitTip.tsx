@@ -1,8 +1,8 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
-// "ⓘ" tip for the plan-answers card, plan versus actual and scenarios: the same
-// look and behaviour as TaxPicture's Tip (hover, keyboard focus, Escape to close,
-// role="tooltip" wired with aria-describedby), but the tooltip is kept inside the
+// "ⓘ" tip, the one used everywhere on the Forecast page: it opens on hover,
+// keyboard focus, click and tap (Escape or a press elsewhere closes it), with
+// role="tooltip" wired by aria-describedby, and the tooltip is kept inside the
 // screen. It is centred under the button when there is room and slid sideways
 // when there isn't (a button near the right edge of a phone screen would
 // otherwise push a centred tooltip off it), and never wider than the screen
@@ -23,6 +23,7 @@ export function FitTip({ text, label = 'More info', width = 260 }: { text: strin
   const [show, setShow] = useState(false);
   const [place, setPlace] = useState<{ left: number; width: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
+  const wrap = useRef<HTMLSpanElement>(null);
   const id = useId();
   useLayoutEffect(() => {
     if (!show || !btn.current) return;
@@ -30,13 +31,20 @@ export function FitTip({ text, label = 'More info', width = 260 }: { text: strin
     const vw = document.documentElement.clientWidth || window.innerWidth;
     setPlace(fitTipPlacement(r.left, r.width, width, vw));
   }, [show, width]);
+  // A tap or click opens it too (Safari doesn't focus a button on click, and a
+  // phone has no hover); a press anywhere else closes it again.
+  useEffect(() => {
+    if (!show) return;
+    const down = (e: PointerEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setShow(false); };
+    window.addEventListener('pointerdown', down);
+    return () => window.removeEventListener('pointerdown', down);
+  }, [show]);
   return (
-    <span style={{ position: 'relative', display: 'inline-flex', flex: 'none' }}
+    <span ref={wrap} style={{ position: 'relative', display: 'inline-flex', flex: 'none' }}
       onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)}>
       <button ref={btn} type="button" className="fc-tip" aria-label={label} aria-describedby={show ? id : undefined}
-        onFocus={() => setShow(true)} onBlur={() => setShow(false)}
-        onKeyDown={e => { if (e.key === 'Escape') setShow(false); }}
-        style={{ fontSize: 11, color: 'var(--muted)', cursor: 'help', border: '1px solid var(--border)', borderRadius: '50%', width: 15, height: 15, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1, background: 'none', padding: 0, textTransform: 'none' }}>i</button>
+        onFocus={() => setShow(true)} onBlur={() => setShow(false)} onClick={e => { e.stopPropagation(); setShow(true); }}
+        onKeyDown={e => { if (e.key === 'Escape') setShow(false); }}>i</button>
       {show && (
         <span id={id} role="tooltip" style={{
           position: 'absolute', top: '100%', marginTop: 6, zIndex: 50,

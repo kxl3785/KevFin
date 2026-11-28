@@ -5,7 +5,7 @@ import { usePersistentState, writePersistent } from '../hooks/usePersistentState
 import TopNav, { type View } from '../components/TopNav.tsx';
 import { MONTE_CARLO_RUNS, DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, padEarners, type Assumptions, type Earner } from '../lib/forecastConfig.ts';
 import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, GLIDE_EQUITY_START, GLIDE_EQUITY_END, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
-import { fmtMoney, fmtMoneyCompact, fmtDate } from '../lib/format.ts';
+import { fmtMoney, fmtMoneyCompact, fmtDate, MINUS } from '../lib/format.ts';
 import { DEFAULT_TAX_PLAN, normalizeTaxPlan, resolveFiling, simTaxFor, type TaxPlan } from '../lib/taxPlan.ts';
 import TaxPicture, { TaxControls } from '../components/forecast/TaxPicture.tsx';
 import Backtest from '../components/forecast/Backtest.tsx';
@@ -17,11 +17,12 @@ import { usePlanAnswers } from '../components/forecast/usePlanAnswers.ts';
 import MilestoneLane, { type LaneMark } from '../components/forecast/MilestoneLane.tsx';
 import BaselineMenu from '../components/forecast/BaselineMenu.tsx';
 import YearTable from '../components/forecast/YearTable.tsx';
+import { FitTip } from '../components/forecast/FitTip.tsx';
 import { capYAxis, fmtMoneyShort } from '../lib/forecastDisplay.ts';
 import { fmtAxisMoney } from '../lib/axis.ts';
 import { ChartTip, tipProps } from '../components/ChartTooltip.tsx';
 import { earnerSummary, ssSummary, spendingSummary, savingsSummary, homeSummary, familySummary, assumptionsSummary, leverPhrases, whatIfSentence,
-  peopleShort, spendingShort, savingsShort, homeFamilyShort, ratesShort } from '../lib/forecastSummaries.ts';
+  peopleShort, spendingShort, savingsShort, homeFamilyShort, ratesShort, retiresLabel } from '../lib/forecastSummaries.ts';
 import PlanTabs, { type PlanTabNote } from '../components/forecast/PlanTabs.tsx';
 import { resolvePlanTab, tabForSection, sectionAnchor, type PlanTab } from '../components/forecast/planTabs.ts';
 import TodayTile from '../components/forecast/TodayTile.tsx';
@@ -199,11 +200,6 @@ const TAB_LABEL: Record<Tab, string> = { 'Net Worth': 'Net worth', 'Cash Flow': 
 // What-if levers under the chart: temporary overrides layered on the plan so a
 // change can be tried without editing the saved inputs. null = follow the plan.
 // (The spending lever is the long-standing `spendingAdjust` multiplier.)
-// "You retire" / "Partner retires" for the chart's retirement markers.
-function retiresLabel(who: string): string {
-  return /^you$/i.test(who.trim()) ? `${who} retire` : `${who} retires`;
-}
-
 interface Levers { retireAge: number | null; extraSave: number; investReturn: number | null }
 const NO_LEVERS: Levers = { retireAge: null, extraSave: 0, investReturn: null };
 
@@ -285,28 +281,6 @@ function ssOptimal(income: number, endAge: number): { best: number; lo: number; 
   for (let c = best - 1; c >= 62; c--) { if (vals[c] >= bestVal * 0.98) lo = c; else break; }
   for (let c = best + 1; c <= 70; c++) { if (vals[c] >= bestVal * 0.98) hi = c; else break; }
   return { best, lo, hi, annual: ssAnnualBenefit(income, best) };
-}
-
-// A small "ⓘ" affordance whose text appears in a hover popover. The native
-// `title` tooltip was unreliable (often never showed), so this renders its own.
-function InfoTip({ text, width = 250 }: { text: string; width?: number }) {
-  const [hover, setHover] = useState(false);
-  return (
-    <span style={{ position: 'relative', display: 'inline-flex' }}
-      onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
-      <span style={{ fontSize: 11, color: 'var(--muted)', cursor: 'help', border: '1px solid var(--border)', borderRadius: '50%', width: 15, height: 15, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1, textTransform: 'none' }}>i</span>
-      {hover && (
-        <span style={{
-          position: 'absolute', top: '100%', left: '50%', transform: 'translateX(-50%)', marginTop: 6, zIndex: 50,
-          background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px',
-          boxShadow: 'var(--shadow-pop)', width, fontSize: 11, lineHeight: 1.5, color: 'var(--muted)',
-          textTransform: 'none', letterSpacing: 0, fontWeight: 400, whiteSpace: 'normal',
-        }}>
-          {text}
-        </span>
-      )}
-    </span>
-  );
 }
 
 // Small "×" dismiss / remove control as a real, labelled button.
@@ -1313,6 +1287,9 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     const cap = capYAxis({ medianMax: medMax, rangeMax: top, min: Number.isFinite(lo) ? lo : 0 });
     return cap ? { ...cap, top, topAge } : null;
   })();
+  // Whose retirement the headline tile describes: "you retire" / "Alex retires".
+  const leadName = earners[0]?.label?.trim();
+  const retireWho = retiresLabel(!leadName || /^you$/i.test(leadName) ? 'you' : leadName);
   const leverRetireMin = Math.min(leverRetire, Math.max(currentAge0 + 1, 45));
   const leverRetireMax = Math.max(80, leverRetire, leverRetireMin + 1);
   const leverSpendPct = Math.round((spendingAdjust - 1) * 100);
@@ -1415,7 +1392,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       <span id="fc-group-ss" className="fc-plan-lab fc-plan-sub fc-anchor">
         <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           🏛️ Social Security
-          <InfoTip text="Your benefit in today's dollars, from the age you claim it. Taxed at the retirement rate once you stop working. The estimate under each column is worked out from that person's income." />
+          <FitTip label="About Social Security" text="Your benefit in today's dollars, from the age you claim it. Taxed at the retirement rate once you stop working. The estimate under each column is worked out from that person's income." />
         </span>
       </span>
       {people.map(({ idx }) => (
@@ -1436,7 +1413,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       {anySS && personRow('ssBest', (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           Best to claim at
-          <InfoTip text={`Estimated from each person's income, if they live to ${A.endAge}. Claiming earlier pays less per year but for more years; delaying pays more per year. The age shown collects the most total Social Security; ages in brackets come within ~2% of it. “Apply” sets that claim age and benefit (today's $).`} />
+          <FitTip label="About the best claim age" text={`Estimated from each person's income, if they live to ${A.endAge}. Claiming earlier pays less per year but for more years; delaying pays more per year. The age shown collects the most total Social Security; ages in brackets come within ~2% of it. “Apply” sets that claim age and benefit (today's $).`} />
         </span>
       ), 'Best to claim at', (e, idx) => {
         if (!e.ssEnabled) return null;
@@ -1472,7 +1449,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           ].join('\n'),
         },
     spending: {
-      short: spendingShort(firstLiving + firstHousing, n => money(n)),
+      short: spendingShort({ living: firstLiving, housing: firstHousing }, n => money(n)),
       detail: spendingSummary({ living: firstLiving, housing: firstHousing }, n => money(n), ruleOn ? RULE_LABELS[spendRule.kind].toLowerCase() : undefined),
     },
     savings: {
@@ -1500,7 +1477,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.5px' }}>Forecast</h1>
         <ScenarioSwitcher scn={scn} />
-        <InfoTip width={320} text={
+        <FitTip label="How this forecast works" width={320} text={
           'How this forecast works. Your starting point is your latest tracked net worth — investable accounts (sorted into tax buckets: taxable, pre-tax, Roth, HSA, 529) plus real-estate equity. Income and spending are seeded from your budget history; document imports (e.g. a tax return) can fill income, filing status, dependents, and your effective tax rate. Real estate is modeled explicitly: each home appreciates while its mortgage amortizes, and its housing cost (mortgage P&I until payoff, plus property tax/insurance/HOA, each growing at its own rate) is charged every year. It then runs a Monte Carlo simulation — hundreds of randomized market paths — and charts the median outcome and its range, shown in today’s or future dollars.'
           + (histOn ? ' Right now it replays past US markets instead: one path per past starting year, with that stretch’s actual returns and inflation.' : '')
         } />
@@ -1546,24 +1523,16 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           value={`${sim.successPct}%`} color={successColor(sim.successPct)}
           tag={<span style={pill(successColor(sim.successPct), successTint(sim.successPct))}>{successStatus(sim.successPct)}</span>}
           sub={ruleCuts && ruleCuts.anyCut > 0 ? `typical spending cut ${Math.round(ruleCuts.median * 100)}% · hardest tenth ${Math.round(ruleCuts.worstTenth * 100)}%` : `of ${histOn ? histSpanText : `${RUNS} simulated futures`}`}
-          detail={<p style={{ margin: 0 }}>{histOn
+          tip={`${histOn
             ? `Share of the ${histSpanText} where your money never ran out before age ${A.endAge}, replaying actual returns and inflation.`
-            : `Share of ${RUNS} simulated futures where your money never runs out before age ${A.endAge}.`} Real-estate equity isn’t counted unless you mark a property “Sell” under Home.{ruleOn
+            : `Share of ${RUNS} simulated futures where your money never runs out before age ${A.endAge}.`} Real-estate equity isn’t counted unless you mark a property “Sell” under Home.${ruleOn
             ? ` With the “${RULE_LABELS[spendRule.kind]}” spending rule, everyday spending is cut instead of running out, so a high figure here can still mean deep cuts${ruleCuts ? `: ${Math.round(ruleCuts.median * 100)}% at most in a typical ${histOn ? 'starting year' : 'future'}, ${Math.round(ruleCuts.worstTenth * 100)}% in the hardest tenth` : ''}.`
-            : ' Higher is safer — aim for 90%+.'}</p>} />
+            : ' Higher is safer: aim for 90% or more.'}`} />
         <HeadTile label={`At retirement · age ${retireAge0}`} value={money(deflYears(retireNW, retireYearsOut))}
-          sub={`likely ${moneyM(deflYears(retireLo, retireYearsOut))} – ${moneyM(deflYears(retireHi, retireYearsOut))}`} detail={(() => {
+          sub={`likely ${money(deflYears(retireLo, retireYearsOut))} – ${money(deflYears(retireHi, retireYearsOut))}`} tip={(() => {
           const yrs = retireAge0 - currentAge0;
           const dRet = deflYears(retireNW, retireYearsOut), dDelta = currentNW ? ((dRet - currentNW) / currentNW) * 100 : 0;
-          return (
-          <>
-            <p style={{ margin: 0 }}>Projected median net worth when {earners[0]?.label || 'you'} retire{yrs > 0 ? `, in ${yrs} year${yrs === 1 ? '' : 's'}` : ' (already reached)'} — {unitLabel}. “Likely” is the 10th–90th percentile range: 1 in 10 {histOn ? 'past starting years ends' : 'futures ends'} below it, 1 in 10 above.</p>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
-              <span>vs. today</span>
-              <span style={{ fontWeight: 600, color: dDelta >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(dRet - currentNW, { sign: true })} ({dDelta >= 0 ? '+' : ''}{Math.round(dDelta)}%)</span>
-            </div>
-          </>
-          );
+          return `Projected median net worth when ${retireWho}${yrs > 0 ? `, in ${yrs} year${yrs === 1 ? '' : 's'}` : ' (already reached)'}, ${unitLabel}: ${money(dRet - currentNW, { sign: true })} (${dDelta >= 0 ? '+' : MINUS}${Math.abs(Math.round(dDelta))}%) vs today. “Likely” is the 10th–90th percentile range: 1 in 10 ${histOn ? 'past starting years ends' : 'futures ends'} below it, 1 in 10 above.`;
         })()} />
         <AnswerHeadTiles answers={answers} money={n => money(n)} endAge={A.endAge} earnerLabel={i => earners[i]?.label} />
         {/* Today's net worth against the pinned plan; opens the tracking detail. */}
@@ -1928,7 +1897,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           <div className="fc-plan-top">
             <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               Earnings &amp; retirement
-              <InfoTip text="Each earner's income grows by its yearly raise until retirement, then stops — independent of inflation (set 0% for a field with no cost-of-living raises). Set per-account contributions under Savings." />
+              <FitTip label="About earnings and retirement" text="Each earner's income grows by its yearly raise until retirement, then stops — independent of inflation (set 0% for a field with no cost-of-living raises). Set per-account contributions under Savings." />
             </span>
             {placeholders && <span style={pill('var(--amber)', 'rgba(251,191,36,0.14)')} title="Age and income are still the built-in placeholders — set yours below">Placeholder values</span>}
             {twoEarners ? (
@@ -1956,7 +1925,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               <p className="fc-spend-split">
                 In {firstBand.year} the forecast spends <strong>{money(firstBand.spending)}</strong>: {money(firstLiving)} living + {money(firstHousing)} housing
                 {Math.abs(firstOther) > 0.5 && <> {firstOther > 0 ? '+' : '−'} {money(Math.abs(firstOther))} from life events{firstOther < 0 ? ' that cut spending' : ' and college'}</>}
-                <InfoTip text="Housing is added on top of Annual spending: mortgage payments until payoff, plus property tax, insurance and HOA, each growing at its own rate (set under Rates). Living is everything else the forecast spends that year — your Annual spending plus any kids, college or life events. If your tracked spending already includes these housing costs, lower Annual spending." />
+                <FitTip label="About living and housing spending" text="Housing is added on top of Annual spending: mortgage payments until payoff, plus property tax, insurance and HOA, each growing at its own rate (set under Rates). Living is everything else the forecast spends that year — your Annual spending plus any kids, college or life events. If your tracked spending already includes these housing costs, lower Annual spending." />
               </p>
             )}
             <SpendingRule rule={spendRule} onChange={setSpendRule} paths={sim.paths} historical={histOn} />
@@ -2094,7 +2063,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTop: '1px solid var(--border)', marginTop: 8, paddingTop: 10 }}>
               <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 Contributions by account
-                <InfoTip width={300} text={`Your own yearly contribution to each account — employee dollars only (the employer match goes under People). EE / EE+ER / Max fill the ${limitYear} IRS limit. Pre-tax & HSA contributions are tax-deductible and stop once everyone has retired. Buckets are guessed from account names — fix any that are wrong. Withdrawals draw taxable → pre-tax → Roth, HSA last.`} />
+                <FitTip label="About contributions by account" width={300} text={`Your own yearly contribution to each account — employee dollars only (the employer match goes under People). EE / EE+ER / Max fill the ${limitYear} IRS limit. Pre-tax & HSA contributions are tax-deductible and stop once everyone has retired. Buckets are guessed from account names — fix any that are wrong. Withdrawals draw taxable → pre-tax → Roth, HSA last.`} />
               </span>
               <button className={(totalContribAnnual === 0 && !showAccounts ? 'btn-primary' : 'btn-ghost') + ' btn-sm'} onClick={() => setShowAccounts(s => !s)}>
                 {showAccounts ? 'Hide accounts' : 'Set contributions'}
@@ -2169,7 +2138,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
               <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 Properties
-                <InfoTip width={300} text="Each property grows as its own asset: the value appreciates and the mortgage amortizes. Its housing cost (P&I until payoff, plus tax/insurance/HOA) is charged every year, on top of Annual spending — lower that if your tracked spending already includes these. Equity only counts toward retirement solvency for a property marked “Sell” (downsize or reverse mortgage)." />
+                <FitTip label="About properties" width={300} text="Each property grows as its own asset: the value appreciates and the mortgage amortizes. Its housing cost (P&I until payoff, plus tax/insurance/HOA) is charged every year, on top of Annual spending — lower that if your tracked spending already includes these. Equity only counts toward retirement solvency for a property marked “Sell” (downsize or reverse mortgage)." />
               </span>
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>{money(effBaseRE)} equity</span>
             </div>
@@ -2208,7 +2177,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   Kids
-                  <InfoTip text="Current kids are already in your spending — it drops by the per-kid cost as each reaches independence (the empty-nest effect). Planned kids add the per-kid cost from birth to the independence age. College is modeled separately below." />
+                  <FitTip label="About kids" text="Current kids are already in your spending — it drops by the per-kid cost as each reaches independence (the empty-nest effect). Planned kids add the per-kid cost from birth to the independence age. College is modeled separately below." />
                 </span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button className="btn-ghost btn-sm" onClick={() => setKidAges(prev => [...prev, 0])}>+ Add kid</button>
@@ -2259,7 +2228,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           <div style={{ borderTop: '1px solid var(--border)', marginTop: 16, paddingTop: 14 }}>
             <h3 style={{ ...subHead, marginBottom: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               Education
-              <InfoTip text="Modeled per child, funded from 529 first then taxable. Cost/year is entered in today's dollars but reported in the dollars of the years attended (grown by education inflation)." />
+              <FitTip label="About education costs" text="Modeled per child, funded from 529 first then taxable. Cost/year is entered in today's dollars but reported in the dollars of the years attended (grown by education inflation)." />
             </h3>
           {eduChildren.length === 0 && (
             <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: -6, marginBottom: 12 }}>Add kids above to project college &amp; grad-school costs.</p>
@@ -2354,7 +2323,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         {planTab === 'rates' && (<>
           <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             Market
-            <InfoTip width={300} text="Returns are nominal (before inflation); spending grows with inflation, income at each earner’s raise rate. Presets use approximate historical S&P 500 returns & volatility, U.S. CPI inflation and Case-Shiller home-price growth over each window — hard-coded rounded figures, not live data." />
+            <FitTip label="About the market rates" width={300} text="Returns are nominal (before inflation); spending grows with inflation, income at each earner’s raise rate. Presets use approximate historical S&P 500 returns & volatility, U.S. CPI inflation and Case-Shiller home-price growth over each window — hard-coded rounded figures, not live data." />
           </span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '10px 0 6px' }}>
             {MARKET_PRESETS.map(p => (
@@ -2376,7 +2345,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           <label style={{ ...rowStyle, fontSize: 13, color: 'var(--muted)', cursor: 'pointer' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               📉 Equity glide path (de-risk with age)
-              <InfoTip text={`Target-date style: equity exposure falls from ${Math.round(GLIDE_EQUITY_START * 100)}% today to ${Math.round(GLIDE_EQUITY_END * 100)}% by retirement, then holds. The rest sits in bonds (≈ inflation + 1%), so both the average return and the swings shrink as you approach retirement.`} />
+              <FitTip label="About the equity glide path" text={`Target-date style: equity exposure falls from ${Math.round(GLIDE_EQUITY_START * 100)}% today to ${Math.round(GLIDE_EQUITY_END * 100)}% by retirement, then holds. The rest sits in bonds (≈ inflation + 1%), so both the average return and the swings shrink as you approach retirement.`} />
             </span>
             <input type="checkbox" checked={glidePath} onChange={e => setGlidePath(e.target.checked)} style={{ width: 'auto' }} />
           </label>
@@ -2384,7 +2353,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           <div id="fc-group-home-rates" className="fc-anchor" style={{ borderTop: '1px solid var(--border)', marginTop: 10, paddingTop: 10 }}>
             <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               Home
-              <InfoTip text="How fast home values grow, and the yearly costs of owning that grow at their own rates: property tax, insurance and HOA (and rent, for a rental). Housing costs are charged on top of Annual spending." />
+              <FitTip label="About the home rates" text="How fast home values grow, and the yearly costs of owning that grow at their own rates: property tax, insurance and HOA (and rent, for a rental). Housing costs are charged on top of Annual spending." />
             </span>
           {numRow('Home value growth %', 'realEstateGrowth', 0.5, 100, '', '%')}
           {realEstate && (<>
@@ -2397,7 +2366,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           <div style={{ borderTop: '1px solid var(--border)', marginTop: 10, paddingTop: 10 }}>
             <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               Taxes
-              <InfoTip text={taxPlan.mode === 'brackets'
+              <FitTip label="About the tax rates" text={taxPlan.mode === 'brackets'
                 ? 'Future years’ federal tax is worked out from the IRS brackets (see the Tax picture card). The two flat rates are not used for the forecast; they only shape the modelled past-years line when the chart shows history. Pre-tax withdrawals before age 60 add a 10% penalty; RMDs start at 73.'
                 : 'Effective blended rates. Social Security is taxed at the retirement rate once you stop working; pre-tax withdrawals before age 60 add a 10% penalty; RMDs start at 73.'} />
             </span>
