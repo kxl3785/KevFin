@@ -41,11 +41,11 @@ export interface NewMoneyResult {
   // True when the new money is enough to bring every class exactly to target
   // (to within a dollar of rounding); false when it only moves part of the way.
   reachesTarget: boolean;
-  // True when the money tops up every class that has a target to its share of
-  // the targeted holdings plus the new money — i.e. it covers every shortfall.
-  // This differs from reachesTarget only when something is held in a class with
-  // no target (heldWithoutTarget): no amount can reach target then, because
-  // that class would have to be sold.
+  // True when the money reaches every class that has a target, leaving them all
+  // the same number of points below target (0 when reachesTarget). This
+  // differs from reachesTarget only when something is held in a class with no
+  // target (heldWithoutTarget): no amount can reach target then, because that
+  // class would have to be sold.
   coversShortfalls: boolean;
   // Classes held (over 50 cents) whose target is 0%. The split never sells, so
   // these stay put and the other classes sit just under their targets.
@@ -144,15 +144,19 @@ export function rebalance(
 // Split `amount` of new money across the classes, adding only, so the mix moves
 // as close to the targets as that money allows.
 //
-// "Water-filling": picture each class's holding as a fraction of its target
-// weight, value / weight. The new money first goes to the class that is lowest
-// on that measure, raising it until it draws level with the next-lowest, then to
-// both together in proportion to their weights, and so on. In symbols, find the
-// level L where Σ max(0, L·wᵢ − vᵢ) = amount, and give each class
-// max(0, L·wᵢ − vᵢ). When the money covers every shortfall, L equals the new
-// total and every class lands exactly on target, with anything left over spread
-// by target weight; when it doesn't, the most-underweight classes are topped up
-// first and no class above its target gets any. Classes with no target get none.
+// "Water-filling" on the shortfalls, measured the way the worksheet's rows are:
+// in points of the portfolio after the new money is added. A class's shortfall
+// is its target share of the new total less what it holds, sᵢ = wᵢ·(total +
+// amount) − vᵢ; dividing by the new total turns it into points below target, so
+// ranking by dollars and by points is the same. The money first goes to the
+// class with the largest shortfall, until it draws level with the next, then to
+// both together (a dollar each, so they stay level in points), and so on. In
+// symbols, find the level L where Σ max(0, sᵢ − L) = amount, and give each class
+// max(0, sᵢ − L). The shortfalls of the targeted classes sum to the amount plus
+// whatever sits in classes with no target, so when nothing is held outside the
+// targets and the money covers every shortfall, L is 0 and every class lands
+// exactly on target. No class above its target gets any, nothing is sold, and
+// classes with no target get none.
 export function newMoneySplit(
   values: Record<string, number>,
   targets: Record<string, number>,
@@ -168,19 +172,26 @@ export function newMoneySplit(
 
   let rawAdds = keys.map(() => 0);
   const targeted = keys.map((_, i) => i).filter(i => w[i] > 0);
+  // Dollar shortfall of each class against its target at the new total.
+  const short = keys.map((_, i) => w[i] * newTotal - vals[i]);
+  // Every targeted class is at (or within float noise of) the common level:
+  // the money reached all of them, none was left out for sitting above it.
+  let reachesAll = false;
   if (add > 0 && targeted.length) {
-    // Visit targeted classes from most to least underweight (value / weight).
-    const sorted = [...targeted].sort((a, b) => vals[a] / w[a] - vals[b] / w[b]);
-    let sumV = 0, sumW = 0, level = 0;
+    // Visit targeted classes from the largest shortfall down.
+    const sorted = [...targeted].sort((a, b) => short[b] - short[a]);
+    let sumS = 0, level = 0, n = 0;
     for (let k = 0; k < sorted.length; k++) {
-      sumV += vals[sorted[k]];
-      sumW += w[sorted[k]];
-      level = (add + sumV) / sumW;
+      sumS += short[sorted[k]];
+      n = k + 1;
+      level = (sumS - add) / n;
       const next = sorted[k + 1];
-      // Stop once the level would not lift the next class off its own value.
-      if (next === undefined || level <= vals[next] / w[next]) break;
+      // Stop once the level is at or above the next class's shortfall: the
+      // money runs out before that class would get any.
+      if (next === undefined || level >= short[next]) break;
     }
-    rawAdds = keys.map((_, i) => (w[i] > 0 ? Math.max(0, level * w[i] - vals[i]) : 0));
+    reachesAll = n === sorted.length || sorted.slice(n).every(i => short[i] >= level - 0.5);
+    rawAdds = keys.map((_, i) => (w[i] > 0 ? Math.max(0, short[i] - level) : 0));
   }
   const adds = add > 0 && targeted.length ? roundToSum(rawAdds, add) : rawAdds.map(() => 0);
 
@@ -188,12 +199,11 @@ export function newMoneySplit(
   // class of its target share of the new total (whole-dollar rounding aside).
   const reachesTarget = add > 0 && targeted.length > 0 &&
     keys.every((_, i) => Math.abs(vals[i] + adds[i] - w[i] * newTotal) <= 1);
-  // Covers every shortfall when each targeted class ends within a dollar of its
-  // share of the money that can move: the new total less what sits in classes
-  // with no target (those are never sold, so they can't be part of the split).
-  const untargetedHeld = keys.reduce((s, _, i) => (w[i] > 0 ? s : s + vals[i]), 0);
-  const coversShortfalls = add > 0 && targeted.length > 0 &&
-    targeted.every(i => Math.abs(vals[i] + adds[i] - w[i] * (newTotal - untargetedHeld)) <= 1);
+  // Covers every shortfall when the money reaches every targeted class, so they
+  // all end the same number of points below target. That gap is 0 (reachesTarget)
+  // unless something sits in a class with no target: those are never sold, so
+  // the targeted classes share that amount as an even, small shortfall.
+  const coversShortfalls = add > 0 && targeted.length > 0 && reachesAll;
   const heldWithoutTarget = keys.filter((_, i) => w[i] === 0 && vals[i] > 0.5);
 
   const rows: NewMoneyRow[] = keys.map((key, i) => ({

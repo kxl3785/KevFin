@@ -177,15 +177,17 @@ describe('newMoneySplit', () => {
     expect(r.reachesTarget).toBe(false);
   });
 
-  it('water-fills: tops up the lowest until it meets the next, then both by weight', () => {
-    // Targets 50/30/20 of the weights; values A 500, B 100, C 0.
-    // value/weight: C 0, B 333.3, A 1000. With $300:
-    //   C alone: level = 300 / 0.2 = 1500 > 333.3 → add B.
-    //   C+B: level = (300 + 100) / 0.5 = 800 ≤ 1000 → stop.
-    //   adds: C 0.2·800 − 0 = 160, B 0.3·800 − 100 = 140, A 0.
+  it('water-fills: tops up the largest shortfall until it meets the next, then both evenly', () => {
+    // Targets 50/30/20; values A 500, B 100, C 0; $300 makes the total 900.
+    // Shortfalls at 900: A 450 − 500 = −50, B 270 − 100 = 170, C 180 − 0 = 180.
+    //   C alone: level = (180 − 300) / 1 = −120 < B's 170 → add B.
+    //   C+B: level = (350 − 300) / 2 = 25 ≥ A's −50 → stop.
+    //   adds: C 180 − 25 = 155, B 170 − 25 = 145, A 0. Both end 25/900 = 2.8 pts under.
     const r = newMoneySplit({ A: 500, B: 100, C: 0 }, { A: 50, B: 30, C: 20 }, 300, ['A', 'B', 'C']);
-    expect(r.rows.map(x => x.add)).toEqual([0, 140, 160]);
+    expect(r.rows.map(x => x.add)).toEqual([0, 145, 155]);
     expect(r.reachesTarget).toBe(false);
+    expect(row(r.rows, 'B').targetPct - row(r.rows, 'B').afterPct)
+      .toBeCloseTo(row(r.rows, 'C').targetPct - row(r.rows, 'C').afterPct, 9);
   });
 
   it('never sells: no add is negative, and an overweight class gets nothing', () => {
@@ -225,11 +227,12 @@ describe('newMoneySplit', () => {
     expect(row(r.rows, 'A').add).toBe(0);
   });
 
-  it('100% in one class: new money goes to the others in target proportion', () => {
-    // A 1000 against 50/30/20; $500 → B, C split by weight: level = 500 / 0.5 = 1000
-    // ≤ A's 1000 / 0.5 = 2000, so B 300, C 200.
+  it('100% in one class: new money goes to the others, largest shortfall first', () => {
+    // A 1000 against 50/30/20; $500 makes 1500. Shortfalls: A −250, B 450, C 300.
+    // B alone draws level with C after 150; the other 350 goes 175 each, so
+    // level = (750 − 500) / 2 = 125: B 325, C 175.
     const r = newMoneySplit({ A: 1000 }, { A: 50, B: 30, C: 20 }, 500, ['A', 'B', 'C']);
-    expect(r.rows.map(x => x.add)).toEqual([0, 300, 200]);
+    expect(r.rows.map(x => x.add)).toEqual([0, 325, 175]);
   });
 
   it('zero, negative or non-finite amounts add nothing and stay finite', () => {
@@ -245,6 +248,71 @@ describe('newMoneySplit', () => {
     const r = newMoneySplit({ A: 100 }, {}, 1000);
     expect(r.amount).toBe(0);
     expect(r.rows.every(x => x.add === 0)).toBe(true);
+  });
+
+  // The sanity test's demo household (finding 1): U.S. 233,735.34, Intl.
+  // 88,917.80, Bonds 34,000, Cash 1,223.40. Old code ranked by value / weight,
+  // so Cash (5% target) came first and took all $10,000.
+  const demo = { 'Domestic Stock': 233_735.34, 'Foreign Stock': 88_917.80, Bonds: 34_000, 'Short Term': 1_223.40 };
+  const DEMO_ORDER = ['Domestic Stock', 'Foreign Stock', 'Bonds', 'Short Term'];
+  it('60/20/15/5 with $10,000: Bonds (furthest below in points) comes first, then Bonds and Cash evenly', () => {
+    const tg = { 'Domestic Stock': 60, 'Foreign Stock': 20, Bonds: 15, 'Short Term': 5 };
+    const r = newMoneySplit(demo, tg, 10_000, DEMO_ORDER);
+    // New total 367,876.54. Shortfalls: Bonds 21,181.48 (5.76 pts),
+    // Cash 17,170.43 (4.67 pts); the U.S. and Intl. stocks are above target.
+    // Bonds takes 4,011.05 to draw level with Cash, then the other 5,988.95
+    // goes half each: Bonds 7,005.53, Cash 2,994.47.
+    expect(r.rows.map(x => x.add)).toEqual([0, 0, 7_006, 2_994]);
+    // Both end the same points below target.
+    const gap = (k: string) => row(r.rows, k).targetPct - row(r.rows, k).afterPct;
+    expect(gap('Bonds')).toBeCloseTo(gap('Short Term'), 2);
+    expect(r.reachesTarget).toBe(false);
+    expect(r.coversShortfalls).toBe(false);
+  });
+  it('50/25/20/5 with $10,000: all of it to Bonds, which is 6 points further below than Cash', () => {
+    const tg = { 'Domestic Stock': 50, 'Foreign Stock': 25, Bonds: 20, 'Short Term': 5 };
+    const r = newMoneySplit(demo, tg, 10_000, DEMO_ORDER);
+    // Shortfalls at 367,876.54: Bonds 39,575.31 (10.76 pts), Cash 17,170.43,
+    // Intl. 3,051.34; Bonds is 22,405 ahead of Cash, more than the money.
+    expect(r.rows.map(x => x.add)).toEqual([0, 0, 10_000, 0]);
+  });
+  it('$1,000,000 on the demo household lands every kind exactly on target', () => {
+    const tg = { 'Domestic Stock': 60, 'Foreign Stock': 20, Bonds: 15, 'Short Term': 5 };
+    const r = newMoneySplit(demo, tg, 1_000_000, DEMO_ORDER);
+    expect(r.reachesTarget).toBe(true);
+    for (const x of r.rows) expect(x.afterPct).toBeCloseTo(x.targetPct, 3);
+    expect(sum(r.rows.map(x => x.add))).toBe(1_000_000);
+  });
+  it('$0 and invalid amounts on the demo household add nothing', () => {
+    const tg = { 'Domestic Stock': 60, 'Foreign Stock': 20, Bonds: 15, 'Short Term': 5 };
+    for (const amt of [0, -10_000, NaN, Infinity]) {
+      const r = newMoneySplit(demo, tg, amt, DEMO_ORDER);
+      expect(r.amount).toBe(0);
+      expect(r.rows.every(x => x.add === 0)).toBe(true);
+    }
+  });
+
+  it('never gives money to a kind above target, and every kind given money ends level in points', () => {
+    let seed = 11;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
+    for (let t = 0; t < 300; t++) {
+      const values: Record<string, number> = {};
+      const tg: Record<string, number> = {};
+      for (const k of ['A', 'B', 'C', 'D']) {
+        values[k] = Math.round(rnd() * 1_000_000) / 100;
+        tg[k] = 1 + Math.round(rnd() * 100);
+      }
+      const amt = Math.round(rnd() * 5_000);
+      const r = newMoneySplit(values, tg, amt);
+      const total = sum(Object.values(values)) + Math.round(amt);
+      const gaps = r.rows.filter(x => x.add > 1).map(x => x.targetPct - x.afterPct);
+      for (const x of r.rows) {
+        const before = (values[x.key] / total) * 100;
+        if (before >= x.targetPct) expect(x.add).toBe(0);
+      }
+      // Kinds that got money end within a dollar (in points) of each other.
+      if (gaps.length > 1) expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan((2 / total) * 100 + 1e-9);
+    }
   });
 
   it('adds always sum to the amount across many random portfolios', () => {
@@ -280,13 +348,15 @@ describe('newMoneySplit with a held 0%-target class (RB-1 / RBUI-1)', () => {
 
   it('a large amount tops up every targeted kind; no amount reaches target, and Crypto is named', () => {
     const s = newMoneySplit(onMix, moderate, 1_000_000, META);
-    // Already on the mix, so the $1,000,000 splits by weight: 380k / 220k / 300k / 60k / 40k, Crypto none.
-    expect(s.rows.map(r => r.add)).toEqual([380_000, 220_000, 300_000, 60_000, 40_000, 0]);
+    // New total 1,101,000; each kind's shortfall is its weight × 1,001,000
+    // (they sum to 1,001,000), so the $1,000,000 leaves every kind the same
+    // $200 under target: 380,180 / 220,020 / 300,100 / 59,860 / 39,840, Crypto none.
+    expect(s.rows.map(r => r.add)).toEqual([380_180, 220_020, 300_100, 59_860, 39_840, 0]);
     expect(s.reachesTarget).toBe(false); // Crypto stays $1,000 over its $0 target
     expect(s.coversShortfalls).toBe(true);
     expect(s.heldWithoutTarget).toEqual(['Crypto']);
-    // Domestic ends at 418,000 of 1,101,000 = 37.97%, just under 38%.
-    expect(row(s.rows, 'Domestic Stock').afterPct).toBeCloseTo((418_000 / 1_101_000) * 100, 6);
+    // Domestic ends at 418,180 of 1,101,000, $200 (0.018 pts) under 38%.
+    expect(row(s.rows, 'Domestic Stock').afterPct).toBeCloseTo((418_180 / 1_101_000) * 100, 6);
     // Same at $100 million: still covered, still not "reached".
     const huge = newMoneySplit(onMix, moderate, 100_000_000, META);
     expect(huge.coversShortfalls).toBe(true);
@@ -294,11 +364,11 @@ describe('newMoneySplit with a held 0%-target class (RB-1 / RBUI-1)', () => {
   });
 
   it('a small amount that cannot top everything up does not cover the shortfalls', () => {
-    // Domestic 50,000 is overweight; $1,000 goes to the other four only:
-    // level = (1,000 + 62,000) / 0.62 = 101,612.90 → Foreign 354.84, Bonds 483.87,
-    // Short Term 96.77, Commodities 64.52 (rounded to sum to 1,000).
+    // Domestic 50,000 is overweight. New total 114,000; shortfalls: Foreign 3,080,
+    // Bonds 4,200, Short Term 840, Commodities 560. Bonds is 1,120 ahead of
+    // Foreign, more than the $1,000, so all of it goes to Bonds.
     const s = newMoneySplit({ ...onMix, 'Domestic Stock': 50_000 }, moderate, 1_000, META);
-    expect(s.rows.map(r => r.add)).toEqual([0, 355, 484, 97, 64, 0]);
+    expect(s.rows.map(r => r.add)).toEqual([0, 0, 1_000, 0, 0, 0]);
     expect(s.coversShortfalls).toBe(false);
     expect(s.reachesTarget).toBe(false);
     expect(s.heldWithoutTarget).toEqual(['Crypto']);
