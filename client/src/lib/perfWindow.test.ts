@@ -1,12 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import {
-  rangeBounds, windowSeries, fmtReturn, gapWords, percentTicks, fmtTick, DEFAULT_RANGE, firstDateIn, commonStart, compareWindow,
+  rangeBounds, windowSeries, fmtReturn, gapWords, percentTicks, fmtTick, DEFAULT_RANGE, baseDateIn, commonStart, compareWindow,
 } from './perfWindow.ts';
 
 describe('rangeBounds', () => {
   it('resolves each preset against the history end', () => {
     expect(rangeBounds(DEFAULT_RANGE, '2021-11-27', '2026-11-26')).toEqual(['2026-01-01', '2026-11-26']);
     expect(rangeBounds({ ...DEFAULT_RANGE, range: '1Y' }, '2021-11-27', '2026-11-26')).toEqual(['2025-11-26', '2026-11-26']);
+    // Whole calendar years back (1,095 days would land a day off across a leap year).
+    expect(rangeBounds({ ...DEFAULT_RANGE, range: '3Y' }, '2021-11-27', '2026-11-26')).toEqual(['2023-11-26', '2026-11-26']);
+    expect(rangeBounds({ ...DEFAULT_RANGE, range: '5Y' }, '2021-11-26', '2026-11-27')).toEqual(['2021-11-27', '2026-11-27']);
     expect(rangeBounds({ ...DEFAULT_RANGE, range: 'ALL' }, '2021-11-27', '2026-11-26')).toEqual(['2021-11-27', '2026-11-26']);
   });
   it('falls back to the history ends for a blank custom range', () => {
@@ -16,25 +19,56 @@ describe('rangeBounds', () => {
 });
 
 describe('windowSeries', () => {
+  // Closes around the turn of the year, as the server now sends them (every
+  // trading day in the latest year): Wed Dec 31 is the year's opening base.
   const pts = [
     { date: '2025-12-29', value: 90 },
-    { date: '2026-01-05', value: 100 },
-    { date: '2026-02-05', value: 95 },
+    { date: '2025-12-31', value: 100 },
+    { date: '2026-01-02', value: 101 },
+    { date: '2026-01-05', value: 99 },
     { date: '2026-03-05', value: 104.7 },
   ];
-  it('re-bases to 0% at the first point in the window, in percent', () => {
+  it('measures YTD from the last close of the year before, in percent', () => {
     const w = windowSeries(pts, '2026-01-01', '2026-12-31')!;
-    expect(w.points.map(p => p.value)).toEqual([0, -5, 4.7]);
+    expect(w.points[0]).toEqual({ date: '2025-12-31', value: 0 });
+    expect(w.points.map(p => p.value)).toEqual([0, 1, -1, 4.7]);
     expect(w.totalReturn).toBeCloseTo(0.047, 10);
+  });
+  it('uses the close before a window that starts on a weekend', () => {
+    // Sat Jan 3: the base is Fri Jan 2's close.
+    expect(windowSeries(pts, '2026-01-03', '2026-12-31')!.points[0].date).toBe('2026-01-02');
+  });
+  it('uses the close before a window that starts on a holiday', () => {
+    // Thu Jan 1 (markets shut): the base is Dec 31, never Jan 2.
+    expect(baseDateIn(pts, '2026-01-01', '2026-12-31')).toBe('2025-12-31');
+  });
+  it('starts on a point that falls exactly on the window start', () => {
+    const w = windowSeries(pts, '2026-01-05', '2026-12-31')!;
+    expect(w.points[0]).toEqual({ date: '2026-01-05', value: 0 });
+    expect(w.totalReturn).toBeCloseTo(104.7 / 99 - 1, 10);
+  });
+  it('starts at the first point when the history begins after the window start', () => {
+    const w = windowSeries(pts, '2020-01-01', '2026-12-31')!;
+    expect(w.points[0].date).toBe('2025-12-29');
+    expect(w.totalReturn).toBeCloseTo(104.7 / 90 - 1, 10);
+  });
+  it('annualises over the true span, base to last point', () => {
+    const yearly = [{ date: '2023-12-29', value: 100 }, { date: '2024-01-02', value: 101 }, { date: '2025-12-31', value: 121 }];
+    const w = windowSeries(yearly, '2024-01-01', '2025-12-31')!;
+    expect(w.points[0].date).toBe('2023-12-29');
+    expect(w.cagr).toBeCloseTo(Math.pow(1.21, 365 / 733) - 1, 10);
   });
   it('is null when nothing falls in the window', () => {
     expect(windowSeries(pts, '2027-01-01', '2027-12-31')).toBeNull();
+    expect(windowSeries(pts, '2020-01-01', '2020-12-31')).toBeNull();
+    // A weekend alone has no close of its own.
+    expect(windowSeries(pts, '2026-01-03', '2026-01-04')).toBeNull();
   });
 });
 
 describe('comparing from a common start', () => {
   // Weekly points on one grid, as the server sends them: your series starts on
-  // Nov 27, the S&P 500 (no price yet that week) a week later.
+  // Nov 20, the S&P 500 (no price yet those weeks) on Dec 4.
   const mine = [
     { date: '2021-11-20', value: 95 },
     { date: '2021-11-27', value: 100 },
@@ -45,10 +79,11 @@ describe('comparing from a common start', () => {
     { date: '2021-12-04', value: 100 },
     { date: '2026-11-21', value: 160 },
   ];
-  const [from, to] = ['2021-11-26', '2026-11-26'];
+  const [from, to] = ['2021-11-27', '2026-11-26'];
 
-  it('finds each first date and the latest of them', () => {
-    expect(firstDateIn(mine, from, to)).toBe('2021-11-27');
+  it('finds each base date and the latest of them', () => {
+    expect(baseDateIn(mine, from, to)).toBe('2021-11-27');
+    expect(baseDateIn(mine, '2021-11-26', to)).toBe('2021-11-20');
     expect(commonStart([mine, spy], from, to)).toBe('2021-12-04');
     expect(commonStart([mine, []], from, to)).toBe('2021-11-27');
     expect(commonStart([], from, to)).toBeNull();
@@ -81,7 +116,18 @@ describe('comparing from a common start', () => {
     expect(c.start).toBe('2021-11-27');
   });
   it('is null when your series has nothing in the window', () => {
-    expect(compareWindow(mine, spy, '2027-01-01', '2027-12-31')).toBeNull();
+    expect(compareWindow(mine, spy, '2020-01-01', '2020-12-31')).toBeNull();
+  });
+  it('bases YTD for you and the S&P 500 on the same Dec 31 close', () => {
+    // Both have Dec 31; the S&P 500's first January close is Jan 2.
+    const you = [{ date: '2025-12-31', value: 100 }, { date: '2026-01-02', value: 98 }, { date: '2026-11-27', value: 107.12 }];
+    const sp = [{ date: '2025-12-30', value: 99 }, { date: '2025-12-31', value: 100 }, { date: '2026-01-02', value: 97 }, { date: '2026-11-27', value: 107.64 }];
+    const [f, t] = rangeBounds(DEFAULT_RANGE, '2021-11-26', '2026-11-27');
+    const c = compareWindow(you, sp, f, t)!;
+    expect(c.start).toBe('2025-12-31');
+    expect(c.late).toBe(false);
+    expect(fmtReturn(c.mine.totalReturn)).toBe('+7.1%');
+    expect(fmtReturn(c.bench!.totalReturn)).toBe('+7.6%');
   });
 });
 

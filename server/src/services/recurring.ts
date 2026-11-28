@@ -1,5 +1,6 @@
 import { getDb } from '../db/schema.js';
 import { getCategorizedTransactions, getCategoryLabeler } from './budget.js';
+import { subMonthlyCadence, subMonthlyMonthly } from '../shared/billCadence.js';
 
 // Fixed/committed bills (vs. flexible spend) and inflows to skip, in the new
 // taxonomy. Category resolution is reused from budget.ts so the two stay in sync.
@@ -366,9 +367,16 @@ const ANNUAL_NAME_RE = /\bannual(?:ly)?\b|\byear(?:ly)?\b|\bannum\b/i;
  * spread the total over the span covered: first->last gap plus one more period (the
  * last bill still "covers" the cycle after it), e.g. $300 billed Jan/Apr/Jul/Oct =
  * $1200 over (9 + 3) months = $100/mo.
+ *
+ * Billed MORE often than monthly (weekly, every two weeks: read from the day gaps
+ * between the charges in `dates`, see shared/billCadence.ts), averaging per billed
+ * month would count four or five charges as one month's bill and miss the
+ * months with five; there the monthly figure is the average charge times the
+ * charges a year over 12 ($25 weekly = $108.33/mo, $1,300/yr). Without `dates`,
+ * or for any monthly or sparser bill, the figures are exactly as before.
  * Exported for unit testing.
  */
-export function monthlyCost(byMonth: Map<string, number[]>, payee = ''): { monthlyAvg: number; annual: boolean } {
+export function monthlyCost(byMonth: Map<string, number[]>, payee = '', dates: string[] = []): { monthlyAvg: number; annual: boolean } {
   const months = [...byMonth.keys()].sort();
   const distinct = months.length;
   if (distinct === 0) return { monthlyAvg: 0, annual: false };
@@ -379,6 +387,8 @@ export function monthlyCost(byMonth: Map<string, number[]>, payee = ''): { month
   // are spaced ~a year apart. The name always counts so a once-seen "Annual Fee"
   // is caught even before a second year of history exists.
   let annual = ANNUAL_NAME_RE.test(payee);
+  const fast = annual ? null : subMonthlyCadence(dates);
+  if (fast) return { monthlyAvg: subMonthlyMonthly([...byMonth.values()].flat(), fast), annual: false };
   if (!annual && distinct >= 2) {
     const cadence = monthsBetween(months[0], months[distinct - 1]) / (distinct - 1);
     annual = cadence >= 10;
@@ -483,7 +493,7 @@ export function itemsFrom(ctx: RecurringContext): RecurringItem[] {
     if (hidden.has(mk)) continue; // user removed this auto-detected item
     const kind = qualifyGroup(g);
     if (!kind) continue;
-    const detected = monthlyCost(g.byMonth, g.payee);
+    const detected = monthlyCost(g.byMonth, g.payee, g.txns.map(t => t.date));
     const override = amountOverrides.get(mk); // user-entered monthly amount wins
     items.push({
       merchant: mk,
@@ -578,7 +588,7 @@ function suggestionsFrom(ctx: RecurringContext): RecurringSuggestion[] {
     // targets a real, current merchant key.
     const primary = members.slice().sort((a, b) => b.g.lastDate.localeCompare(a.g.lastDate))[0];
     const distinctMonths = merged.size;
-    const { monthlyAvg, annual } = monthlyCost(merged, primary.g.payee);
+    const { monthlyAvg, annual } = monthlyCost(merged, primary.g.payee, members.flatMap(c => c.g.txns.map(t => t.date)));
     const category = primary.g.category;
 
     const verdict = classifySuggestion({

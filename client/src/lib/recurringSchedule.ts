@@ -1,7 +1,11 @@
 // When a recurring bill is next expected, and whether its latest charge came in
 // above the usual amount. Worked out from the charges behind each item (the
 // detector sends its recent history), so the Recurring tab can show a "Next"
-// date and flag a bill that went up.
+// date and flag a bill that went up. A bill billed more often than monthly
+// (weekly, every two weeks) is read in days by the shared helper the server's
+// monthly figure uses; everything monthly or sparser is read in whole months.
+
+import { subMonthlyCadence, subMonthlyNext, monthCycleLabel } from '@shared/billCadence';
 
 const iso = (y: number, m0: number, d: number) => {
   // Clamp the day to the target month's length (Jan 31 + 1 month → Feb 28/29).
@@ -26,16 +30,31 @@ export function billingCycleMonths(dates: string[], annual = false): number | nu
 // The next expected charge: the latest charge's day of the month, one cycle on.
 // `late` marks a date more than a week in the past (the charge hasn't shown up,
 // or the bill has stopped). null when there's no cycle to go on.
+// A weekly or fortnightly bill is due one period (7 or 14 days) after the last.
 export function nextChargeDate(dates: string[], annual: boolean, today: string): { date: string; late: boolean } | null {
   if (!dates.length) return null;
-  const cycle = billingCycleMonths(dates, annual);
-  if (cycle == null) return null;
+  const fast = annual ? null : subMonthlyCadence(dates);
+  const cycle = fast ? null : billingCycleMonths(dates, annual);
+  if (!fast && cycle == null) return null;
   const last = dates.reduce((a, b) => (b > a ? b : a));
   const y = Number(last.slice(0, 4)), m0 = Number(last.slice(5, 7)) - 1, d = Number(last.slice(8, 10));
-  const date = iso(y, m0 + cycle, d);
+  const date = fast ? subMonthlyNext(dates, fast) : iso(y, m0 + cycle!, d);
   const weekAgo = new Date(Date.parse(today + 'T00:00:00Z') - 7 * 86400_000).toISOString().slice(0, 10);
   return { date, late: date < weekAgo };
 }
+
+// How often the bill comes, in words ("weekly", "every 2 weeks", "monthly",
+// "quarterly", "yearly"), or null with too few charges to tell.
+export function billingCadenceLabel(dates: string[], annual = false): string | null {
+  const fast = annual ? null : subMonthlyCadence(dates);
+  if (fast) return fast.label;
+  const cycle = billingCycleMonths(dates, annual);
+  return cycle == null ? null : monthCycleLabel(cycle);
+}
+
+// True for a bill charged more often than monthly: its Usually column is a
+// monthly total of several charges, so a single charge isn't compared with it.
+export const billedMoreThanMonthly = (dates: string[], annual = false) => !annual && subMonthlyCadence(dates) != null;
 
 // Whether the latest charge came in clearly above the usual amount. "Usual" is
 // the figure the row shows in its Usually column when the caller passes it (so

@@ -257,11 +257,16 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
   // Compact figures ($1.7M) for tight tables; masked the same way.
   const moneyShort: Money = useMemo(() => (n: number) => (privacy ? '••••••' : fmtMoneyCompact(n)), [privacy]);
   const [actionError, setActionError] = useState<string | null>(null);
-  // After any save that can change a holding's class, value or basis: the fee
-  // check-up is built on the same holdings (server: getFeeCheckup reads
-  // getAllocation), so "Where your investments sit", the fee columns and the
-  // fees tile refetch along with the allocation.
-  const refreshAll = () => { refetch(); fees.refetch(); };
+  // After any save on this page (a class, a cost basis, a home, a holding's
+  // description, a fund's fee): all three results are refetched. They share one
+  // fingerprint of the user's settings on the server (investmentResults.ts), so
+  // a save makes every stored copy out of date, and each answer waits for its
+  // recompute. The fee check-up is built on the same holdings (getFeeCheckup
+  // reads getAllocation), and the performance history follows a description
+  // (a holding described as BND is priced as BND). Refetching only some of
+  // them left the Return tile and the chart on the old figures, and the
+  // "Updated" line (the oldest of the three) stuck at the old time.
+  const refreshAll = () => { refetch(); fees.refetch(); perf.refetch(); };
 
   // Include/exclude a home (e.g. primary residence) from the allocation. The
   // flag is stored per-property server-side, so it persists across browsers.
@@ -388,7 +393,7 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
       <PositionsCard holdings={holdings} realEstateNames={realEstateNames}
         selectedClass={selectedClass} onClearClass={() => setSelectedClass(null)}
         money={money} privacy={privacy} estimateBasis={estimateBasis} onEstimateBasis={setEstimateBasis}
-        onClassify={setClassifyId} onEditBasis={setEditBasisId} onProfileSaved={refreshAll} fees={fees} reserveRight={reserve} />
+        onClassify={setClassifyId} onEditBasis={setEditBasisId} onProfileSaved={refreshAll} onFeeSaved={refreshAll} fees={fees} reserveRight={reserve} />
     ),
     ...(hasAccounts ? { location: <AccountTypesCard fees={fees} money={money} moneyShort={moneyShort} reserveRight={reserve} /> } : {}),
     // Shown on the same terms: fees are only looked up for brokerage holdings.

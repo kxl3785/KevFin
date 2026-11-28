@@ -35,7 +35,8 @@ type Tab = 'regions' | 'sectors' | 'stocks';
 const TABS: [Tab, string][] = [['regions', 'Regions'], ['sectors', 'Sectors'], ['stocks', 'Stocks']];
 const LIMIT = 8;
 
-const pctText = (p: number) => `${(p * 100).toFixed(1)}%`;
+// A share too small to show at one decimal still reads as something, not "0.0%".
+const pctText = (p: number) => (p > 0 && p < 0.0005 ? '<0.1%' : `${(p * 100).toFixed(1)}%`);
 // Plain names for each list's pseudo-rows: the row's label when shown, and the
 // same words in lower case for the footnote.
 const PSEUDO_STOCK: Record<string, string> = { '— non-equity —': 'Bonds, commodities and cash', '— diversified —': 'Beyond published holdings' };
@@ -142,7 +143,7 @@ function Footnote({ extra, tail, show, onToggle }: { extra: Row[]; tail: string;
     <p className="inv-fine">
       Also in your funds:{' '}
       {extra.map((r, i) => (
-        <span key={r.key}>{i > 0 ? (i === extra.length - 1 ? ' and ' : ', ') : ''}{r.footLabel ?? r.label} {pctText(r.pct)}</span>
+        <span key={r.key}>{i > 0 ? (i === extra.length - 1 ? ' and ' : ', ') : ''}{r.footLabel ?? r.label} {r.pct > 0 && r.pct < 0.0005 ? 'under 0.1%' : pctText(r.pct)}</span>
       ))}
       {extra.length > 1 ? ` (${pctText(total)} in all)` : ''}{/^[.,;]/.test(tail) ? tail : ` ${tail}`}{' '}
       <button type="button" className="inv-link" aria-expanded={show} onClick={onToggle}>{show ? 'Hide them' : 'Show them'}</button>
@@ -178,7 +179,11 @@ export default function ExposureCard({ byCountry, bySector, byStock, money, look
   const regionRows = byCountry.filter(s => isGeographic(s.name)).map(s => slice(s, 'country'));
   const regionExtra = byCountry.filter(s => !isGeographic(s.name)).map(s => slice(s, 'bucket', PSEUDO_REGION));
   const sectorRows = bySector.filter(s => isRealSector(s.name)).map(s => slice(s, 'sector'));
-  const sectorExtra = bySector.filter(s => !isRealSector(s.name) && s.pct > 0.0005).map(s => slice(s, 'bucket', PSEUDO_SECTOR));
+  // Every bucket of at least a cent is named, however small its share: the
+  // rows and the footnote then account for all of it (a $134 sliver of
+  // commodities used to vanish, leaving the card at 99.9%). Below a cent is
+  // rounding left over from moving Berkshire's part into its stocks' sectors.
+  const sectorExtra = bySector.filter(s => !isRealSector(s.name) && s.value >= 0.01).map(s => slice(s, 'bucket', PSEUDO_SECTOR));
   // Keys: symbol and name, with a count should even that pair repeat.
   const seenKeys = new Map<string, number>();
   const stockKey = (s: StockExposure) => {

@@ -217,7 +217,7 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
 
 export default function PositionsCard({
   holdings, realEstateNames, selectedClass, onClearClass, money, privacy, estimateBasis, onEstimateBasis,
-  onClassify, onEditBasis, onProfileSaved, fees, reserveRight = 0,
+  onClassify, onEditBasis, onProfileSaved, onFeeSaved, fees, reserveRight = 0,
 }: {
   holdings: HoldingRow[];
   realEstateNames: Set<string>;
@@ -230,6 +230,8 @@ export default function PositionsCard({
   onClassify: (id: string) => void;
   onEditBasis: (id: string) => void;
   onProfileSaved: () => void;
+  /** After a fund's own fee is saved or cleared; the fee check-up alone is refetched without one. */
+  onFeeSaved?: () => void;
   fees: FeeState;
   reserveRight?: number;
 }) {
@@ -275,7 +277,7 @@ export default function PositionsCard({
     h, invested: isInv, investedTotal, money, moneyFine, privacy,
     editable: !!h.symbol || !realEstateNames.has(h.name),
     fee: isInv ? feeOf(h) : undefined, feeState: fees,
-    onClassify, onEditBasis, onProfileSaved, onFeeSaved: () => fees.refetch(),
+    onClassify, onEditBasis, onProfileSaved, onFeeSaved: onFeeSaved ?? (() => fees.refetch()),
   });
   const unknownFees = fees.data?.unknownCount ?? 0;
   const unknownValue = fees.data ? Math.max(0, fees.data.totalValue - fees.data.coveredValue) : 0;

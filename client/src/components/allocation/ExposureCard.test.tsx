@@ -92,4 +92,15 @@ describe('ExposureCard names, accounts and footnotes', () => {
     const regions = renderToStaticMarkup(<ExposureCard byCountry={slices([['United States', 0.8], ['Bonds / Commodities / Cash', 0.059]])} bySector={[]} byStock={[]} money={usd} onLookThroughSaved={() => {}} />).replace(/<[^>]+>/g, '');
     expect(regions).toContain('Also in your funds: bonds, commodities and cash 5.9%. These aren’t places on the map.');
   });
+
+  it('names a sector bucket too small to show at one decimal, so the card accounts for all of it', () => {
+    // The tester's sectors: commodities $133.67 of $342,973 (0.04%).
+    const total = 342973;
+    const slices = (rows: [string, number][]) => rows.map(([name, value]) => ({ name, value, pct: value / total, contributors: [] }));
+    store.set('mon.exposureTab', JSON.stringify('sectors'));
+    const html = renderToStaticMarkup(<ExposureCard byCountry={[]} byStock={[]} money={usd} onLookThroughSaved={() => {}}
+      bySector={slices([['Technology', 300000], ['Bonds', 42839.33], ['Commodities / Alternatives', 133.67], ['Cash / Other', 0.000001]])} />).replace(/<[^>]+>/g, '');
+    expect(html).toContain('Also in your funds: bonds 12.5% and commodities and alternatives under 0.1% (12.5% in all).');
+    expect(html).not.toContain('cash and other');
+  });
 });

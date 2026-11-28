@@ -53,11 +53,19 @@ export function paceSeries(budget: number, daysInMonth: number): { day: number; 
   return out;
 }
 
+// How much a category got back, net, when its refunds outgrew its charges for
+// the period (its signed spend is negative, see server/src/shared/spending.ts);
+// 0 otherwise. The row says "$235 refunded, net" rather than a negative spend.
+export const netRefund = (spent: number) => (spent < -0.005 ? -spent : 0);
+
 // One category against its budget: what's left, or how far over. Monthly
 // budgets are measured against the month; annual ones against the year to date.
+// A category refunded past its charges has its whole budget left (the refund
+// nets down the month's total Spent, but doesn't grow this budget).
 export type CatState = 'none' | 'under' | 'near' | 'over';
 export function categoryLeft(spent: number, target: number): { state: CatState; left: number; frac: number } {
   if (!(target > 0)) return { state: 'none', left: 0, frac: 0 };
+  spent = Math.max(0, spent);
   const frac = spent / target;
   const state: CatState = spent > target + 0.005 ? 'over' : frac > 0.85 ? 'near' : 'under';
   return { state, left: target - spent, frac };

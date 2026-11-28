@@ -38,10 +38,12 @@ async function seed() {
       // Refund netting: $100 charge, $30 refund -> $70 net, 1 expense row.
       tx('2026-05-10', -100, 'ZZ GROCER'),
       tx('2026-05-12', 30, 'ZZ GROCER'),
-      // Over-refund: $50 charge, $80 refund -> bottoms out at 0 (category dropped).
+      // Over-refund: $50 charge, $80 refund -> the category nets -$30 for May.
       tx('2026-05-14', -50, 'ZZ GADGETS'),
       tx('2026-05-20', 80, 'ZZ GADGETS'),
-      // A cross-month refund: April charge, May refund must not touch May spending.
+      // A cross-month refund: April's $40 charge, refunded (with May's $50) by
+      // May's $80. April counts $40, May nets -$30, so the two months add up to
+      // the $10 Electronics really cost, as the all-time cash flow says.
       tx('2026-04-20', -40, 'ZZ GADGETS'),
       // 40-char merchant key that ends in a space (rule-key normalisation).
       tx('2026-05-15', -25, LONG_KEY_PAYEE),
@@ -78,17 +80,20 @@ afterAll(() => {
   rmSync(TMP, { recursive: true, force: true });
 });
 
-describe('refunds net against their category (clamped at 0)', () => {
+describe('refunds net against spending (one rule, floored only for the month)', () => {
   it('getBudget nets a refund into the category total, YTD, headline spending and cumulative curve', async () => {
     const b = await budget.getBudget('2026-05');
     const groceries = b.byCategory.find(c => c.category === 'Groceries')!;
     expect(groceries.spent).toBeCloseTo(70, 2);
     expect(groceries.count).toBe(1);        // only the expense row is counted
     expect(groceries.ytdSpent).toBeCloseTo(70, 2);
-    // Over-refunded category disappears (May: -50 + 80 < 0) instead of going negative.
-    expect(b.byCategory.find(c => c.category === 'Electronics')).toBeUndefined();
-    // Headline spending is the sum of the clamped category rows: 70 + 25 (long key, Misc) + 12.34.
-    expect(b.spending).toBeCloseTo(70 + 25 + 12.34, 2);
+    // The over-refunded category stays, negative (May: -50 + 80), with its charge counted.
+    const electronics = b.byCategory.find(c => c.category === 'Electronics')!;
+    expect(electronics.spent).toBeCloseTo(-30, 2);
+    expect(electronics.count).toBe(1);
+    expect(electronics.ytdSpent).toBeCloseTo(10, 2); // April's 40 net of May's -30
+    // Headline spending nets every category: 70 + 25 (long key, Misc) + 12.34 - 30.
+    expect(b.spending).toBeCloseTo(70 + 25 + 12.34 - 30, 2);
     expect(b.byCategory.filter(c => !c.excluded).reduce((s, c) => s + c.spent, 0)).toBeCloseTo(b.spending, 2);
     // Cumulative spend by day: after the refund on the 12th the running total is net.
     const d12 = b.dailyCumulative.find(d => d.day === 12)!;
@@ -97,7 +102,7 @@ describe('refunds net against their category (clamped at 0)', () => {
 
   it('getSpendingProjection and getCashFlow use the same netting', async () => {
     const p = await budget.getSpendingProjection();
-    expect(p.months.find(m => m.month === '2026-05')!.spending).toBe(Math.round(70 + 25 + 12.34));
+    expect(p.months.find(m => m.month === '2026-05')!.spending).toBe(Math.round(70 + 25 + 12.34 - 30));
     expect(p.months.find(m => m.month === '2026-04')!.spending).toBe(40);
     const cf = await budget.getCashFlow('all');
     // All-time: groceries 70, electronics (40 + 50 - 80 = 10), 25, 12.34.

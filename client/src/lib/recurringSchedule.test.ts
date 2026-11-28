@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { billingCycleMonths, nextChargeDate, lastChargeRise } from './recurringSchedule.ts';
+import { billingCycleMonths, nextChargeDate, lastChargeRise, billingCadenceLabel, billedMoreThanMonthly } from './recurringSchedule.ts';
 
 describe('billingCycleMonths', () => {
   it('monthly, quarterly and annual cycles', () => {
@@ -66,5 +66,39 @@ describe('lastChargeRise', () => {
   });
   it('reads amounts by size whatever their sign', () => {
     expect(lastChargeRise([c('2026-04-01', -100), c('2026-05-01', -100), c('2026-06-01', -120)])!.pct).toBeCloseTo(0.2);
+  });
+});
+
+// Every `step` days from `start`, `n` charges, leaving out the indexes in `skip`.
+const every = (start: string, step: number, n: number, skip: number[] = []) =>
+  Array.from({ length: n }, (_, i) => i).filter(i => !skip.includes(i))
+    .map(i => new Date(Date.parse(start + 'T00:00:00Z') + i * step * 86400_000).toISOString().slice(0, 10));
+
+describe('bills billed more often than monthly', () => {
+  // The sanity test's dog walker: $25 every Monday, Sep 7 to Nov 23 2026.
+  const paws = every('2026-09-07', 7, 12);
+  it('a weekly bill is next due a week after its last charge (was a month)', () => {
+    expect(paws[paws.length - 1]).toBe('2026-11-23');
+    expect(nextChargeDate(paws, false, '2026-11-28')).toEqual({ date: '2026-11-30', late: false });
+    expect(billingCadenceLabel(paws)).toBe('weekly');
+    expect(billedMoreThanMonthly(paws)).toBe(true);
+  });
+  it('every two weeks', () => {
+    const d = every('2026-01-02', 14, 8);
+    expect(billingCadenceLabel(d)).toBe('every 2 weeks');
+    expect(nextChargeDate(d, false, '2026-04-15')!.date).toBe('2026-04-24');
+  });
+  it('a skipped week keeps a weekly bill weekly', () => {
+    const d = every('2026-09-07', 7, 12, [4]);
+    expect(billingCadenceLabel(d)).toBe('weekly');
+    expect(nextChargeDate(d, false, '2026-11-28')!.date).toBe('2026-11-30');
+  });
+  it('monthly, quarterly and annual bills keep their whole-month dates and are named', () => {
+    const monthly = ['2026-04-02', '2026-05-02', '2026-06-02'];
+    expect(nextChargeDate(monthly, false, '2026-06-10')!.date).toBe('2026-07-02');
+    expect(billingCadenceLabel(monthly)).toBe('monthly');
+    expect(billingCadenceLabel(['2025-10-15', '2026-01-15', '2026-04-15'])).toBe('quarterly');
+    expect(billingCadenceLabel(['2026-03-14'], true)).toBe('yearly');
+    expect(billedMoreThanMonthly(monthly)).toBe(false);
   });
 });

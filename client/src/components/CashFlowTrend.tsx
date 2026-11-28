@@ -9,7 +9,7 @@ import { fmtMoney, fmtMoneyCompact } from '../lib/format.ts';
 import { tipRows } from '../lib/chartTooltip.ts';
 import { ChartTip, tipProps } from './ChartTooltip.tsx';
 import { fmtTxnAmount, fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
-import { inOutMortgage, needsCategory } from '../lib/budgetView.ts';
+import { txnTiles, incomeCategoryNames, needsCategory } from '../lib/budgetView.ts';
 
 // Inline category editing — wired through from the Budget page, identical to the
 // Transactions and Sankey tabs. Optional so the chart still renders read-only if
@@ -259,8 +259,9 @@ function MonthTransactions({ month, privacy, version, money, moneyCents, partial
 } & EditProps) {
   const { data, loading } = useApi<{ transactions: Txn[] }>(`/api/budget/transactions?range=${month}`, [month, version]);
   const txns = data?.transactions ?? [];
-  // Same definition as the chart above: Mortgage payments are listed but counted on their own, not in Spent.
-  const { inflow, outflow, mortgage: mortgageOut } = inOutMortgage(txns);
+  // The Overview's rule, as the chart above: refunds net against Spent (never
+  // income), and mortgage payments are listed but counted on their own.
+  const { income: inflow, spent: outflow, mortgage: mortgageOut } = txnTiles(txns, incomeCategoryNames(groups ?? []));
   const editable = !!(onRecategorize && cats);
 
   return (
@@ -271,9 +272,9 @@ function MonthTransactions({ month, privacy, version, money, moneyCents, partial
           <span style={{ color: 'var(--muted)', fontWeight: 400 }}> · {loading ? '…' : `${txns.length}`}</span>
         </h3>
       </div>
-      {/* The Transactions tab's tiles: Income / Spent / Mortgage, summed by sign. */}
+      {/* The Transactions tab's tiles: Income / Spent / Mortgage, by the Overview's rule. */}
       {txns.length > 0 && (
-        <div className="bud-tiles" title="Income and Spent are summed by sign here, so a refund counts as income. Mortgage payments are listed but counted on their own.">
+        <div className="bud-tiles" title="Counted as in the Overview: Income is your income categories, Spent is the rest with refunds taken off it. Mortgage payments are listed but counted on their own.">
           <div><span>Income</span><b style={{ color: 'var(--green)' }}>{money(inflow)}</b></div>
           <div><span>Spent</span><b>{money(outflow)}</b></div>
           {mortgageOut > 0 && <div><span>Mortgage</span><b>{money(mortgageOut)}</b></div>}

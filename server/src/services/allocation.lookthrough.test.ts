@@ -24,7 +24,13 @@ vi.mock('./fundHoldings.js', async () => {
   return { mergeConstituents: real.mergeConstituents, fetchDeepConstituents: async (sym: string) => s.deep.get(sym) ?? null };
 });
 vi.mock('./secCompany.js', () => ({ fetchSecCompanyProfile: async (sym: string) => s.sec.get(sym) ?? null }));
-vi.mock('./holdingProfiles.js', () => ({ getHoldingProfiles: () => s.profiles, getHoldingProfile: () => null, primaryTicker: () => '' }));
+// As the real module: a holding's description is found by its ticker, or its
+// name when it has none, and is priced as its heaviest part.
+vi.mock('./holdingProfiles.js', () => ({
+  getHoldingProfiles: () => s.profiles,
+  getHoldingProfile: (symbol: string, description: string) => s.profiles.get(symbol || description) ?? null,
+  primaryTicker: (mix: { ticker: string; weight: number }[]) => [...mix].sort((a, b) => b.weight - a.weight)[0]?.ticker ?? '',
+}));
 vi.mock('./figi.js', () => ({ knownTicker: () => undefined, queueTickerLookups: () => {} }));
 
 function emptyMeta(): SecurityMeta {
@@ -35,6 +41,7 @@ const bondLump = (percent: number): Constituent => ({ symbol: '— bonds —', n
 const pos = (symbol: string, description: string, marketValue: number) => ({ symbol, description, marketValue, costBasis: null, shares: null, acquired: null });
 
 let getAllocation: typeof import('./allocation.js').getAllocation;
+let capAtWhole: typeof import('./allocation.js').capAtWhole;
 
 beforeEach(async () => {
   const db = new Database(':memory:');
@@ -68,7 +75,7 @@ beforeEach(async () => {
     { symbol: 'TAIWAN SEMICONDUCTOR', name: 'Taiwan Semiconductor', percent: 0.2, country: 'Taiwan', isin: 'TW0002330008', named: true },
     bondLump(0.8),
   ]);
-  ({ getAllocation } = await import('./allocation.js'));
+  ({ getAllocation, capAtWhole } = await import('./allocation.js'));
 });
 
 describe('getAllocation look-through', () => {
@@ -143,5 +150,77 @@ describe('getAllocation look-through', () => {
     const a = await getAllocation();
     expect(a.byAssetClass.reduce((t, x) => t + x.value, 0)).toBeCloseTo(a.total);
     expect(a.byStock.reduce((t, x) => t + x.value, 0)).toBeCloseTo(30000);
+  });
+});
+
+describe('a holding described as one fund', () => {
+  // The tester's case: QQQ ($8,000) described as "BND", whose SEC filing is
+  // 99.1% bonds and 0.9% cash.
+  beforeEach(() => {
+    s.holdings.get('a1')!.push(pos('QQQ', 'Invesco QQQ Trust', 8000));
+    s.profiles.set('QQQ', [{ ticker: 'BND', weight: 1 }]);
+    s.deep.set('BND', [bondLump(0.991), { symbol: '— cash —', name: 'Cash', percent: 0.009, country: 'Bonds / Commodities / Cash', kind: 'cash' }]);
+  });
+
+  it('puts it in Sectors by the description, as asset classes do', async () => {
+    const a = await getAllocation();
+    const sector = (n: string) => a.bySector.find(x => x.name === n)?.contributors.find(c => c.label === 'QQQ')?.value ?? 0;
+    const cls = (n: string) => a.byAssetClass.find(x => x.name === n)?.contributors.find(c => c.label === 'QQQ')?.value ?? 0;
+    expect(sector('Bonds')).toBeCloseTo(7928);
+    expect(sector('Cash / Other')).toBeCloseTo(72);
+    expect(cls('Bonds')).toBeCloseTo(sector('Bonds'));
+    expect(cls('Short Term')).toBeCloseTo(sector('Cash / Other'));
+    // Every dollar of it is placed once.
+    expect(a.bySector.flatMap(x => x.contributors).filter(c => c.label === 'QQQ').reduce((t, c) => t + c.value, 0)).toBeCloseTo(8000);
+  });
+
+  it('goes by the described fund’s name when nothing is published about it', async () => {
+    s.deep.delete('BND');
+    s.metas.delete('BND');
+    const a = await getAllocation();
+    expect(a.bySector.find(x => x.name === 'Bonds')?.contributors.find(c => c.label === 'QQQ')?.value).toBeCloseTo(8000);
+  });
+});
+
+describe('published holdings that do not add to 100%', () => {
+  // QQQ's filing sums to 100.28%; another fund's to 97%.
+  const stocks = (scale: number): Constituent[] => [
+    { symbol: 'NVDA', name: 'NVIDIA', percent: 0.5 * scale, country: 'United States' },
+    { symbol: 'ASML', name: 'ASML', percent: 0.5 * scale, country: 'Netherlands' },
+  ];
+  const fromFund = (a: Awaited<ReturnType<typeof getAllocation>>, label: string) =>
+    a.byStock.flatMap(x => x.sources).filter(c => c.label === label).reduce((t, c) => t + c.value, 0);
+  const inRegions = (a: Awaited<ReturnType<typeof getAllocation>>, label: string) =>
+    a.byCountry.flatMap(x => x.contributors).filter(c => c.label === label).reduce((t, c) => t + c.value, 0);
+
+  it('scales weights summing past 1 so the fund adds to exactly its value', async () => {
+    s.holdings.get('a1')!.push(pos('QQQ', 'Invesco QQQ Trust', 8000));
+    s.metas.set('QQQ', fund({ quoteType: 'ETF' }));
+    s.deep.set('QQQ', stocks(1.0028));
+    const a = await getAllocation();
+    expect(fromFund(a, 'QQQ')).toBeCloseTo(8000, 6);
+    expect(inRegions(a, 'QQQ')).toBeCloseTo(8000, 6);
+    expect(a.byStock.find(x => x.symbol === 'NVDA')?.sources.find(c => c.label === 'QQQ')?.value).toBeCloseTo(4000, 6);
+    expect(a.byStock.some(x => x.symbol === '— diversified —' && x.sources.some(c => c.label === 'QQQ'))).toBe(false);
+    // The Stocks view adds to everything invested, not 100.0065% of it.
+    expect(a.byStock.reduce((t, x) => t + x.value, 0)).toBeCloseTo(38000, 6);
+  });
+
+  it('keeps the gap of weights summing under 1 as "beyond published holdings"', async () => {
+    s.holdings.get('a1')!.push(pos('QQQ', 'Invesco QQQ Trust', 8000));
+    s.metas.set('QQQ', fund({ quoteType: 'ETF' }));
+    s.deep.set('QQQ', stocks(0.97));
+    const a = await getAllocation();
+    expect(a.byStock.find(x => x.symbol === 'NVDA')?.sources.find(c => c.label === 'QQQ')?.value).toBeCloseTo(3880, 6);
+    expect(a.byStock.find(x => x.symbol === '— diversified —')?.sources.find(c => c.label === 'QQQ')?.value).toBeCloseTo(240, 6);
+    expect(fromFund(a, 'QQQ')).toBeCloseTo(8000, 6);
+    expect(inRegions(a, 'QQQ')).toBeCloseTo(8000, 6);
+  });
+
+  it('capAtWhole scales only a list that sums past 1', () => {
+    const over = capAtWhole(stocks(1.0028));
+    expect(over.reduce((t, h) => t + h.percent, 0)).toBeCloseTo(1, 12);
+    const under = stocks(0.97);
+    expect(capAtWhole(under)).toBe(under);
   });
 });

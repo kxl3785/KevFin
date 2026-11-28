@@ -10,10 +10,16 @@ import type Database from 'better-sqlite3';
 // test is WHEN they run, not what they return. Edits go through the same
 // setters and statements the routes use.
 const runs = { allocation: 0, estimate: 0, performance: 0, fees: 0 };
+// The payloads' format numbers (bumped when a fix changes what they return).
+const formats = { allocation: 1, performance: 1 };
 vi.mock('./allocation.js', () => ({
   getAllocation: async (opts: { estimate?: boolean } = {}) => (opts.estimate ? { estimate: ++runs.estimate } : { allocation: ++runs.allocation }),
+  get ALLOCATION_FORMAT() { return formats.allocation; },
 }));
-vi.mock('./performance.js', () => ({ getPerformance: async (days: number) => ({ days, performance: ++runs.performance }) }));
+vi.mock('./performance.js', () => ({
+  getPerformance: async (days: number) => ({ days, performance: ++runs.performance }),
+  get PERFORMANCE_FORMAT() { return formats.performance; },
+}));
 vi.mock('./feeCheckup.js', () => ({ getFeeCheckup: async () => ({ fees: ++runs.fees }) }));
 // The build's version (a new build must not serve the old build's results).
 const build = { version: '1.0.0' };
@@ -53,6 +59,7 @@ beforeEach(async () => {
   delete process.env.SEC_EDGAR_UA;
   runs.allocation = runs.estimate = runs.performance = runs.fees = 0;
   build.version = '1.0.0';
+  formats.allocation = formats.performance = 1;
   await boot();
 
   db.prepare(`INSERT INTO accounts (id, connection_id, org_name, name, currency, balance, category, hidden)
@@ -122,6 +129,10 @@ describe('the stored allocation', () => {
     ['a removed account', () => db.prepare(`DELETE FROM accounts WHERE id = 'b1'`).run()],
     ['setting the SEC contact email', () => { process.env.SEC_CONTACT_EMAIL = 'someone@example.com'; }],
     ['a new build of the app', () => { build.version = '1.0.1'; }],
+    // A fix that changes the performance sampling (or the allocation's
+    // figures) within one version: an install's stored copy must not survive it.
+    ['a new performance format in the same version', () => { formats.performance = 2; }],
+    ['a new allocation format in the same version', () => { formats.allocation = 2; }],
   ];
   it.each(edits)('is recomputed before the next fetch after %s', async (_what, edit) => {
     await results.servedAllocation(false);

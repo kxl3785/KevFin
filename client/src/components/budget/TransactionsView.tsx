@@ -6,7 +6,7 @@ import MerchantIcon from '../MerchantIcon.tsx';
 import CategoryPicker, { type PickerGroup } from '../CategoryPicker.tsx';
 import { openTxnDetail } from '../TransactionDetail.tsx';
 import { fmtTxnDate, rowProps } from '../../lib/budgetUi.ts';
-import { AMOUNT_FILTERS, NO_FILTERS, filterTxns, inOutMortgage, needsCategory, monthLong, type AmountFilter, type TxnFilters } from '../../lib/budgetView.ts';
+import { AMOUNT_FILTERS, NO_FILTERS, filterTxns, txnTiles, incomeCategoryNames, needsCategory, monthLong, type AmountFilter, type TxnFilters } from '../../lib/budgetView.ts';
 import { txnToDetail, txnRowLabel, stop, type BudgetTxn, type Money, type Recategorize, type CreateCategory } from './types.ts';
 
 // The Transactions sub-tab: every transaction for the header month (or all
@@ -43,9 +43,10 @@ export default function TransactionsView({ money, moneyCents, cats, groups, mont
   const dir = sortDir === 'asc' ? 1 : -1;
   const rows = [...filtered].sort((a, b) =>
     sortBy === 'amount' ? (a.amount - b.amount) * dir : (a.date.localeCompare(b.date) || (a.postedAt - b.postedAt)) * dir);
-  // In / Out by sign (Transfers already excluded server-side); mortgage payments
-  // are listed but counted on their own, matching the Overview's "Spent".
-  const { inflow, outflow, mortgage } = inOutMortgage(filtered);
+  // The Overview's rule (Transfers already excluded server-side): a refund nets
+  // against Spent and is never income; mortgage payments are listed but counted
+  // on their own, matching the Overview's "Spent".
+  const { income: inflow, spent: outflow, mortgage } = txnTiles(filtered, incomeCategoryNames(groups));
   const needCount = all.filter(needsCategory).length;
   const accounts = [...new Set(all.map(t => t.account))].sort((a, b) => a.localeCompare(b));
   const narrowed = filters.category !== '' || filters.account !== '' || filters.needsCategory || filters.amount !== 'any' || filters.q.trim() !== '';
@@ -96,7 +97,7 @@ export default function TransactionsView({ money, moneyCents, cats, groups, mont
           placeholder="Search…" aria-label="Search merchant, account or category" />
       </div>
 
-      <div className="bud-tiles" title="Income and Spent are summed by sign here, so a refund counts as income. Mortgage payments are listed but counted on their own, as in the Overview.">
+      <div className="bud-tiles" title="Counted as in the Overview: Income is your income categories, Spent is the rest with refunds taken off it. Mortgage payments are listed but counted on their own.">
         <div><span>Income</span><b style={{ color: 'var(--green)' }}>{money(inflow)}</b></div>
         <div><span>Spent</span><b>{money(outflow)}</b></div>
         <div><span>Mortgage</span><b>{money(mortgage)}</b></div>

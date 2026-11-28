@@ -4,7 +4,8 @@ import { useApi } from '../hooks/useApi.ts';
 import { usePersistentState, writePersistent } from '../hooks/usePersistentState.ts';
 import TopNav, { type View } from '../components/TopNav.tsx';
 import { MONTE_CARLO_RUNS, DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, padEarners, type Assumptions, type Earner } from '../lib/forecastConfig.ts';
-import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, GLIDE_EQUITY_START, GLIDE_EQUITY_END, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
+import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, GLIDE_EQUITY_START, GLIDE_EQUITY_END, DEFAULT_REPEAT_EVERY_YEARS, repeatEveryYears, rmdStartAge, birthYearFor, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
+import { startingPools, grossFromTakeHome, looksLikeTakeHome, type TakeHomeTax } from '../lib/forecastInputs.ts';
 import { fmtMoney, fmtMoneyCompact, fmtDate, MINUS } from '../lib/format.ts';
 import { DEFAULT_TAX_PLAN, normalizeTaxPlan, resolveFiling, simTaxFor, type TaxPlan } from '../lib/taxPlan.ts';
 import TaxPicture, { TaxControls } from '../components/forecast/TaxPicture.tsx';
@@ -67,7 +68,7 @@ interface TaxBucketsResp { buckets: TaxBucket[]; totals: Record<TaxBucket, numbe
 
 const BUCKET_META: Record<TaxBucket, { label: string; color: string; hint: string }> = {
   taxable: { label: 'Taxable', color: 'var(--accent)', hint: 'Brokerage, checking, savings: withdrawn first, no penalty.' },
-  pretax: { label: 'Pre-tax', color: 'var(--amber)', hint: '401(k)/403(b)/IRA: taxed on withdrawal, 10% penalty before 59½, RMDs at 73.' },
+  pretax: { label: 'Pre-tax', color: 'var(--amber)', hint: '401(k)/403(b)/IRA: taxed on withdrawal, 10% penalty before 59½, required withdrawals from 73 (born 1951–1959) or 75 (born 1960 or later).' },
   roth: { label: 'Roth', color: 'var(--green)', hint: 'Roth IRA/401(k): tax-free growth and withdrawals.' },
   hsa: { label: 'HSA', color: 'var(--chart-5)', hint: 'Triple tax-advantaged: left to grow until needed last.' },
   college: { label: '529', color: 'var(--accent-2)', hint: 'Education savings (529, Coverdell, Trump Account): spent first on college costs.' },
@@ -96,12 +97,12 @@ const EVENT_TYPE_META: Record<EventType, { icon: string; label: string }> = {
 };
 // Quick-add presets for common life events. Each seeds a fully-formed event (type,
 // icon, amount, sign) the user can then fine-tune.
-const EVENT_PRESETS: { label: string; icon: string; type: EventType; amount: number; isSale?: boolean }[] = [
+const EVENT_PRESETS: { label: string; icon: string; type: EventType; amount: number; isSale?: boolean; everyYears?: number }[] = [
   { label: 'Buy a home', icon: '🏠', type: 'oneTime', amount: 150000 },
   { label: 'Buy vacation home', icon: '🏖️', type: 'oneTime', amount: 120000 },
   { label: 'Go part time', icon: '🐢', type: 'income', amount: -60000 },
   { label: 'Business sale', icon: '💰', type: 'oneTime', amount: 500000, isSale: true },
-  { label: 'New car', icon: '🚗', type: 'recurringEvery', amount: 40000 },
+  { label: 'New car', icon: '🚗', type: 'recurringEvery', amount: 40000, everyYears: DEFAULT_REPEAT_EVERY_YEARS },
   { label: 'Have a kid', icon: '🧒', type: 'kid', amount: 0 },
 ];
 // Quick icon palette so a "big purchase" can be a home, car, trip, etc.
@@ -186,10 +187,10 @@ function eduCost(ageNow: number, startAge: number, years: number, costToday: num
 // car every N years) recur from `age` to `untilAge`; everything else is a single
 // point at `age`.
 function eventOccurrences(e: LifeEvent, endAge: number): number[] {
-  if (e.type !== 'recurringEvery' || !(e.everyYears && e.everyYears > 0)) return [e.age];
-  const until = e.untilAge ?? endAge;
+  if (e.type !== 'recurringEvery') return [e.age];
+  const until = e.untilAge ?? endAge, every = repeatEveryYears(e); // the model's own default when unset
   const out: number[] = [];
-  for (let a = e.age; a <= until; a += e.everyYears) out.push(a);
+  for (let a = e.age; a <= until; a += every) out.push(a);
   return out;
 }
 
@@ -572,6 +573,9 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     return () => { ro.disconnect(); window.removeEventListener('resize', check); };
   }, [dataReady]); // the card mounts once the data has loaded
   const yearNow = new Date().getFullYear(); // for the chart's age→year axis labels
+  // Age required withdrawals begin for the primary earner (73 or 75 by birth year),
+  // the same rule the simulation applies.
+  const rmdAge = rmdStartAge(birthYearFor(yearNow, currentAge0));
   // Preceding years shown on the chart (modeled back-projection). The axis starts
   // at startAge; events can be placed back to there to set past life events whose
   // forward implications (a mortgage, recurring costs, a kid) the model carries.
@@ -631,6 +635,26 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         ? { ...e, currentAge: a.currentAge! } : e));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The Budget's income is the average of deposits: take-home pay. The income box
+  // is gross pay, which the model taxes, so a seeded figure is grossed up first by
+  // undoing the plan's own year-one tax (lib/forecastInputs.ts). `incomeEstimate`
+  // remembers the take-home it came from, to say so under the box while the box
+  // still holds that gross. Pre-tax payroll deductions can't be seen in deposits,
+  // so they are not added back (the income tip says so).
+  const [incomeEstimate, setIncomeEstimate] = usePersistentState<{ takeHome: number; gross: number } | null>('mon.fcIncomeEstimate', null);
+  const [takeHomeHintOff, setTakeHomeHintOff] = usePersistentState('mon.fcTakeHomeHintOff', false);
+  const takeHomeTax = useMemo<TakeHomeTax>(() => {
+    const ages = earners.filter((e, i) => i === 0 || e.enabled).map(e => e.currentAge);
+    return {
+      mode: taxPlan.mode, effTaxRate: A.effTaxRate, filing: resolveFiling(taxPlan, !!earners[1]?.enabled),
+      stateRate: taxPlan.stateRate, year: new Date().getFullYear(), infl, age65Count: ages.filter(a => a >= 65).length,
+    };
+  }, [taxPlan, A.effTaxRate, earners, infl]);
+  const grossOf = useCallback((takeHome: number) => {
+    const g = grossFromTakeHome(takeHome, takeHomeTax);
+    return g == null ? takeHome : Math.round(g);
+  }, [takeHomeTax]);
+
   // Seed income/spending from real transaction data, once. A value imported from
   // a document (e.g. income from a tax return) is an explicit choice and wins, so
   // don't overwrite a field the user has imported.
@@ -638,9 +662,13 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     if (projection && projection.monthsAnalyzed > 0 && !seeded) {
       setSeeded(true);
       if (projection.avgMonthlySpending > 0) setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, annualSpending: projection.avgMonthlySpending * 12 }));
-      if (projection.avgMonthlyIncome > 0 && !importedSet['earner0.income']) setEarners(prev => prev.map((e, i) => (i === 0 ? { ...e, income: projection.avgMonthlyIncome * 12 } : e)));
+      if (projection.avgMonthlyIncome > 0 && !importedSet['earner0.income']) {
+        const takeHome = projection.avgMonthlyIncome * 12, gross = grossOf(takeHome);
+        setEarners(prev => prev.map((e, i) => (i === 0 ? { ...e, income: gross } : e)));
+        setIncomeEstimate({ takeHome, gross });
+      }
     }
-  }, [projection, seeded, importedSet, setA, setEarners, setSeeded]);
+  }, [projection, seeded, importedSet, setA, setEarners, setSeeded, grossOf, setIncomeEstimate]);
 
   const money = (n: number, opts?: { cents?: boolean; sign?: boolean }) => (privacy ? '••••••' : fmtMoney(n, opts));
   const moneyM = (n: number) => (privacy ? '•••' : fmtMoneyCompact(n));
@@ -672,16 +700,17 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   const manualSleeveTotal = manualRated.reduce((t, m) => t + m.value, 0);
   const effLiquidAccounts = Math.max(0, effBaseAccounts - manualSleeveTotal);
 
-  // Starting pool balances by tax bucket (excluded accounts dropped), scaled so
-  // their sum equals the liquid accounts total (keeps the headline consistent).
-  const pools0 = useMemo(() => {
+  // Starting pool balances by tax bucket (excluded accounts dropped). Each
+  // tax-advantaged bucket starts at what its accounts hold; money outside the
+  // accounts (manual assets without a rate, less card and other debts) is taxable.
+  // They still sum to the liquid total, so the headline is unchanged
+  // (lib/forecastInputs.ts startingPools).
+  const startPools = useMemo(() => {
     const raw: Record<TaxBucket, number> = { taxable: 0, pretax: 0, roth: 0, hsa: 0, college: 0 };
     for (const acc of taxData?.accounts ?? []) { if (acctExcluded(acc)) continue; raw[bucketOf(acc)] += acc.balance; }
-    const sum = raw.taxable + raw.pretax + raw.roth + raw.hsa + raw.college;
-    if (sum <= 0) return { taxable: effLiquidAccounts, pretax: 0, roth: 0, hsa: 0, college: 0 };
-    const scale = effLiquidAccounts / sum;
-    return { taxable: raw.taxable * scale, pretax: raw.pretax * scale, roth: raw.roth * scale, hsa: raw.hsa * scale, college: raw.college * scale };
+    return startingPools(raw, effLiquidAccounts);
   }, [taxData, bucketOverrides, excludedAccounts, effLiquidAccounts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pools0 = startPools.pools;
 
   // Annual contributions (today's $) summed per bucket — excluded accounts don't contribute.
   // A callback too, so a saved scenario's contributions map onto today's accounts the same way.
@@ -1109,7 +1138,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   function addPreset(p: typeof EVENT_PRESETS[number]) {
     const id = 'e' + Date.now();
     const age = Math.min(A.endAge, currentAge0 + 5);
-    setEvents(prev => [...prev, { id, label: p.label, icon: p.icon, type: p.type, age, amount: p.amount, isSale: p.isSale }]);
+    setEvents(prev => [...prev, { id, label: p.label, icon: p.icon, type: p.type, age, amount: p.amount, isSale: p.isSale, ...(p.everyYears ? { everyYears: p.everyYears } : {}) }]);
     setAddMenuOpen(false);
     setEditingId(id);
   }
@@ -1360,9 +1389,39 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         onCommit={n => {
           const v = key === 'currentAge' ? Math.min(110, Math.max(0, Math.round(n))) : Math.max(0, n);
           updateEarner(idx, { [key]: v } as Partial<Earner>); clearImported(impKey);
+          if (key === 'income' && idx === 0) setIncomeEstimate(null);
         }} />
     );
   };
+  // Under the first person's income: where an estimated figure came from, or, for
+  // a plan saved before the gross-up (income ≈ the deposits), an offer to fix it.
+  // The deposits are the household's, so with two people the wording says so.
+  const depositsAnnual = projection && projection.monthsAnalyzed > 0 ? projection.avgMonthlyIncome * 12 : 0;
+  const income0 = earners[0]?.income ?? 0;
+  const householdWord = twoEarners ? 'household ' : '';
+  const incomeNote = (() => {
+    if (incomeEstimate && Math.abs(income0 - incomeEstimate.gross) < 0.5 && incomeEstimate.gross !== incomeEstimate.takeHome) {
+      return (
+        <div className="fc-plan-note" key="income-note">
+          <span>
+            Estimated from {money(incomeEstimate.takeHome)} a year of {householdWord}take-home deposits{twoEarners ? `, all counted for ${personName(earners[0], 0)}` : ''}.
+            {' '}Change it if you know {twoEarners ? 'the' : 'your'} gross pay.
+          </span>
+        </div>
+      );
+    }
+    if (takeHomeHintOff || importedSet['earner0.income'] || !looksLikeTakeHome(income0, depositsAnnual)) return null;
+    const gross = Math.round(grossOf(depositsAnnual) / 100) * 100;
+    if (!(gross > depositsAnnual * 1.01)) return null; // no tax to add back
+    return (
+      <div className="fc-plan-note" key="income-note">
+        <span>This looks like {twoEarners ? 'the household’s ' : ''}take-home pay. Gross would be about {money(gross)}.</span>
+        <button type="button" className="btn-ghost btn-sm"
+          onClick={() => { updateEarner(0, { income: gross }); setIncomeEstimate({ takeHome: depositsAnnual, gross }); }}>Use {money(gross)}</button>
+        <XButton label="Dismiss the take-home note" onClick={() => setTakeHomeHintOff(true)} />
+      </div>
+    );
+  })();
   const anySS = people.some(({ e }) => e.ssEnabled);
   const ssOff = <span className="fc-plan-tickless" style={{ fontSize: 12, color: 'var(--muted)' }}>off</span>;
   const peopleGrid = (
@@ -1373,7 +1432,13 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           className="fc-name" style={{ width: 104 }} />
       ))}
       {personRow('age', 'Age now', 'Age now', earnerNum('currentAge'), { field: true })}
-      {personRow('income', 'Income a year', 'Income a year', earnerNum('income', '$'), { field: true, title: 'Gross pay a year, before tax' })}
+      {personRow('income', (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          Income a year
+          <FitTip label="About income" width={300} text="Gross pay a year, before tax: the forecast takes payroll and income tax off it. When it is estimated from your take-home deposits, the plan’s own tax for this year is added back. Pre-tax payroll deductions, such as 401(k) contributions and health premiums, never reach your bank, so they can’t be seen in deposits and are not added back: if you have them, enter your gross pay from a pay stub." />
+        </span>
+      ), 'Income a year', earnerNum('income', '$'), { field: true, title: 'Gross pay a year, before tax' })}
+      {incomeNote}
       {/* Yearly raise: the income's own growth rate, independent of inflation. */}
       {personRow('raise', 'Yearly raise', 'Yearly raise', (e, idx) => (
         <NumberInput value={e.raisePct ?? 0.02} mul={100} step={0.5} suffix="%" width={64} required={false}
@@ -1755,7 +1820,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               <input value={editingEvent.label} onChange={ev => updateEvent(editingEvent.id, { label: ev.target.value })}
                 placeholder="Label" aria-label="Event label" style={{ fontSize: 13, padding: '4px 8px', width: '100%', marginBottom: 8 }} />
               <select value={editingEvent.type} aria-label="Event type"
-                onChange={ev => { const t = ev.target.value as EventType; updateEvent(editingEvent.id, { type: t, icon: EVENT_TYPE_META[t].icon }); }}
+                onChange={ev => { const t = ev.target.value as EventType; updateEvent(editingEvent.id, { type: t, icon: EVENT_TYPE_META[t].icon, ...(t === 'recurringEvery' ? { everyYears: repeatEveryYears(editingEvent) } : {}) }); }}
                 style={{ width: '100%', marginBottom: 8 }}>
                 {(Object.keys(EVENT_TYPE_META) as EventType[]).map(t => <option key={t} value={t}>{EVENT_TYPE_META[t].icon} {EVENT_TYPE_META[t].label}</option>)}
               </select>
@@ -1805,7 +1870,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 {editingEvent.type === 'recurringEvery' && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                     <span style={{ fontSize: 13, color: 'var(--muted)' }}>Every</span>
-                    <NumberInput value={editingEvent.everyYears ?? 5} suffix="yrs" required={false}
+                    <NumberInput value={repeatEveryYears(editingEvent)} suffix="yrs" required={false}
                       onCommit={n => updateEvent(editingEvent.id, { everyYears: Math.max(1, Math.round(n)) })} />
                   </div>
                 )}
@@ -1940,13 +2005,15 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             {hasProjection && projection && (
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 2 }}>
                 <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                  Your {projection.monthsAnalyzed}-month average: {money(projection.avgMonthlySpending * 12)} a year spending · {money(projection.avgMonthlyIncome * 12)} a year income
+                  Your {projection.monthsAnalyzed}-month average: {money(projection.avgMonthlySpending * 12)} a year spending · {money(projection.avgMonthlyIncome * 12)} a year take-home pay
                 </span>
                 <button className="btn-ghost btn-sm" style={{ marginLeft: 'auto' }}
                   onClick={() => {
                     setPrevApplied({ income: earners[0]?.income ?? 0, spending: A.annualSpending });
                     setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, annualSpending: projection.avgMonthlySpending * 12 }));
-                    updateEarner(0, { income: projection.avgMonthlyIncome * 12 });
+                    const takeHome = projection.avgMonthlyIncome * 12, gross = grossOf(takeHome);
+                    updateEarner(0, { income: gross });
+                    setIncomeEstimate({ takeHome, gross });
                     clearImported('earner0.income');
                   }}>Use my averages</button>
                 {prevApplied && (
@@ -2060,6 +2127,18 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 </div>
               );
             })()}
+            {/* Money outside the accounts is counted as taxable (startingPools). */}
+            {taxData.accounts.length > 0 && (startPools.debtBeyondTaxable > 0.5 ? (
+              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)' }}>
+                Card and other debts are more than the taxable accounts hold, so taxable starts at $0 and the other {money(startPools.debtBeyondTaxable)} is taken from the other accounts in proportion.
+              </p>
+            ) : Math.abs(startPools.outsideAccounts) > 0.5 && (
+              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)' }}>
+                {startPools.outsideAccounts > 0
+                  ? `Taxable includes ${money(startPools.outsideAccounts)} held outside your accounts: assets without a fixed rate, less card and other debts.`
+                  : `Taxable is ${money(-startPools.outsideAccounts)} less than its accounts hold, for card and other debts.`}
+              </p>
+            ))}
           </div>
           <div style={{ borderTop: '1px solid var(--border)', marginTop: 8, paddingTop: 8 }}>
             <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '2px 0', fontSize: 13, color: 'var(--muted)', cursor: 'pointer' }}>
@@ -2377,8 +2456,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               Taxes
               <FitTip label="About the tax rates" text={taxPlan.mode === 'brackets'
-                ? 'Future years’ federal tax is worked out from the IRS brackets (see the Tax picture card). The two flat rates are not used for the forecast; they only shape the modelled past-years line when the chart shows history. Pre-tax withdrawals before age 60 add a 10% penalty; RMDs start at 73.'
-                : 'Effective blended rates. Social Security is taxed at the retirement rate once you stop working; pre-tax withdrawals before age 60 add a 10% penalty; RMDs start at 73.'} />
+                ? `Future years’ federal tax is worked out from the IRS brackets (see the Tax picture card). The two flat rates are not used for the forecast; they only shape the modelled past-years line when the chart shows history. Pre-tax withdrawals before age 60 add a 10% penalty; required withdrawals start at ${rmdAge}.`
+                : `Effective blended rates. Social Security is taxed at the retirement rate once you stop working; pre-tax withdrawals before age 60 add a 10% penalty; required withdrawals start at ${rmdAge}.`} />
             </span>
             <TaxControls plan={taxPlan} onChange={setTaxPlan} twoEarners={!!earners[1]?.enabled} />
             {/* Bracket mode: the flat rates only drive the past-years line, so they
