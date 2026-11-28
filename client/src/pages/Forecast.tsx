@@ -19,6 +19,7 @@ import BaselineMenu from '../components/forecast/BaselineMenu.tsx';
 import YearTable from '../components/forecast/YearTable.tsx';
 import { capYAxis, fmtMoneyShort } from '../lib/forecastDisplay.ts';
 import { fmtAxisMoney } from '../lib/axis.ts';
+import { ChartTip, tipProps } from '../components/ChartTooltip.tsx';
 import { earnerSummary, ssSummary, spendingSummary, savingsSummary, homeSummary, familySummary, assumptionsSummary, leverPhrases, whatIfSentence,
   peopleShort, spendingShort, savingsShort, homeFamilyShort, ratesShort } from '../lib/forecastSummaries.ts';
 import PlanTabs, { type PlanTabNote } from '../components/forecast/PlanTabs.tsx';
@@ -343,8 +344,8 @@ function Lever({ id, label, valueText, min, max, step, value, onChange, active, 
 // stacked transparent base + band WIDTH, which are meaningless on their own). Values
 // arrive already deflated when the chart is in today's dollars.
 type ChartRow = Record<string, number | undefined>;
-function ForecastTooltip({ active, payload, tab, yearNow, currentAge0, money, unit, spendLabel = 'Spending', scenarios = [], currentName }: {
-  active?: boolean; payload?: { payload?: ChartRow }[]; tab: Tab; yearNow: number; currentAge0: number;
+function ForecastTooltip({ active, payload, viewBox, tab, yearNow, currentAge0, money, unit, spendLabel = 'Spending', scenarios = [], currentName }: {
+  active?: boolean; payload?: { payload?: ChartRow }[]; viewBox?: { width?: number }; tab: Tab; yearNow: number; currentAge0: number;
   money: (n: number) => string; unit: string; spendLabel?: string;
   scenarios?: { key: string; name: string; color: string }[];   // compared scenarios' median lines, by name
   currentName?: string;   // while comparing: the page's own line's name ("A (current)" / "Current inputs")
@@ -375,16 +376,15 @@ function ForecastTooltip({ active, payload, tab, yearNow, currentAge0, money, un
         : { label: 'Drawing from savings', value: money(sp - inc), color: CF_SPEND });
     }
   }
+  // Series rows carry their line's colour as a swatch; the range and baseline
+  // rows describe the median above them, so they read muted with no swatch.
   return (
-    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 12px', fontSize: 12, lineHeight: 1.6 }}>
-      <div style={{ fontWeight: 600, marginBottom: 2 }}>Age {row.age} · {yearNow + (row.age - currentAge0)}{row.age < currentAge0 ? ' (modeled past)' : ''}</div>
-      {lines.map(l => (
-        <div key={l.label} style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
-          <span style={{ color: l.color }}>{l.label}</span><span style={{ fontWeight: 600 }}>{l.value}</span>
-        </div>
-      ))}
-      <div style={{ color: 'var(--muted)', fontSize: 11, marginTop: 2 }}>{unit}</div>
-    </div>
+    <ChartTip viewBox={viewBox}
+      title={<>Age {row.age} · {yearNow + (row.age - currentAge0)}{row.age < currentAge0 ? ' (modeled past)' : ''}</>}
+      rows={lines.map(l => (l.color === 'var(--muted)'
+        ? { name: l.label, value: l.value, muted: true }
+        : { name: l.label, value: l.value, color: l.color }))}
+      foot={unit} />
   );
 }
 
@@ -1677,8 +1677,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 <YAxis tick={{ fill: 'var(--muted)', fontSize: 11 }} tickLine={false} axisLine={false} width={52}
                   tickFormatter={yCap && yCap.ticks.length > 1 ? (v: number) => (privacy ? '•••' : fmtAxisMoney(v, yCap.ticks[1] - yCap.ticks[0])) : moneyM}
                   {...(yCap ? { domain: yCap.domain, ticks: yCap.ticks, allowDataOverflow: true } : {})} />
-                <Tooltip content={p => (
-                  <ForecastTooltip active={p.active} payload={p.payload} tab={tab} yearNow={yearNow} currentAge0={currentAge0}
+                <Tooltip {...tipProps('line')} content={p => (
+                  <ForecastTooltip active={p.active} payload={p.payload} viewBox={p.viewBox} tab={tab} yearNow={yearNow} currentAge0={currentAge0}
                     money={money} unit={realDollars ? "today's dollars" : 'future dollars'} spendLabel={spendLabel} scenarios={scnLines} currentName={scn.ticked ? scn.currentName : undefined} />
                 )} />
                 {/* Retirement years, lightly shaded from the primary earner's retirement. */}

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { monthTicks, type PlanVsActual as PlanVsActualData, type TrackStatus } from '../../lib/planTrack.ts';
 import { fmtDate } from '../../lib/format.ts';
+import { ChartTip, tipProps } from '../ChartTooltip.tsx';
 import { axisScale, fmtAxisMoney } from '../../lib/axis.ts';
 
 // Plan versus actual: recorded net worth since the forecast was pinned (📌),
@@ -80,16 +81,17 @@ export default function PlanVsActual({ data, status, money, privacy }: {
           <YAxis tick={{ fill: 'var(--muted)', fontSize: 12 }} tickLine={false} axisLine={false} width={privacy ? 20 : 56}
             domain={yScale ? yScale.domain : ['auto', 'auto']} ticks={yScale?.ticks} allowDataOverflow={!!yScale}
             tickFormatter={(v: number) => (privacy ? '' : fmtAxisMoney(v, yScale?.step))} />
-          <Tooltip content={(p: { active?: boolean; payload?: { payload?: Row }[] }) => {
-            const r = p.active ? p.payload?.[0]?.payload : undefined;
+          {/* Blurred in privacy mode, and `money` is the page's masking formatter. */}
+          <Tooltip {...tipProps('line')} content={p => {
+            const r: Row | undefined = p.active ? p.payload?.[0]?.payload : undefined;
             if (!r) return null;
             return (
-              <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12, padding: '8px 12px', color: 'var(--text)' }}>
-                <div style={{ color: 'var(--muted)', marginBottom: 4 }}>{fmtDate(new Date(r.t))}</div>
-                {r.actual != null && <div>Actual: {money(r.actual)}</div>}
-                <div>Plan median: {money(r.med)}</div>
-                <div style={{ color: 'var(--muted)' }}>Likely range: {money(r.lo)} – {money(r.lo + r.band)}</div>
-              </div>
+              <ChartTip viewBox={p.viewBox} title={fmtDate(new Date(r.t))}
+                rows={[
+                  ...(r.actual != null ? [{ name: 'Actual', value: money(r.actual), color: 'var(--accent)' }] : []),
+                  { name: 'Plan median', value: money(r.med), color: 'var(--muted)' },
+                  { name: 'Likely range', value: `${money(r.lo)} – ${money(r.lo + r.band)}`, muted: true },
+                ]} />
             );
           }} />
           <Area dataKey="lo" stackId="pl" stroke="none" fill="transparent" name=" " isAnimationActive={false} />
