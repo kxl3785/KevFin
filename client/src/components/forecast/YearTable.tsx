@@ -9,9 +9,10 @@ import { CardHead, CardMeta } from './ui.tsx';
 // ($228k, $1.08M) unless "Show exact dollars" is on. Red marks only a year whose
 // spending is more than its income. Display only: values arrive from the sim, and
 // `bal` / `flow` put them in the chart's dollar basis (balances end-of-year,
-// flows start-of-year).
+// flows mid-year). `yearLabel` names each row's plan year (planYearLabel: "2026-27"
+// when the plan starts mid-year).
 
-export default function YearTable({ bands, bal, flow, retireAge, money, privacy, spendLabel, unitLabel, footnote }: {
+export default function YearTable({ bands, bal, flow, retireAge, money, privacy, spendLabel, unitLabel, footnote, yearLabel, firstYearSpan }: {
   bands: SimBand[];
   bal: (v: number, b: SimBand) => number;
   flow: (v: number, b: SimBand) => number;
@@ -21,6 +22,8 @@ export default function YearTable({ bands, bal, flow, retireAge, money, privacy,
   spendLabel: string;
   unitLabel: string;
   footnote: ReactNode;
+  yearLabel?: (b: SimBand) => string;
+  firstYearSpan?: string; // e.g. "2026-27 runs from Nov 28, 2026 to Nov 27, 2027" (planYearSpanText)
 }) {
   const [open, setOpen] = usePersistentState('mon.fcShowTable', false);
   const [interval, setStep] = usePersistentState('mon.fcTableInterval', 5);
@@ -30,7 +33,7 @@ export default function YearTable({ bands, bal, flow, retireAge, money, privacy,
 
   const rows = tableRowIndices(bands.map(b => b.age), interval, retireAge).map(i => bands[i]);
   const cols: { key: string; label: string; fmt: (b: SimBand) => string; red?: (b: SimBand) => boolean }[] = [
-    { key: 'year', label: 'Year', fmt: b => String(b.year) },
+    { key: 'year', label: 'Year', fmt: b => (yearLabel ? yearLabel(b) : String(b.year)) },
     { key: 'age', label: 'Age', fmt: b => String(b.age) },
     { key: 'income', label: 'Income', fmt: b => fig(flow(b.income, b)) },
     { key: 'spending', label: spendLabel, fmt: b => fig(flow(b.spending, b)), red: b => b.spending > b.income },
@@ -56,7 +59,7 @@ export default function YearTable({ bands, bal, flow, retireAge, money, privacy,
             Show exact dollars
           </label>
         </>}>
-          The forecast’s raw numbers, one row per {interval === 1 ? 'year' : `${interval} years`} plus retirement ({retireAge}, highlighted). Balances are each year’s end, so the “At retirement” figure at the top (the value on reaching {retireAge}) is the end of the year before the highlighted row. Red marks a year where spending is more than income.
+          The forecast’s raw numbers, one row per {interval === 1 ? 'year' : `${interval} years`} plus retirement ({retireAge}, highlighted). Each row is a year counted from today{firstYearSpan ? ` (${firstYearSpan})` : ''}. Balances are each year’s end, so the “At retirement” figure at the top (the value on reaching {retireAge}) is the end of the year before the highlighted row. Red marks a year where spending is more than income.
         </CardMeta>
         {/* Scrolls within the card (both ways) with the header pinned. */}
         <div className="fc-table-wrap" tabIndex={0} role="region" aria-label={`Forecast by year, ${unitLabel}`}>

@@ -1421,3 +1421,27 @@ describe('yearly returns are floored at a total loss', () => {
     expect(at(-0.2)).toEqual(at(0));
   });
 });
+
+// --- Plan years and tax years (sanity round 2, numbers 3 / maths F8) -----------
+describe('a plan year is taxed with the tables of the calendar year most of it falls in', () => {
+  const worker = (taxYearNow?: number) => runForecastSim(baseInput({
+    A: { ...baseInput().A, endAge: 41 },
+    earners: [{ currentAge: 40, income: 100000, retireAge: 65, raisePct: 0, ssEnabled: false, ssClaimAge: 67, ssAnnual: 0, enabled: true }],
+    tax: { mode: 'brackets', filing: 'single', stateRate: 0, conversions: null },
+    runs: 1, yearNow: 2026, ...(taxYearNow != null ? { taxYearNow } : {}),
+  }));
+
+  it('a plan started Nov 28, 2026 (taxYearNow 2027) uses the 2027 tables for its first year', () => {
+    const late = worker(2027).tax!.medianPath, jan = worker().tax!.medianPath;
+    expect(late[0].year).toBe(2027);
+    expect(late[1].year).toBe(2028);
+    expect(jan[0].year).toBe(2026); // defaults to yearNow, as before
+    // The same 100,000 wage: 2027's wider brackets and larger deduction tax it less.
+    expect(late[0].fedTax).toBeLessThan(jan[0].fedTax);
+    // And the Tax picture rebuilds it from the 2027 tables exactly.
+    expect(taxYearDetail(late[0], 0).result.total).toBeCloseTo(late[0].fedTax, 6);
+    // Ages and the bands' own year labels are unchanged.
+    expect(late[0].age).toBe(40);
+    expect(worker(2027).bands[0].year).toBe(2026);
+  });
+});

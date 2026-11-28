@@ -70,6 +70,54 @@ export function inputDisplayText(value: number, mul = 1, kind: InputKind = 'plai
   return n < 0 ? `${MINUS}${Math.abs(n)}` : String(n);
 }
 
+// --- Plan years ---------------------------------------------------------------------
+// The forecast counts years from today: plan year i is the twelve months starting
+// i years after the day the plan starts. Unless that day is January 1, a plan
+// year runs across two calendar years, so it is named by both: "2026-27" for
+// Nov 28, 2026 to Nov 27, 2027. A plan that starts on January 1 keeps the plain
+// year. One helper, so the table, the Tax picture, the tooltips and the summary
+// line all name a year the same way.
+const isJan1 = (d: Date) => d.getMonth() === 0 && d.getDate() === 1;
+export function planYearLabel(start: Date, i: number): string {
+  const y = start.getFullYear() + Math.round(i);
+  if (isJan1(start)) return String(y);
+  return `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
+}
+
+// One plan year's span in words, for the table's caption: "2026-27 runs from
+// Nov 28, 2026 to Nov 27, 2027". Empty when the plan starts on January 1 (each
+// row is then a calendar year and needs no explaining).
+export function planYearSpanText(start: Date, i = 0): string {
+  if (isJan1(start)) return '';
+  const y = start.getFullYear() + Math.round(i);
+  const from = new Date(y, start.getMonth(), start.getDate());
+  const to = new Date(y + 1, start.getMonth(), start.getDate() - 1);
+  const f = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return `${planYearLabel(start, i)} runs from ${f(from)} to ${f(to)}`;
+}
+
+// The calendar year whose tax tables apply to plan year i: the one in which most
+// of that plan year's days fall (an exact half goes to the earlier year). A plan
+// starting Nov 28, 2026 runs mostly through 2027, so its first year is taxed
+// with 2027's tables; one starting Jun 30 or Jul 2 stays in its own year.
+export function planTaxYear(start: Date, i = 0): number {
+  const y = start.getFullYear();
+  const day = 86_400_000;
+  const from = Date.UTC(y, start.getMonth(), start.getDate());
+  const to = Date.UTC(y + 1, start.getMonth(), start.getDate());
+  const inStartYear = (Date.UTC(y + 1, 0, 1) - from) / day;
+  const total = (to - from) / day;
+  return (2 * inStartYear >= total ? y : y + 1) + Math.round(i);
+}
+
+// The plan year (0 = the twelve months from today) that holds a loan's last
+// payment, from its remaining term in years (payoffYearsFromNow): 24 years and 8
+// months left puts the last payment in plan year 24; exactly 24 years, in year 23.
+export function payoffPlanYear(yearsFromNow: number): number {
+  if (!(yearsFromNow > 0)) return 0;
+  return Math.max(0, Math.ceil(Math.round(yearsFromNow * 12) / 12) - 1);
+}
+
 // --- Year-by-year table rows -----------------------------------------------------
 // Indices of the yearly bands shown at `interval`: every interval-th year from
 // today, the final year, and always the retirement year (a 5- or 10-year step
