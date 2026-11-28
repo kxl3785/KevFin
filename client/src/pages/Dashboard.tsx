@@ -1044,7 +1044,7 @@ function AccountGroups({ accounts, byInstitution, editMode, onRecategorize, onRe
           >
             <button className="acct-group-head" onClick={() => toggleCollapse(cat)} aria-expanded={!isCollapsed}>
               <span className="acct-group-name section-label">
-                <span style={{ display: 'inline-block', width: 12, opacity: 0.7 }} aria-hidden>{isCollapsed ? '▸' : '▾'}</span>
+                <span style={{ display: 'inline-block', width: 14, fontSize: 12, opacity: 0.7 }} aria-hidden>{isCollapsed ? '▸' : '▾'}</span>
                 {CATEGORY_LABELS[cat]}
                 {isCollapsed && rows.length > 0 && (
                   <span style={{ opacity: 0.6, fontWeight: 400, marginLeft: 6 }}>({rows.length})</span>

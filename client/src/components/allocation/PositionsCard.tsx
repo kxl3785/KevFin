@@ -313,12 +313,14 @@ export default function PositionsCard({
             </div>
           )}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '10px 0 12px', flexWrap: 'wrap' }}>
+            {/* The app's one search box (.bud-search), as on the Budget page. */}
             <input
+              type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search symbol or name…"
-              aria-label="Search positions" className="inv-input"
-              style={{ flex: '1 1 180px', maxWidth: 280 }}
+              aria-label="Search positions" className={`bud-fchip bud-search${search.trim() ? ' on' : ''}`}
+              style={{ flex: '1 1 180px', width: 'auto', maxWidth: 280 }}
             />
             <label
               title="For positions with no basis, estimate one from shares × the price on the acquisition date. Rough, so shown as ≈ and clearly flagged."

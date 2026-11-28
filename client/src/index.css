@@ -265,6 +265,8 @@ input {
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text);
+  /* Inputs, like buttons, get the browser's own font (Arial) unless told. */
+  font-family: inherit;
   font-size: 14px;
   padding: 8px 12px;
   outline: none;
@@ -272,6 +274,7 @@ input {
   transition: border-color 0.15s;
 }
 input:focus { border-color: var(--accent); }
+textarea { font-family: inherit; }
 
 /* Dropdowns follow the theme like inputs do. The native arrow is kept (no
    `appearance: none`), so selects that set their own inline background still
@@ -1072,7 +1075,7 @@ button.cat-chip { cursor: pointer; }
   color: inherit; font: inherit; text-align: left;
 }
 .fc-head-note { font-size: 12px; font-weight: 400; color: var(--muted); }
-.fc-chev { margin-left: auto; font-size: 14px; font-weight: 400; color: var(--muted); width: 12px; text-align: center; flex: none; user-select: none; }
+.fc-chev { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); width: 12px; text-align: center; flex: none; user-select: none; }
 /* The one muted line under the title, with optional controls at its right. */
 .fc-meta { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-top: 4px; }
 .fc-meta-text { flex: 1 1 260px; min-width: 0; max-width: 72ch; font-size: 13px; line-height: 1.5; color: var(--muted); }
@@ -1598,10 +1601,6 @@ body.chart-page-open { overflow: hidden; }
    less-used detail folded away. Theme tokens only, so all three themes follow.
    The sticky jump row reuses the Forecast's .fc-jump / .fc-anchor. */
 .inv-page { --fc-jump-h: 60px; }
-/* The page's small buttons all stand 32px tall, at every width ("Arrange", the
-   targets editor's Save, the inline fee editor's Cancel …), so a row of them
-   lines up. */
-.inv-page .btn-sm { min-height: 32px; }
 /* The page's text inputs (search, new money, a target, a fee, a cost basis):
    the global input at 30px. */
 .inv-input { width: auto; padding: 5px 10px; font-size: 13px; line-height: 18px; border-radius: 8px; background: var(--surface); }
