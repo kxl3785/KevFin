@@ -54,7 +54,7 @@ const isExcluded = (c: string) => EXCLUDED_CATEGORIES.has(c);
 // count the card's own purchases instead. If the card isn't connected, the payment
 // out of the bank account is the ONLY record of that spending, so excluding it would
 // silently drop a whole card's worth of expenses and overstate the savings rate.
-// `creditCardTracked` is the result of creditCardIsTracked() for the period.
+// `creditCardTracked`: whether the card is tracked in the transaction's month (cardTrackedMonths).
 export function isInternalTransfer(category: string, creditCardTracked: boolean): boolean {
   if (category === 'Transfers') return true;
   if (category === 'Credit Card Payment') return creditCardTracked;
@@ -934,7 +934,12 @@ export async function getBudget(month?: string, today?: string): Promise<BudgetS
   // On a fresh/sparse DB there are no months, so `months[0]` is undefined. Fall
   // back to the current month so the whole function computes a zeroed budget
   // (every loop over `all` is empty) instead of throwing on `target.slice(...)`.
-  const target = (month && months.includes(month) ? month : months[0]) ?? todayIso.slice(0, 7);
+  // A month asked for by name is that month, even with no transactions in it
+  // (an empty budget); it used to return the latest month's figures instead,
+  // which read as that month's. Only no month (or a malformed one) means "the
+  // latest month with data".
+  const asked = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : undefined;
+  const target = asked ?? months[0] ?? todayIso.slice(0, 7);
 
   // Transfers are excluded from the budget transaction list. Mortgage is kept
   // (shown grayed/“excluded”) so it stays visible without affecting totals.
@@ -1060,9 +1065,13 @@ export async function getBudget(month?: string, today?: string): Promise<BudgetS
   const curCum = cumByDay(target);
   const priorCum = cumByDay(prevMonth);
   const md = daysInMonth(target);
+  // The prior month's line is drawn whenever that month has data, from day 1:
+  // `priorCum[d] || null` turned a real $0 (nothing spent on the 1st) into a
+  // gap, so the line started on day 2.
+  const hasPrior = months.includes(prevMonth);
   const dailyCumulative = [];
   for (let d = 1; d <= md; d++) {
-    dailyCumulative.push({ day: d, current: d <= todayDay ? curCum[d] : null, prior: priorCum[d] || null });
+    dailyCumulative.push({ day: d, current: d <= todayDay ? curCum[d] : null, prior: hasPrior ? priorCum[d] : null });
   }
 
   const importedCount = (db.prepare('SELECT COUNT(*) AS n FROM imported_txns').get() as { n: number }).n;
@@ -1627,12 +1636,9 @@ const SHORTFALL_COLOR = '#f87171';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-// True when at least one connected credit-card account actually carries transactions
-// in `txns` — i.e. its purchases are tracked and already counted as spending, so the
-// matching bank-account payments are internal moves we can safely exclude. With no
-// such card connected, card payments are the only signal of that spending.
-// A card is recognised by its account category ('credit') OR a card-shaped account
-// name, so a mislabelled card whose purchases we already count can't get double-billed.
+// The connected credit-card accounts. A card is recognised by its account
+// category ('credit') OR a card-shaped account name, so a mislabelled card whose
+// purchases we already count can't get double-billed.
 function cardAccountNames(): Set<string> {
   return new Set(
     (getDb().prepare('SELECT name, category FROM accounts').all() as { name: string; category: string }[])
@@ -1640,16 +1646,15 @@ function cardAccountNames(): Set<string> {
       .map(a => a.name)
   );
 }
-function creditCardIsTracked(txns: { account: string }[]): boolean {
-  const cardNames = cardAccountNames();
-  if (cardNames.size === 0) return false;
-  return txns.some(t => cardNames.has(t.account));
-}
 
-// Months in which a tracked card's own transactions actually appear. A card
-// connected today typically has only ~90 days of history, so older months must
-// still count their card payments as spending — the purchases they funded
-// aren't in the ledger for those months.
+// Months in which a tracked card's own transactions actually appear: there its
+// purchases are already counted as spending, so the bank-account payments to
+// it are internal moves. A card connected today typically has only ~90 days of
+// history, so older months must still count their card payments as spending —
+// the purchases they funded aren't in the ledger for those months. Every
+// screen decides this per month (the Overview, the projection, Cash flow);
+// Cash flow used to decide once for its whole range, so a range reaching back
+// before the card was connected dropped those months' card payments.
 function cardTrackedMonths(txns: { account: string; date: string }[]): Set<string> {
   const cardNames = cardAccountNames();
   const out = new Set<string>();
@@ -1690,10 +1695,11 @@ export async function getCashFlow(range = '12m', detail = false): Promise<CashFl
   const { start, label } = bounds;
   const all = await getCategorizedTransactions();
   const txns = all.filter(t => dateInRange(t.date, bounds));
-  // When no credit card is connected, treat card payments as real spending (their
-  // purchases aren't tracked anywhere else) — otherwise savings is overstated.
-  const cardTracked = creditCardIsTracked(txns);
-  const inRange = txns.filter(t => !isInternalTransfer(t.category, cardTracked)); // internal moves out
+  // A card payment is real spending in a month whose card purchases aren't in
+  // the ledger (no card connected, or before its history starts), else an
+  // internal move; decided month by month, as the Overview does.
+  const tracked = cardTrackedMonths(all);
+  const inRange = txns.filter(t => !isInternalTransfer(t.category, tracked.has(t.date.slice(0, 7)))); // internal moves out
 
   // Income transactions (merged into employer sources below); expenses netted per
   // category, signed. Spending is netSpending() of those (shared/spending.ts),
@@ -1723,6 +1729,13 @@ export async function getCashFlow(range = '12m', detail = false): Promise<CashFl
   // left as "Refunds". The tiles above still net it (spending above).
   let refunds = 0;
   for (const v of catSpend.values()) if (v < 0) refunds -= v;
+  // When the whole range nets to more refunded than spent, Spent stops at $0
+  // and Saved is the income (the Overview's rule, shared/spending.ts). The
+  // diagram then draws only the refunds that offset the range's charges, so
+  // its Savings link is the Saved tile; drawing them all made Savings larger
+  // than Saved by what the range got back beyond its charges.
+  const signedNet = [...catSpend.values()].reduce((a, b) => a + b, 0);
+  if (signedNet < 0) refunds = Math.max(0, refunds + signedNet);
 
   // Tier 2 → Tier 3: spending groups → their categories, largest first.
   const cashGroupOf = getCategoryGroupMap();
@@ -1814,9 +1827,9 @@ export async function getCashFlowTransactions(range: string, type: string, value
   const bounds = rangeBounds(range);
   const all = await getCategorizedTransactions();
   const periodTxns = all.filter(t => dateInRange(t.date, bounds));
-  // Mirror getCashFlow: card payments only count as internal moves when the card is tracked.
-  const cardTracked = creditCardIsTracked(periodTxns);
-  const inRange = periodTxns.filter(t => !isInternalTransfer(t.category, cardTracked));
+  // Mirror getCashFlow: card payments are internal moves only in months the card is tracked.
+  const tracked = cardTrackedMonths(all);
+  const inRange = periodTxns.filter(t => !isInternalTransfer(t.category, tracked.has(t.date.slice(0, 7))));
   const incomeTx = inRange.filter(t => INCOME_SET.has(t.category) && t.amount > 0);
   // The diagram's blocks: spending categories by their signed net. One that
   // nets negative isn't a spending block; its rows sit under "Refunds".
