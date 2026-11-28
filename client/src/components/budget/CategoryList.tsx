@@ -3,7 +3,7 @@ import MerchantIcon from '../MerchantIcon.tsx';
 import CategoryPicker, { type PickerGroup } from '../CategoryPicker.tsx';
 import { openTxnDetail } from '../TransactionDetail.tsx';
 import { fmtTxnDate, rowProps } from '../../lib/budgetUi.ts';
-import { monthPace, categoryLeft, barColor, billState, type BillState } from '../../lib/budgetPace.ts';
+import { monthPace, categoryLeft, barColor, billState, netRefund, type BillState } from '../../lib/budgetPace.ts';
 import { needsCategory, monthlyTarget, categoryGroups, excludedCategoryNames, healCategoryPrefs, parseBudgetInput } from '../../lib/budgetView.ts';
 import { txnToDetail, txnRowLabel, stop, type BudgetData, type BudgetTxn, type CatRow, type BillCategory, type Money, type Recategorize, type CreateCategory } from './types.ts';
 
@@ -169,13 +169,15 @@ function CategoryRow({ cat, bill, expected, open, onToggle, txns, cats, groups, 
   const periodSpent = isAnnual ? (cat.ytdSpent ?? 0) : cat.spent;
   const excluded = !!cat.excluded;
   const left = categoryLeft(periodSpent, cat.target);
+  const refunded = netRefund(periodSpent); // refunds outgrew the charges: say so, no negative spend
+  const refundNote = refunded > 0 && <small>{money(refunded)} refunded, net</small>;
   const bState = bill ? billState(cat.spent, expected, inProgress) : null;
   const overBudget = bill && cat.target > 0 && !isAnnual && cat.spent > cat.target + 0.005;
 
   // Bar: a bill fills toward its expected amount; a budgeted category toward its
   // budget (capped at full); no budget shows a faint full-width track.
-  const fill = excluded ? 1 : bill ? (expected > 0 ? Math.min(1, cat.spent / expected) : cat.spent > 0 ? 1 : 0)
-    : cat.target > 0 ? Math.min(1, periodSpent / cat.target) : 1;
+  const fill = excluded ? 1 : bill ? (expected > 0 ? Math.max(0, Math.min(1, cat.spent / expected)) : cat.spent > 0 ? 1 : 0)
+    : cat.target > 0 ? Math.max(0, Math.min(1, periodSpent / cat.target)) : 1;
   const color = excluded ? 'var(--muted)' : bill ? (overBudget ? 'var(--red)' : bState === 'paid' ? 'var(--green)' : 'var(--budget-open)') : barColor(periodSpent, cat.target);
   const faint = excluded || (!bill && !cat.target);
   const tick = !bill && !excluded && !isAnnual && cat.target > 0 ? paceTick : null;
@@ -196,13 +198,13 @@ function CategoryRow({ cat, bill, expected, open, onToggle, txns, cats, groups, 
             {excluded ? <>{money(cat.spent)} <small>paid, counted on its own</small></>
               : bill ? (
                 <>
-                  <BillLine state={bState!} spent={cat.spent} expected={expected} money={money} />
+                  {netRefund(cat.spent) > 0 ? <small>{money(netRefund(cat.spent))} refunded, net</small> : <BillLine state={bState!} spent={cat.spent} expected={expected} money={money} />}
                   {overBudget && <span style={{ color: 'var(--red)', fontWeight: 600 }}> · {money(cat.spent - cat.target)} over</span>}
                 </>
               )
-              : left.state === 'none' ? <>{money(periodSpent)} <small>spent · no budget</small></>
+              : left.state === 'none' ? (refundNote ? <>{refundNote} <small>· no budget</small></> : <>{money(periodSpent)} <small>spent · no budget</small></>)
               : left.state === 'over' ? <span style={{ color: 'var(--red)', fontWeight: 600 }}>{money(-left.left)} over <small style={{ fontWeight: 400 }}>{money(cat.target)}{isAnnual ? '/yr' : ''}</small></span>
-              : <><b style={{ color: left.state === 'near' ? 'var(--amber)' : undefined }}>{money(left.left)} left</b> <small>of {money(cat.target)}{isAnnual ? '/yr' : ''}</small></>}
+              : <><b style={{ color: left.state === 'near' ? 'var(--amber)' : undefined }}>{money(left.left)} left</b> <small>of {money(cat.target)}{isAnnual ? '/yr' : ''}</small>{refundNote && <> <small>·</small> {refundNote}</>}</>}
             </span>
             {onHide && (
               <button type="button" onClick={e => { e.stopPropagation(); onHide(); }} title="Hide from budget list" aria-label={`Hide ${cat.category} from the budget list`} className="cat-hide">🚫</button>

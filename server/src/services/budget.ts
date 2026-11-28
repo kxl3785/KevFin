@@ -4,6 +4,7 @@ import { syncFeedTransactions, readFeedTransactions, FEED_WINDOW_DAYS } from './
 import { getAllPlaidTransactions } from './plaid.js';
 import { realEstateCarry, type RealEstateCarry } from './mortgage.js';
 import { rangeBounds, inRange as dateInRange } from '../util/cashflowRange.js';
+import { netSpending, SPEND_DUST } from '../shared/spending.js';
 import {
   TAXONOMY, CATEGORIES, suggestEmoji, normalizeImportedCategory, ensureImportedCategories,
   type Category, type CatDef, type CatGroup,
@@ -899,10 +900,11 @@ export async function getBudget(month?: string, today?: string): Promise<BudgetS
   const internal = (c: string, ym: string) => isInternalTransfer(c, trackedMonths.has(ym));
 
   // Spending is accumulated as SIGNED spend (-amount: charges positive, refunds
-  // negative) per category so a refund nets down its category, and each category's
-  // total is then clamped at >= 0 (a refund bigger than the period's charges can't
-  // produce negative spending). Every total below is the sum of those clamped
-  // category totals, so headline numbers always agree with the per-category rows.
+  // negative) per category, and every total below is netSpending() of those
+  // signed totals (shared/spending.ts): charges minus refunds across the
+  // categories, floored at zero only for the period as a whole. A category
+  // whose refunds outgrow its charges keeps its negative total, so the rows
+  // still add up to the headline and the pace chart ends on it.
   // Spending per month (excludes income/transfers/mortgage) for prior-period comparisons.
   const monthCat = new Map<string, Map<string, number>>(); // month -> category -> signed spend
   for (const t of all) {
@@ -913,8 +915,7 @@ export async function getBudget(month?: string, today?: string): Promise<BudgetS
   }
   const monthSpend = new Map<string, number>();
   for (const [mk, cm] of monthCat) {
-    let sum = 0;
-    for (const v of cm.values()) if (v >= 0.005) sum += v; // <1/2 cent is float dust from an exactly-refunded charge
+    const sum = netSpending(cm.values());
     if (sum) monthSpend.set(mk, sum);
   }
 
@@ -945,11 +946,12 @@ export async function getBudget(month?: string, today?: string): Promise<BudgetS
     if (t.amount < 0) e.count += 1; // count only the expense rows
     catMap.set(t.category, e);
   }
-  // Clamp each category at >= 0 and drop empty ones; spending is the sum of what's left.
-  let spending = 0;
+  // Drop categories that net to nothing (a charge refunded exactly); one whose
+  // refunds outgrow its charges stays, negative. Spending nets them all.
   for (const [cat, e] of catMap) {
-    if (e.total < 0.005) catMap.delete(cat); else spending += e.total;
+    if (Math.abs(e.total) < SPEND_DUST) catMap.delete(cat);
   }
+  const spending = netSpending([...catMap.values()].map(e => e.total));
 
   // Year-to-date spend per category (calendar year of the viewed month, through
   // that month) — the relevant figure for annual budgets like Travel or Insurance.
@@ -958,9 +960,8 @@ export async function getBudget(month?: string, today?: string): Promise<BudgetS
   for (const t of all) {
     if (t.date.slice(0, 4) !== yearPrefix || t.date.slice(0, 7) > target) continue;
     if (INCOME_SET.has(t.category) || internal(t.category, t.date.slice(0, 7)) || t.category === 'Mortgage') continue;
-    ytdByCat.set(t.category, (ytdByCat.get(t.category) ?? 0) - t.amount); // signed; refunds net down
+    ytdByCat.set(t.category, (ytdByCat.get(t.category) ?? 0) - t.amount); // signed; refunds net down, as in the month
   }
-  for (const [cat, v] of ytdByCat) ytdByCat.set(cat, Math.max(0, v));
 
   // Include every category that has spending OR a target (so budgets show even at $0 spent).
   // Mortgage is intentionally omitted here — it's appended below as an excluded row.
@@ -1008,7 +1009,7 @@ export async function getBudget(month?: string, today?: string): Promise<BudgetS
   const mm = target.slice(5, 7);
   const yy = parseInt(target.slice(0, 4));
   const priorYearKeys = [...monthSpend.keys()].filter(k => k.slice(5, 7) === mm && parseInt(k.slice(0, 4)) < yy).sort();
-  // Spend per month through `day` (same category netting/clamping as monthSpend).
+  // Spend per month through `day` (the same netSpending rule as monthSpend).
   const spendThrough = (keys: string[], day: number): Map<string, number> => {
     const want = new Set(keys);
     const cats = new Map<string, Map<string, number>>();
@@ -1020,11 +1021,7 @@ export async function getBudget(month?: string, today?: string): Promise<BudgetS
       cm.set(t.category, (cm.get(t.category) ?? 0) - t.amount);
     }
     const out = new Map<string, number>();
-    for (const [mk, cm] of cats) {
-      let sum = 0;
-      for (const v of cm.values()) if (v >= 0.005) sum += v;
-      out.set(mk, sum);
-    }
+    for (const [mk, cm] of cats) out.set(mk, netSpending(cm.values()));
     return out;
   };
   const through = isCurrentMonth ? spendThrough([prevMonth, ...priorYearKeys], todayDay) : null;
@@ -1035,7 +1032,9 @@ export async function getBudget(month?: string, today?: string): Promise<BudgetS
   const priorYearAvg = priorYearVals.length ? priorYearVals.reduce((a, b) => a + b, 0) / priorYearVals.length : null;
   const priorYears = priorYearKeys.map(k => parseInt(k.slice(0, 4)));
 
-  // Cumulative spending by day-of-month: current month vs prior month.
+  // Cumulative spending by day-of-month: current month vs prior month. The
+  // running total is signed and only what's drawn stops at zero, so the line
+  // ends exactly on netSpending() of the month, the Spent tile's figure.
   const cumByDay = (monthKey: string): number[] => {
     const daily = new Array(32).fill(0);
     for (const t of all) {
@@ -1221,8 +1220,8 @@ export async function getSpendingProjection(): Promise<SpendingProjection> {
   // but it's excluded from the trailing averages/trend below (a partial month
   // would understate them). Future-dated rows are skipped entirely.
   // Spend is accumulated signed per category-month (refunds net down their
-  // category), then each category-month is clamped at >= 0; spendByMonth is the sum
-  // of those clamped values so it matches the per-category figures.
+  // category); spendByMonth is netSpending() of those, the Budget overview's rule
+  // (shared/spending.ts), so a month here matches its Spent tile.
   const spendByMonth = new Map<string, number>();
   const incomeByMonth = new Map<string, number>();
   const mortgageByMonth = new Map<string, number>(); // reported beside spending, never in it
@@ -1241,11 +1240,8 @@ export async function getSpendingProjection(): Promise<SpendingProjection> {
     catByMonth.set(ym, cm);
   }
   for (const [ym, cm] of catByMonth) {
-    let sum = 0;
-    for (const [cat, v] of cm) {
-      if (v < 0.005) { cm.delete(cat); continue; }
-      sum += v;
-    }
+    for (const [cat, v] of cm) if (Math.abs(v) < SPEND_DUST) cm.delete(cat);
+    const sum = netSpending(cm.values());
     if (sum > 0) spendByMonth.set(ym, sum); else catByMonth.delete(ym);
   }
 
@@ -1543,8 +1539,14 @@ export type NodeFilter =
   | { type: 'source'; value: string }   // income source payee, or '__other'
   | { type: 'group'; value: string }
   | { type: 'category'; value: string }
-  | { type: 'savings' };
-export interface SankeyNode { name: string; color: string; col: number; kind: 'source' | 'hub' | 'savings' | 'group' | 'category'; filter: NodeFilter }
+  | { type: 'savings' }
+  | { type: 'refunds' }    // the categories whose refunds outgrew their charges
+  | { type: 'shortfall' }  // overspent: the part of spending income didn't cover
+  | { type: 'outflow' }    // every spending block (the hub of an overspent range)
+  | { type: 'hubin' };     // everything feeding the hub: income plus refunds
+// Kinds: 'source' an income source, 'refund' the net-refunds source, 'shortfall'
+// the "From savings" source of an overspent range, 'hub' the middle block.
+export interface SankeyNode { name: string; color: string; col: number; kind: 'source' | 'refund' | 'shortfall' | 'hub' | 'savings' | 'group' | 'category'; filter: NodeFilter }
 export interface SankeyLink { source: number; target: number; value: number }
 export interface CashFlow {
   range: string; label: string;
@@ -1557,6 +1559,9 @@ export interface CashTxn { id: string; date: string; payee: string; merchant: st
 
 const INCOME_COLOR = GROUP_COLOR['Income'] ?? '#22b8cf';
 const SAVINGS_COLOR = '#4ade80';
+// Fallbacks only: the client draws these two sources in theme colours.
+const REFUND_COLOR = '#94a3b8';
+const SHORTFALL_COLOR = '#f87171';
 // Expense category → display group + group colors are derived from TAXONOMY
 // (CATEGORY_GROUP / GROUP_COLOR, defined at the top). Unmapped categories fall
 // into the "Other" group.
@@ -1596,6 +1601,31 @@ function cardTrackedMonths(txns: { account: string; date: string }[]): Set<strin
   return out;
 }
 
+// Signed spend per spending category over a range (charges positive, refunds
+// negative; the mortgage included, as the diagram shows it), with categories
+// that net to nothing dropped. Shared by the diagram and its drill-down so a
+// block and the list behind it are always the same transactions.
+function cashCategoryNets(inRange: BudgetTxn[]): Map<string, number> {
+  const nets = new Map<string, number>();
+  for (const t of inRange) {
+    if (INCOME_SET.has(t.category)) continue;
+    nets.set(t.category, (nets.get(t.category) ?? 0) - t.amount);
+  }
+  for (const [c, v] of nets) if (Math.abs(v) < SPEND_DUST) nets.delete(c);
+  return nets;
+}
+
+// The Income hub's name and click target. Money in must equal money out, so
+// in a range where more went out than came in the shortfall feeds the hub as
+// its own source; the hub is then everything that went out ("Money out"), not
+// "Income" with a figure bigger than income. Refunds that outgrew their
+// category's charges feed it too (they are not income), and name it.
+export function hubLabel(hasRefunds: boolean, hasShortfall: boolean): { name: string; filter: NodeFilter } {
+  if (hasShortfall) return { name: 'Money out', filter: { type: 'outflow' } };
+  if (hasRefunds) return { name: 'Income + refunds', filter: { type: 'hubin' } };
+  return { name: 'Income', filter: { type: 'income' } };
+}
+
 export async function getCashFlow(range = '12m', detail = false): Promise<CashFlow> {
   ensureTables();
   const cashLabeler = getCategoryLabeler();
@@ -1606,26 +1636,17 @@ export async function getCashFlow(range = '12m', detail = false): Promise<CashFl
   // When no credit card is connected, treat card payments as real spending (their
   // purchases aren't tracked anywhere else) — otherwise savings is overstated.
   const cardTracked = creditCardIsTracked(txns);
+  const inRange = txns.filter(t => !isInternalTransfer(t.category, cardTracked)); // internal moves out
 
-  // Income transactions (merged into employer sources below); expenses netted per category.
-  const incomeTx: typeof txns = [];
-  const catSpend = new Map<string, number>();
-  for (const t of txns) {
-    if (isInternalTransfer(t.category, cardTracked)) continue; // internal moves
-    if (INCOME_SET.has(t.category)) {
-      if (t.amount > 0) incomeTx.push(t);
-      continue;
-    }
-    catSpend.set(t.category, (catSpend.get(t.category) ?? 0) - t.amount); // signed: refunds net down the category
-  }
-  // A category whose refunds exceed its charges bottoms out at 0 (never negative
-  // spend); spending below is the sum of these clamped totals.
-  for (const [cat, v] of catSpend) {
-    if (v < 0.005) catSpend.delete(cat);
-  }
+  // Income transactions (merged into employer sources below); expenses netted per
+  // category, signed. Spending is netSpending() of those (shared/spending.ts),
+  // the Budget overview's rule: charges minus refunds, floored for the range as
+  // a whole, so the tiles here agree with the Spent tile month by month.
+  const incomeTx = inRange.filter(t => INCOME_SET.has(t.category) && t.amount > 0);
+  const catSpend = cashCategoryNets(inRange);
   const { ordered: incomeSources } = buildIncomeSources(incomeTx);
   const income = incomeSources.reduce((s, x) => s + x.amount, 0);
-  const spending = [...catSpend.values()].reduce((a, b) => a + b, 0);
+  const spending = netSpending(catSpend.values());
   const savings = income - spending;
 
   const nodes: SankeyNode[] = [];
@@ -1640,27 +1661,11 @@ export async function getCashFlow(range = '12m', detail = false): Promise<CashFl
     return i;
   };
 
-  const incomeIdx = add('hub', 'Income', INCOME_COLOR, 1, 'hub', { type: 'income' });
-
-  // Tier 0: income sources — top employers (payroll variants already merged),
-  // remainder pooled into "Other income".
-  for (const s of incomeSources.slice(0, SOURCE_TOP)) {
-    const si = add('src:' + s.key, s.label, INCOME_COLOR, 0, 'source', { type: 'source', value: s.key });
-    links.push({ source: si, target: incomeIdx, value: round2(s.amount) });
-  }
-  const restAmt = incomeSources.slice(SOURCE_TOP).reduce((s, x) => s + x.amount, 0);
-  if (restAmt > 0) {
-    const si = add('src:__other', 'Other income', INCOME_COLOR, 0, 'source', { type: 'source', value: '__other' });
-    links.push({ source: si, target: incomeIdx, value: round2(restAmt) });
-  }
-
-  // Savings (only when income exceeds spending). Col 2 — a sibling of the
-  // spending groups, fed straight from Income, so it flows out in a single hop
-  // rather than jumping across the leaf column.
-  if (savings > 0) {
-    const sv = add('savings', 'Savings', SAVINGS_COLOR, 2, 'savings', { type: 'savings' });
-    links.push({ source: incomeIdx, target: sv, value: round2(savings) });
-  }
+  // A block can't be drawn negative: a category whose refunds outgrew its
+  // charges is left out of the spending side, and what it got back joins the
+  // left as "Refunds". The tiles above still net it (spending above).
+  let refunds = 0;
+  for (const v of catSpend.values()) if (v < 0) refunds -= v;
 
   // Tier 2 → Tier 3: spending groups → their categories, largest first.
   const cashGroupOf = getCategoryGroupMap();
@@ -1675,10 +1680,52 @@ export async function getCashFlow(range = '12m', detail = false): Promise<CashFl
   const groupsOrdered = [...groupCats.entries()]
     .map(([g, inner]) => ({ g, inner, total: [...inner.values()].reduce((a, b) => a + b, 0) }))
     .sort((a, b) => b.total - a.total);
-  for (const { g, total } of groupsOrdered) {
-    const gi = add('grp:' + g, g, groupColorOf(g), 2, 'group', { type: 'group', value: g });
-    links.push({ source: incomeIdx, target: gi, value: round2(total) });
+
+  // Money in = money out, to the cent of the drawn (rounded) links: the
+  // difference between what feeds the hub and the blocks it feeds is Savings
+  // when positive, and a "From savings" source when negative. This equals
+  // income − spending, the Saved / Overspent tile.
+  const sourceLinks = incomeSources.slice(0, SOURCE_TOP).map(s => ({ s, value: round2(s.amount) }));
+  const restAmt = round2(incomeSources.slice(SOURCE_TOP).reduce((s, x) => s + x.amount, 0));
+  const refundsAmt = round2(refunds);
+  const groupLinks = groupsOrdered.map(x => round2(x.total));
+  const inSum = sourceLinks.reduce((a, l) => a + l.value, 0) + Math.max(0, restAmt) + Math.max(0, refundsAmt);
+  const balance = round2(inSum - groupLinks.reduce((a, b) => a + b, 0));
+
+  const hub = hubLabel(refundsAmt > 0, balance < 0);
+  const incomeIdx = add('hub', hub.name, INCOME_COLOR, 1, 'hub', hub.filter);
+
+  // Tier 0: income sources — top employers (payroll variants already merged),
+  // remainder pooled into "Other income".
+  for (const { s, value } of sourceLinks) {
+    const si = add('src:' + s.key, s.label, INCOME_COLOR, 0, 'source', { type: 'source', value: s.key });
+    links.push({ source: si, target: incomeIdx, value });
   }
+  if (restAmt > 0) {
+    const si = add('src:__other', 'Other income', INCOME_COLOR, 0, 'source', { type: 'source', value: '__other' });
+    links.push({ source: si, target: incomeIdx, value: restAmt });
+  }
+  if (refundsAmt > 0) {
+    const ri = add('refunds', 'Refunds', REFUND_COLOR, 0, 'refund', { type: 'refunds' });
+    links.push({ source: ri, target: incomeIdx, value: refundsAmt });
+  }
+  if (balance < 0) {
+    const fi = add('shortfall', 'From savings', SHORTFALL_COLOR, 0, 'shortfall', { type: 'shortfall' });
+    links.push({ source: fi, target: incomeIdx, value: -balance });
+  }
+
+  // Savings (only when more came in than went out). Col 2 — a sibling of the
+  // spending groups, fed straight from Income, so it flows out in a single hop
+  // rather than jumping across the leaf column.
+  if (balance > 0) {
+    const sv = add('savings', 'Savings', SAVINGS_COLOR, 2, 'savings', { type: 'savings' });
+    links.push({ source: incomeIdx, target: sv, value: balance });
+  }
+
+  groupsOrdered.forEach(({ g }, i) => {
+    const gi = add('grp:' + g, g, groupColorOf(g), 2, 'group', { type: 'group', value: g });
+    links.push({ source: incomeIdx, target: gi, value: groupLinks[i] });
+  });
 
   // Tier 3: break each group into all of its categories (largest first). The client
   // renders these only for the one group the user has expanded, and zooms in — so
@@ -1700,7 +1747,7 @@ export async function getCashFlow(range = '12m', detail = false): Promise<CashFl
   // A past calendar month ends on its last day; rolling ranges run to today.
   const today = new Date().toISOString().slice(0, 10);
   const span = { from, to: bounds.end && bounds.end < today ? bounds.end : today };
-  return { range, label, span, income: round2(income), spending: round2(spending), savings: round2(savings), mortgage: round2(catSpend.get('Mortgage') ?? 0), nodes, links };
+  return { range, label, span, income: round2(income), spending: round2(spending), savings: round2(savings), mortgage: round2(Math.max(0, catSpend.get('Mortgage') ?? 0)), nodes, links };
 }
 
 // Transactions behind a clicked Sankey node/band, for the drill-down table.
@@ -1714,11 +1761,25 @@ export async function getCashFlowTransactions(range: string, type: string, value
   const cardTracked = creditCardIsTracked(periodTxns);
   const inRange = periodTxns.filter(t => !isInternalTransfer(t.category, cardTracked));
   const incomeTx = inRange.filter(t => INCOME_SET.has(t.category) && t.amount > 0);
+  // The diagram's blocks: spending categories by their signed net. One that
+  // nets negative isn't a spending block; its rows sit under "Refunds".
+  const nets = cashCategoryNets(inRange);
+  const isBlock = (c: string) => (nets.get(c) ?? 0) > 0;
+  const isRefund = (c: string) => (nets.get(c) ?? 0) < 0;
+  const spendRows = inRange.filter(t => !INCOME_SET.has(t.category));
 
   let txns = inRange;
   let label = '';
   if (type === 'savings') {
     return { label: 'Savings', total: 0, txns: [] }; // savings is income − spending, not a txn set
+  } else if (type === 'shortfall') {
+    return { label: 'From savings', total: 0, txns: [] }; // spending − income, not a txn set
+  } else if (type === 'refunds') {
+    txns = spendRows.filter(t => isRefund(t.category)); label = 'Refunds';
+  } else if (type === 'outflow') {
+    txns = spendRows.filter(t => isBlock(t.category)); label = 'Money out';
+  } else if (type === 'hubin') {
+    txns = [...incomeTx, ...spendRows.filter(t => isRefund(t.category))]; label = 'Income + refunds';
   } else if (type === 'income') {
     txns = incomeTx; label = 'Income';
   } else if (type === 'source') {
@@ -1733,7 +1794,7 @@ export async function getCashFlowTransactions(range: string, type: string, value
     }
   } else if (type === 'group') {
     const gOf = getCategoryGroupMap();
-    txns = inRange.filter(t => !INCOME_SET.has(t.category) && (gOf[t.category] ?? defaultGroupOf(t.category)) === value); label = value ?? 'Group';
+    txns = spendRows.filter(t => isBlock(t.category) && (gOf[t.category] ?? defaultGroupOf(t.category)) === value); label = value ?? 'Group';
   } else if (type === 'category') {
     txns = inRange.filter(t => t.category === value); label = value ? lab.label(value) : 'Category';
   } else {
@@ -1741,7 +1802,11 @@ export async function getCashFlowTransactions(range: string, type: string, value
   }
 
   txns = txns.slice().sort((a, b) => b.date.localeCompare(a.date));
-  const total = round2(txns.reduce((s, t) => s + Math.abs(t.amount), 0));
+  // The net of the rows listed, which is the figure on the block clicked: a
+  // refund nets against its charges here as it does in the diagram, rather than
+  // adding its size to them. (Every list is one-signed overall: a spending list
+  // nets positive spend, an income or refunds list positive money in.)
+  const total = round2(Math.abs(txns.reduce((s, t) => s + t.amount, 0)));
   return {
     label, total,
     txns: txns.map(t => ({ id: t.id, date: t.date, payee: t.payee, merchant: t.merchant, account: t.account, category: lab.label(t.category), suggested: lab.label(t.suggested), amount: t.amount, description: t.description, memo: t.memo, postedAt: t.postedAt, transactedAt: t.transactedAt, amountEdited: t.amountEdited })),
