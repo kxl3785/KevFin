@@ -5,7 +5,7 @@ import { rowProps } from '../lib/budgetUi.ts';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
 import { backdropProps } from '../lib/modalStack.ts';
 import DialogCloseButton from './DialogCloseButton.tsx';
-import { isEmptySpec, maskAmounts, worthOffering } from '../lib/ruleConditions.ts';
+import { isEmptySpec, maskAmounts, worthOffering, ruleEffectNote } from '../lib/ruleConditions.ts';
 import { useRuleBuilder } from '../hooks/useRuleBuilder.ts';
 
 // After a transaction is categorized, let the user build ONE precise rule from
@@ -22,7 +22,7 @@ export interface RuleCtx {
 export default function RuleSuggestModal({ ctx, onClose, onApplied, zIndex = 4200 }: {
   ctx: RuleCtx | null;
   onClose: () => void;
-  onApplied: (matched: number) => void;
+  onApplied: (moved: number) => void;   // how many transactions changed category
   zIndex?: number;
 }) {
   const rb = useRuleBuilder(ctx);
@@ -45,6 +45,8 @@ export default function RuleSuggestModal({ ctx, onClose, onApplied, zIndex = 420
 
   if (!ctx || !shows) return null;
   const { conds, sel, count } = rb;
+  // "will move 0: 2 are kept by a merchant rule", when it moves fewer than it matches.
+  const effectNote = count != null ? ruleEffectNote(rb.effect, ctx.category) : null;
 
   async function apply() {
     const spec = rb.spec;
@@ -57,9 +59,9 @@ export default function RuleSuggestModal({ ctx, onClose, onApplied, zIndex = 420
       const res = await fetch('/api/budget/rule/smart', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules: [{ ...spec, category: ctx!.category }] }),
       });
-      const d = await res.json().catch(() => ({ matched: 0 }));
+      const d = await res.json().catch(() => ({ moved: 0 }));
       if (!res.ok) throw new Error(d?.error ?? `HTTP ${res.status}`);
-      onApplied(d.matched ?? 0);
+      onApplied(d.moved ?? 0);
       onClose();
     } catch (e) {
       setApplyError(e instanceof Error ? e.message : 'Could not apply that rule.');
@@ -101,13 +103,15 @@ export default function RuleSuggestModal({ ctx, onClose, onApplied, zIndex = 420
         </div>
         {/* Live combined (AND) reach of the rule being built. */}
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 18, textAlign: 'center' }}>
-          {nSel === 0 ? 'Tick at least one condition' : <>This rule matches <strong style={{ color: 'var(--accent)' }}>{count == null ? '…' : count}</strong> transaction{count === 1 ? '' : 's'} now — plus future ones</>}
+          {nSel === 0 ? 'Tick at least one condition'
+            : effectNote ? <>This rule matches <strong style={{ color: 'var(--accent)' }}>{count}</strong> transaction{count === 1 ? '' : 's'} now, {effectNote}. It also applies to future ones.</>
+            : <>This rule matches <strong style={{ color: 'var(--accent)' }}>{count == null ? '…' : count}</strong> transaction{count === 1 ? '' : 's'} now, plus future ones</>}
         </p>
         {applyError && <p style={{ fontSize: 12, color: 'var(--red)', marginBottom: 10, textAlign: 'center' }}>{applyError}</p>}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button className="btn-ghost" disabled={busy} onClick={onClose}>Not now</button>
           <button className="btn-primary" disabled={busy || nSel === 0 || count == null} onClick={apply}>
-            {busy ? 'Applying…' : count != null && nSel > 0 ? `Apply to ${count}` : 'Apply rule'}
+            {busy ? 'Applying…' : count != null && nSel > 0 && !effectNote ? `Apply to ${count}` : 'Apply rule'}
           </button>
         </div>
       </div>

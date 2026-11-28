@@ -65,6 +65,19 @@ export function writePersistent<T>(key: string, value: T) {
   queueServerWrite(key, raw);
 }
 
+// Take values the server has just changed itself (e.g. the saved category lists
+// it carried across a rename) into this tab: the cache, localStorage and every
+// hook bound to the keys. Nothing is written back, the server already holds them.
+export function adoptServerPrefs(prefs: Record<string, string> | undefined | null) {
+  if (!prefs || typeof prefs !== 'object') return;
+  for (const [key, raw] of Object.entries(prefs)) {
+    if (typeof raw !== 'string') continue;
+    if (prefsCache) prefsCache[key] = raw;
+    try { localStorage.setItem(key, raw); } catch { /* ignore quota errors */ }
+    window.dispatchEvent(new CustomEvent<PersistDetail>(PERSIST_EVENT, { detail: { key, raw } }));
+  }
+}
+
 // Does a stored value have the same basic shape as the hook's default? Stored JSON
 // can be anything (hand-edited, written by an older schema, or `null` after a failed
 // write), and e.g. a stored `null` for an array default would crash the page on the

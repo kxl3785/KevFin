@@ -60,3 +60,38 @@ export function chipLabel(c: RuleCondition): string {
     .replace(/^Amount is exactly /, 'Amount ')
     .replace(/^Text contains /, 'Contains ');
 }
+
+// What a rule would actually do now (server countRule, given the category):
+// rows it matches that an exact-merchant rule, a more specific rule or a
+// per-row choice keeps elsewhere don't move, nor do rows already in its
+// category. `moves` counts every row that would change category.
+export interface RuleEffect { matched: number; moves: number; already: number; keptBy: Partial<Record<string, number>> }
+
+const KEPT_BY: Record<string, string> = {
+  merchant: 'a merchant rule',
+  smart: 'an older or more specific rule',
+  base: 'a similar-merchants rule',
+  import: 'a category you set on the imported row',
+  manual: 'a choice you made in Quick review',
+};
+
+// The part of the rule builder's live line that says what the rule would move,
+// when that differs from what it matches: "will move 0: 2 are kept by a
+// merchant rule". null when every matched row would move.
+export function ruleEffectNote(e: RuleEffect | null | undefined, category: string): string | null {
+  if (!e || e.moves === e.matched) return null;
+  const are = (n: number) => `${n} ${n === 1 ? 'is' : 'are'}`;
+  const why: string[] = [];
+  for (const [by, n] of Object.entries(e.keptBy)) {
+    if (n) why.push(`${are(n)} kept by ${KEPT_BY[by] ?? 'another setting'}`);
+  }
+  if (e.already) why.push(`${are(e.already)} already in ${category}`);
+  return `will move ${e.moves}${why.length ? `: ${why.join(', ')}` : ''}`;
+}
+
+// The toast after a rule is applied: what actually changed category.
+export function ruleAppliedToast(moved: number, category: string): string {
+  return moved > 0
+    ? `✨ Moved ${moved} transaction${moved === 1 ? '' : 's'} to ${category}`
+    : '✨ Rule saved. No transactions changed category';
+}

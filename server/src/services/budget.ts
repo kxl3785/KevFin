@@ -710,12 +710,23 @@ export async function getCategorizedWithRuleMatches(): Promise<{ txns: BudgetTxn
   return { txns, matches };
 }
 
-async function categorize(matches?: Map<string, number[]>): Promise<{ txns: BudgetTxn[] }> {
+// A smart rule tried out without saving it (the rule builder's preview): it
+// joins the index as the newest smart rule would, and the pins it would
+// release (`unpin`, see applySmartRules) are ignored.
+interface RuleTrial { rule: CategoryRuleRow; unpin: Set<string> }
+
+async function categorize(matches?: Map<string, number[]>, trial?: RuleTrial): Promise<{ txns: BudgetTxn[] }> {
   ensureTables();
   const db = getDb();
   // Exact-merchant / smart (merchant, amount, text combos) / base ("similar
   // merchants") rules — see matchingRules for the precedence.
   const ruleIdx = loadRuleIndex();
+  if (trial) {
+    // Pushed last, then the same stable sort: a saved rule's id is the highest,
+    // so it would rank last among rules with as many conditions.
+    ruleIdx.smart.push(trial.rule);
+    ruleIdx.smart.sort((a, b) => ruleSpecificity(b) - ruleSpecificity(a));
+  }
   // The rule deciding a transaction's category (first match), recording all matches
   // when asked. `text` is a pre-lowercased "payee description" blob.
   const pickRule = (id: string, merchant: string, text: string, amount: number): CategoryRuleRow | undefined => {
@@ -742,7 +753,7 @@ async function categorize(matches?: Map<string, number[]>): Promise<{ txns: Budg
   // rule: they are the user's decision about that exact charge.
   const catOverrides = new Map(
     (db.prepare('SELECT id, category FROM txn_category_overrides').all() as { id: string; category: string }[])
-      .filter(r => activeSet.has(r.category)).map(r => [r.id, r.category])
+      .filter(r => activeSet.has(r.category) && !trial?.unpin.has(r.id)).map(r => [r.id, r.category])
   );
   const sfRaw = (await getFeedTransactions()).filter(t => acctCat.get(t.accountId) !== 'brokerage');
   const sfAll: BudgetTxn[] = sfRaw.map(t => {
@@ -1300,20 +1311,66 @@ export interface RuleSpec { base?: string; contains?: string; amount?: number }
 // One composable condition. The user ANDs any subset into a single rule.
 export interface RuleCondition { key: string; kind: 'merchant' | 'amount' | 'text'; label: string; spec: RuleSpec; count: number }
 
+// A spec's conditions, normalised the way they are stored (lower-cased text,
+// unsigned amount); null when no condition is set.
+interface NormSpec { base: string | null; contains: string | null; amount: number | null }
+function normSpec(spec: { base?: string | null; contains?: string | null; amount?: number | null }): NormSpec | null {
+  const n: NormSpec = {
+    base: spec.base || null,
+    contains: spec.contains ? spec.contains.trim().toLowerCase() : null,
+    amount: spec.amount != null && !isNaN(spec.amount) ? Math.abs(spec.amount) : null,
+  };
+  return n.base == null && !n.contains && n.amount == null ? null : n;
+}
+
+// Whether a transaction meets ALL of a spec's set conditions (AND).
+function specMatches(t: BudgetTxn, r: NormSpec): boolean {
+  if (r.base != null && merchantBase(t.merchant) !== r.base) return false;
+  if (r.contains && !`${t.payee} ${t.description}`.toLowerCase().includes(r.contains)) return false;
+  if (r.amount != null && Math.abs(t.amount).toFixed(2) !== r.amount.toFixed(2)) return false;
+  return true;
+}
+
 // Count transactions matching ALL set conditions in a spec (AND).
 function countSpec(all: BudgetTxn[], spec: RuleSpec): number {
-  const base = spec.base ?? null;
-  const contains = spec.contains ? spec.contains.toLowerCase() : null;
-  const amount = spec.amount != null && !isNaN(spec.amount) ? Math.abs(spec.amount) : null;
-  if (base == null && contains == null && amount == null) return 0;
-  let n = 0;
-  for (const t of all) {
-    if (base != null && merchantBase(t.merchant) !== base) continue;
-    if (contains && !`${t.payee} ${t.description}`.toLowerCase().includes(contains)) continue;
-    if (amount != null && Math.abs(t.amount).toFixed(2) !== amount.toFixed(2)) continue;
-    n++;
+  const r = normSpec(spec);
+  return r ? all.filter(t => specMatches(t, r)).length : 0;
+}
+
+// What a new rule does to the transactions it matches, from their categories
+// before and after it (`after` worked out with the rule in place). A rule's
+// match count alone overstated it: a row an exact-merchant rule (or a more
+// specific smart rule, or a per-row choice) decides stays where it is, and one
+// already in the rule's category doesn't move either. `moves` counts every row
+// whose category changed. Of the matched rows that don't move, `already` were
+// in the rule's category and `keptBy` counts the rest by what keeps them.
+export interface RuleEffect { matched: number; moves: number; already: number; keptBy: Partial<Record<RuleSource, number>> }
+export function ruleEffect(
+  before: Pick<BudgetTxn, 'id' | 'category'>[],
+  after: Pick<BudgetTxn, 'id' | 'category' | 'ruleSource'>[],
+  matched: Set<string>,
+  category: string,
+): RuleEffect {
+  const was = new Map(before.map(t => [t.id, t.category]));
+  const out: RuleEffect = { matched: matched.size, moves: 0, already: 0, keptBy: {} };
+  for (const t of after) {
+    const moved = was.has(t.id) && was.get(t.id) !== t.category;
+    if (moved) { out.moves++; continue; }
+    if (!matched.has(t.id)) continue;
+    if (t.category === category) { out.already++; continue; }
+    const by = t.ruleSource ?? 'auto';
+    out.keptBy[by] = (out.keptBy[by] ?? 0) + 1;
   }
-  return n;
+  return out;
+}
+
+// The stored form of a smart rule asked for by the UI (category canonical and
+// active, conditions normalised), or null when it sets no condition.
+function normSmartRule(r: { base?: string | null; contains?: string | null; amount?: number | null; category: string }): (NormSpec & { category: string }) | null {
+  const spec = normSpec(r);
+  if (!spec) return null;
+  const canon = getCategoryLabeler().canon(r.category);
+  return { ...spec, category: new Set(getActiveCategories()).has(canon) ? canon : 'Miscellaneous' };
 }
 
 // Boilerplate tokens that never make good "text contains" rules on their own.
@@ -1360,40 +1417,36 @@ export async function suggestRules(input: {
 }
 
 // Count how many transactions an AND-combination of conditions covers — drives
-// the live count as the user toggles conditions in the rule builder.
-export async function countRule(spec: RuleSpec): Promise<{ count: number }> {
+// the live count as the user toggles conditions in the rule builder. Given the
+// rule's category, it also says what the rule would actually do (`effect`, see
+// ruleEffect), worked out by categorizing everything with the rule tried out
+// as the newest one, nothing saved.
+export async function countRule(spec: RuleSpec, category?: string): Promise<{ count: number; effect?: RuleEffect }> {
   ensureTables();
   const all = await getCategorizedTransactions();
-  return { count: countSpec(all, spec) };
+  const count = countSpec(all, spec);
+  const rule = category ? normSmartRule({ ...spec, category }) : null;
+  if (!rule) return { count };
+  const matched = new Set(all.filter(t => specMatches(t, rule)).map(t => t.id));
+  const trialRule: CategoryRuleRow = { id: Number.MAX_SAFE_INTEGER, kind: 'smart', merchant: null, ...rule };
+  const { txns: after } = await categorize(undefined, { rule: trialRule, unpin: matched });
+  return { count, effect: ruleEffect(all, after, matched, rule.category) };
 }
 
-// Persist chosen smart rules and report how many existing transactions they cover.
+// Persist chosen smart rules. `matched` is how many existing transactions their
+// conditions cover; `moved` how many actually changed category (rows another
+// rule keeps, or already in the category, don't), which is what the UI reports.
 export async function applySmartRules(
   rules: { base?: string | null; contains?: string | null; amount?: number | null; category: string }[],
-): Promise<{ matched: number; applied: number }> {
+): Promise<{ matched: number; applied: number; moved: number }> {
   ensureTables();
   const db = getDb();
-  const lab = getCategoryLabeler();
-  const active = new Set(getActiveCategories());
-  const normed = rules.map(r => {
-    const canon = lab.canon(r.category);
-    return {
-      base: r.base ?? null,
-      contains: r.contains ? r.contains.trim().toLowerCase() : null,
-      amount: r.amount != null && !isNaN(r.amount) ? Math.abs(r.amount) : null,
-      category: active.has(canon) ? canon : 'Miscellaneous',
-    };
-  }).filter(r => r.base || r.contains || r.amount != null);
+  const normed = rules.map(normSmartRule).filter((r): r is NonNullable<typeof r> => r != null);
 
   const all = await getCategorizedTransactions();
   const matched = new Set<string>();
   for (const r of normed) {
-    for (const t of all) {
-      if (r.base != null && merchantBase(t.merchant) !== r.base) continue;
-      if (r.contains && !`${t.payee} ${t.description}`.toLowerCase().includes(r.contains)) continue;
-      if (r.amount != null && Math.abs(t.amount).toFixed(2) !== r.amount.toFixed(2)) continue;
-      matched.add(t.id);
-    }
+    for (const t of all) if (specMatches(t, r)) matched.add(t.id);
   }
   const ins = db.prepare(`INSERT INTO rules (kind, base, contains, amount, category) VALUES ('smart', ?, ?, ?, ?)`);
   db.transaction(() => {
@@ -1401,7 +1454,11 @@ export async function applySmartRules(
     // The newest decision wins: a rule written over pinned charges releases them.
     clearCategoryOverrides([...matched]);
   })();
-  return { matched: matched.size, applied: normed.length };
+  const was = new Map(all.map(t => [t.id, t.category]));
+  const moved = normed.length
+    ? (await getCategorizedTransactions()).filter(t => was.has(t.id) && was.get(t.id) !== t.category).length
+    : 0;
+  return { matched: matched.size, applied: normed.length, moved };
 }
 
 // After the category of these rules changed (Rules tab), release the Quick review

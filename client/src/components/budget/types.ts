@@ -11,6 +11,9 @@ export interface CatRow { category: string; spent: number; count: number; target
 export interface BillCategory {
   category: string; recurringMonthly: number; typicalMonthly: number; share: number | null;
   items: { payee: string; monthlyAvg: number; annual: boolean }[];
+  // What the viewed month expects, in full and so far (a quarterly bill only
+  // in a month it is due; a weekly one at its charges scheduled that month).
+  expected?: number; expectedSoFar?: number;
 }
 export interface BudgetData {
   months: string[]; month: string; transactions: BudgetTxn[]; byCategory: CatRow[];

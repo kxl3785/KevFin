@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { getRecurring } from '../services/recurring.js';
 import { billCategories, BILL_RULE } from '../util/bills.js';
 import { previewImport, commitImport, readSyncedLedger, CsvImportError } from '../services/csvImport.js';
-import { getBudget, getSpendingProjection, getReviewQueue, getCashFlow, getCashFlowTransactions, getTransactionsList, getCategoryGroups, getGroupNames, getCategoryLabeler, applyCategoryRule, suggestRules, countRule, applySmartRules, applyReviewChoice, setTarget, setSignFlip, countSignFlip, getActiveCategories, addCategory, renameCategory, removeCategory, setCategoryGroup, importTransactions, reconcileImported, getImported, clearImported, deleteImported, updateImportedCategory, acceptImported, setTxnAmount, clearTxnAmount, getCategoryState, restoreCategoryState, resetCategoriesToDefault, type CategoryState } from '../services/budget.js';
+import { getBudget, getSpendingProjection, getReviewQueue, getCashFlow, getCashFlowTransactions, getTransactionsList, getCategoryGroups, getGroupNames, getCategoryLabeler, applyCategoryRule, suggestRules, countRule, applySmartRules, applyReviewChoice, setTarget, setSignFlip, countSignFlip, getActiveCategories, addCategory, renameCategory, removeCategory, setCategoryGroup, importTransactions, reconcileImported, getImported, clearImported, deleteImported, updateImportedCategory, acceptImported, setTxnAmount, clearTxnAmount, getCategoryState, restoreCategoryState, resetCategoriesToDefault, getCategoryListPrefs, type CategoryState } from '../services/budget.js';
 
 const router = Router();
 
@@ -138,17 +138,22 @@ router.get('/', async (req: Request, res: Response) => {
     // recurring items against each category's trailing monthly average. The
     // bills split is an extra: if working it out fails, the budget still loads
     // with every category shown as flexible spending.
-    const [budget, billList] = await Promise.all([
+    const [budget, billInputs] = await Promise.all([
       // ?today= is the browser's local date, so "today" isn't a day ahead in a
       // US evening; getBudget validates it and falls back to the server's date.
       getBudget(req.query.month as string | undefined, typeof req.query.today === 'string' ? req.query.today : undefined),
       Promise.all([getRecurring(), getSpendingProjection()])
-        .then(([recurring, projection]) => {
-          const typical = new Map(projection.byCategory.map(c => [c.category, c.avgMonthly]));
-          return billCategories(recurring, typical, new Set([getCategoryLabeler().label('Mortgage')]));
-        })
-        .catch(err => { console.error('[budget] bills split failed:', err); return []; }),
+        .catch(err => { console.error('[budget] bills split failed:', err); return null; }),
     ]);
+    // What each bill category expects is worked out for the month shown.
+    let billList: ReturnType<typeof billCategories> = [];
+    if (billInputs) {
+      try {
+        const [recurring, projection] = billInputs;
+        const typical = new Map(projection.byCategory.map(c => [c.category, c.avgMonthly]));
+        billList = billCategories(recurring, typical, new Set([getCategoryLabeler().label('Mortgage')]), { ym: budget.month, asOfDay: budget.asOfDay });
+      } catch (err) { console.error('[budget] bills split failed:', err); }
+    }
     const bills = { rule: BILL_RULE, categories: billList };
     res.json({ ...budget, bills, categories: labeledCategories(), groups: getCategoryGroups() });
   } catch (err) {
@@ -169,12 +174,12 @@ router.post('/categories/restore', (req: Request, res: Response) => {
     return res.status(400).json({ error: 'categories must be a non-empty array of named categories' });
   }
   restoreCategoryState(body as CategoryState);
-  res.json({ categories: labeledCategories(), groups: getCategoryGroups() });
+  res.json({ categories: labeledCategories(), groups: getCategoryGroups(), prefs: getCategoryListPrefs() });
 });
 // Reset the taxonomy to the built-in defaults (clears renames, removes customs).
 router.post('/categories/reset', (_req: Request, res: Response) => {
   resetCategoriesToDefault();
-  res.json({ categories: labeledCategories(), groups: getCategoryGroups() });
+  res.json({ categories: labeledCategories(), groups: getCategoryGroups(), prefs: getCategoryListPrefs() });
 });
 // The full ordered list of group names (for the reclassify dropdown).
 router.get('/categories/groups', (_req: Request, res: Response) => res.json(getGroupNames()));
@@ -195,12 +200,13 @@ router.patch('/category/:name', (req: Request, res: Response) => {
   const name = req.params.name; // Express already URL-decoded the param (decoding twice throws on '%')
   if (label !== undefined || emoji !== undefined) renameCategory(name, label, emoji);
   if (typeof group === 'string') setCategoryGroup(name, group);
-  res.json({ categories: labeledCategories(), groups: getCategoryGroups() });
+  // `prefs`: the saved hidden / added category lists, carried across a rename.
+  res.json({ categories: labeledCategories(), groups: getCategoryGroups(), prefs: getCategoryListPrefs() });
 });
 
 router.delete('/category/:name', (req: Request, res: Response) => {
   removeCategory(req.params.name);
-  res.json({ categories: labeledCategories(), groups: getCategoryGroups() });
+  res.json({ categories: labeledCategories(), groups: getCategoryGroups(), prefs: getCategoryListPrefs() });
 });
 
 // Recategorize a merchant. scope 'one' = just this merchant's transactions;
@@ -236,16 +242,18 @@ router.post('/rule/suggest', async (req: Request, res: Response) => {
 // Count transactions matching an AND-combination of conditions (live as the user
 // builds a rule).
 router.post('/rule/count', async (req: Request, res: Response) => {
-  const { base, contains, amount } = req.body as { base?: string; contains?: string; amount?: number };
+  const { base, contains, amount, category } = req.body as { base?: string; contains?: string; amount?: number; category?: string };
   try {
-    res.json(await countRule({ base, contains, amount: amount != null ? Number(amount) : undefined }));
+    // With the rule's category, also what it would move (see countRule).
+    res.json(await countRule({ base, contains, amount: amount != null ? Number(amount) : undefined }, typeof category === 'string' && category ? category : undefined));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'rule count failed' });
   }
 });
 
-// Persist chosen smart rules; returns how many existing transactions they cover.
+// Persist chosen smart rules; returns how many existing transactions they cover
+// (`matched`) and how many changed category (`moved`).
 router.post('/rule/smart', async (req: Request, res: Response) => {
   const { rules } = req.body as { rules?: { base?: string | null; contains?: string | null; amount?: number | null; category: string }[] };
   if (!Array.isArray(rules) || !rules.length) return res.status(400).json({ error: 'rules required' });
