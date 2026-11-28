@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import MerchantIcon from './MerchantIcon.tsx';
 import { parseNumOrNull } from '../lib/parseNum.ts';
 import { fmtMoney } from '../lib/format.ts';
-import { fmtTxnDate } from '../lib/budgetUi.ts';
+import { fmtTxnDate, fmtPosted, postedDay } from '../lib/budgetUi.ts';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
 import { backdropProps, UNSAVED_ATTR } from '../lib/modalStack.ts';
 import DialogCloseButton from './DialogCloseButton.tsx';
@@ -36,10 +36,6 @@ export function openTxnDetail(t: TxnDetail) { _open(t); }
 // timestamps render via toLocaleString, so a UTC day here would mismatch both.
 const dayStr = (unix?: number | null) => (unix ? new Date(unix * 1000).toLocaleDateString('en-CA') : '');
 function fmtDate(iso: string) { return fmtTxnDate(iso); }
-function fmtDateTime(unix: number) {
-  const d = new Date(unix * 1000);
-  return `${fmtTxnDate(d)}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
-}
 
 // A charge is entered as one bill; Recurring tracks a monthly equivalent. The
 // cadence says how often the charge actually recurs so the right run-rate is added.
@@ -135,9 +131,9 @@ export function TransactionDetailProvider({ children, privacy, onChanged }: { ch
     } catch { setRecurring('error'); }
   }
 
-  const postedDay = txn ? (txn.postedAt ? dayStr(txn.postedAt) : txn.date) : '';
+  const postedOn = txn ? postedDay(txn.date, txn.postedAt) : '';
   const transDay = txn ? dayStr(txn.transactedAt) : '';
-  const showTransacted = !!transDay && transDay !== postedDay;
+  const showTransacted = !!transDay && transDay !== postedOn;
 
   return (
     <>
@@ -187,7 +183,7 @@ export function TransactionDetailProvider({ children, privacy, onChanged }: { ch
             {/* Detail rows — the extra data we normally hide per-row */}
             <div style={{ padding: '6px 24px 8px' }}>
               <DetailRow label="Account" value={txn.account} />
-              <DetailRow label="Posted" value={txn.postedAt ? fmtDateTime(txn.postedAt) : fmtDate(txn.date)} />
+              <DetailRow label="Posted" value={fmtPosted(txn.date, txn.postedAt)} />
               {showTransacted && <DetailRow label="Transacted" value={fmtDate(transDay)} />}
               <DetailRow label="Bank description" value={txn.description} mono />
               <DetailRow label="Memo" value={txn.memo} />
