@@ -961,6 +961,17 @@ describe('retirement spending rules in the simulation', () => {
     expect(fixed.deepestCut).toBe(0);
   });
 
+  it('returns the spending the rule actually produced, and nothing extra without a rule', () => {
+    const data = [hy(2000, 0), hy(2001, -0.5), hy(2002, 0)];
+    const input = baseInput({ A: { ...baseInput().A, endAge: 42, annualSpending: 5000 }, returnModel: 'historical', historicalData: data });
+    const r = runForecastSim({ ...input, withdrawal: guardrails });
+    // The worked figures above: 5,000, then 4,500, then 4,050 (no inflation).
+    expect(r.bands.map(b => b.ruleSpending)).toEqual([5000, 4500, 4050]);
+    expect(r.bands.map(b => b.spending)).toEqual([5000, 5000, 5000]); // the plan, unchanged
+    const fixed = runForecastSim(input);
+    expect(fixed.bands.every(b => !('ruleSpending' in b))).toBe(true);
+  });
+
   it('never cuts the cost of kids who are dependent today', () => {
     // 6,000 spending of which 2,000 is one dependent kid → only 4,000 flexes. The rule
     // reads savings at mid-year, after half the year's growth: 1% of 100,000·√1.05.

@@ -3,11 +3,11 @@ import { DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS } from './forecastConfig.ts';
 import { DEFAULT_TAX_PLAN } from './taxPlan.ts';
 import { DEFAULT_BACKTEST_SETTINGS } from './backtest.ts';
 import { DEFAULT_WITHDRAWAL_RULE } from './withdrawalRules.ts';
-import type { Pools, SimInput } from './forecastSim.ts';
+import { runForecastSim, type Pools, type SimInput, type SimEvent } from './forecastSim.ts';
 import {
   normalizeScenarios, normalizeSettings, saveScenario, renameScenario, deleteScenario, scenarioSimInput, byteSize, cleanName,
   findByName, withTodaysAges, planFingerprint, scenarioState, scenarioLabel, withScenarioLines, scenarioKey,
-  currentCompareName, comparedIds, toggleTick, MAX_COMPARE,
+  currentCompareName, comparedIds, toggleTick, MAX_COMPARE, applyLevers, leversToPlan, leversAgainstPlan,
   MAX_SCENARIOS, MAX_SCENARIO_BYTES, type ScenarioSettings, type SavedScenario,
 } from './forecastScenarios.ts';
 
@@ -334,5 +334,57 @@ describe('comparing while the inputs are a saved scenario', () => {
     expect(comparedIds(['a', 'b', 'c', 'd'], 'a', L)).toEqual(['b', 'c', 'd']);
     // Never more than four lines, even when the inputs stop matching a.
     expect(comparedIds(['a', 'b', 'c', 'd'], null, L)).toHaveLength(4);
+  });
+});
+
+describe('what-if levers', () => {
+  // The tester's case: Extra saving saved to the plan gave a different forecast
+  // from its preview (it also added a per-account contribution).
+  it('"Save to plan" gives exactly the previewed figures', () => {
+    const s = settings({ assumptions: { ...DEFAULT_ASSUMPTIONS, annualSpending: 70000 } });
+    const base = { ...pageInput(s), runs: 120 };
+    const levers = { retireAge: 63, extraSave: 15000, investReturn: 0.065 };
+    for (const adj of [1, 0.9, 1.15]) {
+      const preview = runForecastSim(applyLevers(base, levers, adj));
+      const saved = leversToPlan({ assumptions: s.assumptions, earners: s.earners, events: s.events }, levers, adj, {
+        currentAge0: base.currentAge0, saveEvent: (amount, untilAge): SimEvent => ({ type: 'recurring', age: base.currentAge0, untilAge, amount }),
+      });
+      const after = runForecastSim({ ...base, A: { ...base.A, ...saved.assumptions }, earners: saved.earners, events: saved.events, spendingAdjust: 1 });
+      expect(after.successPct).toBe(preview.successPct);
+      expect(after.bands).toEqual(preview.bands);
+    }
+  });
+  it('saves extra saving as a life event only, never also as a contribution', () => {
+    const s = settings();
+    const saved = leversToPlan({ assumptions: s.assumptions, earners: s.earners, events: s.events }, { retireAge: null, extraSave: 10000, investReturn: null }, 1, {
+      currentAge0: 40, saveEvent: (amount, untilAge): SimEvent => ({ type: 'recurring', age: 40, untilAge, amount }),
+    });
+    expect(saved.events.at(-1)).toEqual({ type: 'recurring', age: 40, untilAge: 64, amount: -10000 });
+    expect(Object.keys(saved)).toEqual(['assumptions', 'earners', 'events']);
+  });
+  it('the return lever is left out while replaying past markets', () => {
+    const base = pageInput(settings());
+    expect(applyLevers(base, { retireAge: null, extraSave: 0, investReturn: 0.1 }, 1, { ignoreReturn: true }).A.investReturn).toBe(base.A.investReturn);
+  });
+  it('a lever set to the plan’s own value is not set', () => {
+    const l = { retireAge: 65, extraSave: 0, investReturn: 0.07 };
+    expect(leversAgainstPlan(l, { retireAge: 65, investReturn: 0.07 })).toEqual({ retireAge: null, extraSave: 0, investReturn: null });
+    const moved = { retireAge: 67, extraSave: 0, investReturn: null };
+    expect(leversAgainstPlan(moved, { retireAge: 65, investReturn: 0.07 })).toBe(moved);
+  });
+});
+
+describe('unsaved changes that are not changes', () => {
+  it('a $0 contribution matches no contribution', () => {
+    const a = settings({ accountContribs: { a1: 20000 } });
+    expect(planFingerprint({ ...a, accountContribs: { a1: 20000, a3: 0 } })).toBe(planFingerprint(a));
+  });
+  it('switching an event’s type and back leaves no trace', () => {
+    const ev = { id: 'e1', label: 'Car', icon: '🚗', type: 'oneTime', age: 50, amount: 30000 };
+    const a = settings({ events: [ev] });
+    const back = settings({ events: [{ ...ev, everyYears: 5, untilAge: 70, isPct: false }] });
+    expect(planFingerprint(back)).toBe(planFingerprint(a));
+    // A real change still shows.
+    expect(planFingerprint(settings({ events: [{ ...ev, amount: 31000 }] }))).not.toBe(planFingerprint(a));
   });
 });

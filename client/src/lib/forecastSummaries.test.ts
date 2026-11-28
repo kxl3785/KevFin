@@ -41,6 +41,8 @@ describe('folded section summaries', () => {
     expect(savingsSummary({ total: 358649, buckets: ['taxable', 'Roth'], contribPerYear: 0, connected: true }, money)).toBe('$358,649 in taxable and Roth · $0 a year going in');
     expect(savingsSummary({ total: 500000, buckets: ['taxable', 'pre-tax', 'Roth'], contribPerYear: 23500, connected: true }, money)).toBe('$500,000 in taxable, pre-tax and Roth · +$23,500 a year going in');
     expect(savingsSummary({ total: 0, buckets: [], contribPerYear: 0, connected: false }, money)).toBe('No accounts connected');
+    // The demo: no own contributions but a $12,000 employer match used to read "$0 a year going in".
+    expect(savingsSummary({ total: 358649, buckets: ['taxable', 'Roth'], contribPerYear: 0, match: 12000, connected: true }, money)).toBe('$358,649 in taxable and Roth · +$12,000 a year going in (incl. employer match)');
   });
   it('home, family and assumptions', () => {
     expect(homeSummary({ count: 2, equity: 525569, sellable: false }, money)).toBe('2 properties · $525,569 equity');

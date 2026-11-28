@@ -15,6 +15,16 @@ export function parseNumOrNull(s: string): number | null {
   return suffix ? Math.round(n * SUFFIX[suffix] * 100) / 100 : n;
 }
 
+// Stricter, for the Forecast's number boxes: the text must be a plain number
+// (commas, "$", "%" and spaces allowed, and a trailing k / m / b scale), or it is
+// rejected (null) rather than read with its letters dropped. parseNumOrNull reads
+// "1e12" as 112 and "1e9" as 19; this refuses both, so the box keeps its value.
+export function parseNumStrict(s: string): number | null {
+  const t = String(s).trim().toLowerCase().replace(/[\s,$%]/g, '').replace(/\u2212/g, '-');
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)[kmb]?$/.test(t)) return null;
+  return parseNumOrNull(t.replace(/^\+/, ''));
+}
+
 // Same, but falls back to 0 — for fields where blank legitimately means zero.
 export function parseNum(s: string): number {
   return parseNumOrNull(s) ?? 0;

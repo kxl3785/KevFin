@@ -47,6 +47,11 @@ export type AccountCategory = typeof ACCOUNT_CATEGORIES[number];
 export type ForecastFieldKind = 'rate' | 'money' | 'age' | 'years' | 'fraction' | 'boolean';
 export interface ForecastField { label: string; kind: ForecastFieldKind; min: number; max: number }
 
+// The largest yearly volatility the Forecast's model uses (a higher setting is
+// treated as this one). The client's MAX_VOLATILITY (lib/forecastConfig.ts) is this
+// constant, so the model, its volatility box and the assistant share one cap.
+export const MAX_FORECAST_VOLATILITY = 0.6;
+
 const rate = (label: string, min: number, max: number): ForecastField => ({ label, kind: 'rate', min, max });
 const money = (label: string, max: number): ForecastField => ({ label, kind: 'money', min: 0, max });
 const age = (label: string, min: number, max: number): ForecastField => ({ label, kind: 'age', min, max });
@@ -55,18 +60,18 @@ const age = (label: string, min: number, max: number): ForecastField => ({ label
 const earnerFields = (who: string, i: 0 | 1): Record<string, ForecastField> => ({
   [`earner${i}.currentAge`]: age(`${who} current age`, 18, 100),
   [`earner${i}.income`]: money(`${who} income per year`, 100_000_000),
-  [`earner${i}.raisePct`]: rate(`${who} yearly raise above inflation`, -0.1, 0.2),
+  [`earner${i}.raisePct`]: rate(`${who} yearly raise (a plain yearly increase, not on top of inflation)`, -0.1, 0.2),
   [`earner${i}.retireAge`]: age(`${who} retirement age`, 30, 100),
   [`earner${i}.employerMatch`]: money(`${who} employer match per year`, 1_000_000),
   [`earner${i}.ssEnabled`]: { label: `${who} Social Security`, kind: 'boolean', min: 0, max: 1 },
   [`earner${i}.ssClaimAge`]: age(`${who} Social Security claiming age`, 62, 70),
-  [`earner${i}.ssAnnual`]: money(`${who} Social Security per year`, 200_000),
+  [`earner${i}.ssAnnual`]: money(`${who} Social Security benefit per year at full retirement age (67)`, 200_000),
 });
 
 export const FORECAST_FIELDS: Record<string, ForecastField> = {
   endAge: age('Plan-to age', 50, 120),
   investReturn: rate('Investment return', -0.05, 0.2),
-  volatility: rate('Investment volatility', 0, 0.6),
+  volatility: rate('Investment volatility', 0, MAX_FORECAST_VOLATILITY),
   realEstateGrowth: rate('Real-estate growth', -0.1, 0.2),
   inflation: rate('Inflation', 0, 0.15),
   propertyTaxGrowth: rate('Property-tax growth', -0.05, 0.2),

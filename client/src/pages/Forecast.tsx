@@ -3,7 +3,7 @@ import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Respon
 import { useApi } from '../hooks/useApi.ts';
 import { usePersistentState, writePersistent } from '../hooks/usePersistentState.ts';
 import TopNav, { type View } from '../components/TopNav.tsx';
-import { ssMonthlyPia, ssEstimateWageBase } from '../lib/taxTables.ts';
+import { ssClaimFactor, ssPaidAnnual, ssEstimateAtFullAge, ssBestClaimAge, clampClaimAge, SS_FULL_AGE } from '../lib/socialSecurity.ts';
 import { MONTE_CARLO_RUNS, DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, MARKET_PRESET_DATA, MAX_VOLATILITY, padEarners, type Assumptions, type Earner } from '../lib/forecastConfig.ts';
 import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, medianGrowth, presetAverageReturn, GLIDE_EQUITY_START, GLIDE_EQUITY_END, DEFAULT_REPEAT_EVERY_YEARS, repeatEveryYears, rmdStartAge, birthYearFor, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
 import { startingPools, grossFromTakeHome, looksLikeTakeHome, type TakeHomeTax } from '../lib/forecastInputs.ts';
@@ -14,6 +14,7 @@ import Backtest from '../components/forecast/Backtest.tsx';
 import SpendingRule from '../components/forecast/SpendingRule.tsx';
 import PlanAnswers from '../components/forecast/PlanAnswers.tsx';
 import NumberInput from '../components/forecast/NumberInput.tsx';
+import { limitRate, limitEarnerAge, limitEndAge, endAgeAfterAges, limitRetireAge, limitUntilAge, limitCollegeStart, contributionWarning, type Limited, type LimitedRate } from '../lib/forecastLimits.ts';
 import { HeadTile, AnswerHeadTiles, HEADLINE_ANSWERS } from '../components/forecast/HeadlineTiles.tsx';
 import { usePlanAnswers } from '../components/forecast/usePlanAnswers.ts';
 import MilestoneLane, { type LaneMark } from '../components/forecast/MilestoneLane.tsx';
@@ -21,7 +22,7 @@ import BaselineMenu from '../components/forecast/BaselineMenu.tsx';
 import YearTable from '../components/forecast/YearTable.tsx';
 import { FitTip } from '../components/forecast/FitTip.tsx';
 import { CardHead } from '../components/forecast/ui.tsx';
-import { capYAxis, fmtAxisMoneyAt, planYearLabel, planYearSpanText, planTaxYear, payoffPlanYear } from '../lib/forecastDisplay.ts';
+import { capYAxis, fmtAxisMoneyAt, fmtAxisMoneyAuto, planMilestones, planYearLabel, planYearSpanText, planTaxYear, payoffPlanYear } from '../lib/forecastDisplay.ts';
 import { ChartTip, tipProps } from '../components/ChartTooltip.tsx';
 import { earnerSummary, ssSummary, spendingSummary, savingsSummary, homeSummary, familySummary, assumptionsSummary, leverPhrases, whatIfSentence,
   peopleShort, spendingShort, savingsShort, homeFamilyShort, ratesShort, retiresLabel } from '../lib/forecastSummaries.ts';
@@ -33,7 +34,7 @@ import { ScenarioChips, ScenarioTable, SaveAsScenarioButton } from '../component
 import { useScenarios } from '../components/forecast/useScenarios.ts';
 import { successStatus } from '../lib/forecastHeadline.ts';
 import { makePin, canTrack, type PinnedBaseline } from '../lib/planTrack.ts';
-import { withTodaysAges, withScenarioLines, type ScenarioSettings } from '../lib/forecastScenarios.ts';
+import { withTodaysAges, withScenarioLines, applyLevers, leversToPlan, leversAgainstPlan, type ScenarioSettings } from '../lib/forecastScenarios.ts';
 import { DEFAULT_BACKTEST_SETTINGS, normalizeBacktestSettings, simExtrasFor, summarizeCuts, type BacktestSettings } from '../lib/backtest.ts';
 import { DEFAULT_WITHDRAWAL_RULE, normalizeWithdrawalRule, RULE_LABELS, type WithdrawalRule } from '../lib/withdrawalRules.ts';
 import { monthlyMortgagePayment, payoffYearsFromNow } from '../lib/mortgage.ts';
@@ -207,6 +208,8 @@ const successTint = (pct: number) => `color-mix(in srgb, ${successColor(pct)} 12
 // blue in Ember), not green/red, so saving vs drawing down reads by lightness
 // too, not hue alone.
 const CF_INCOME = 'var(--accent)', CF_SPEND = 'var(--cf-spend)';
+// The Cash flow line and table column for what a spending rule actually spends.
+const RULE_SPEND_LABEL = 'Spending under your rule (median)';
 const RUNS = MONTE_CARLO_RUNS;
 const PLOT_LEFT = 60, PLOT_RIGHT = 16;
 // The Monte Carlo simulation (and its PRNG/percentile helpers) lives in
@@ -246,40 +249,6 @@ function TextInput({ value, onCommit, placeholder, style, ariaLabel, className }
   );
 }
 
-// --- Social Security estimate (US, simplified) -----------------------------
-// Benefit factor vs Full Retirement Age (67): early-claim reduction to age 62,
-// delayed-retirement credits (+8%/yr) to age 70.
-function ssFactor(age: number): number {
-  const FRA = 67;
-  if (age <= 62) return 0.70;
-  if (age >= 70) return 1.24;
-  if (age < FRA) {
-    const m = (FRA - age) * 12, m1 = Math.min(m, 36), m2 = Math.max(0, m - 36);
-    return 1 - (m1 * 5 / 900 + m2 * 5 / 1200);
-  }
-  return 1 + (age - FRA) * 0.08;
-}
-// PIA from current gross income (proxy for the 35-yr indexed average), via this
-// year's wage base and bend points (lib/taxTables.ts); scaled to the claim age.
-// Returns today's $/yr.
-function ssAnnualBenefit(income: number, claimAge: number): number {
-  const year = new Date().getFullYear();
-  const aime = Math.min(Math.max(0, income), ssEstimateWageBase(year)) / 12;
-  return Math.round(ssMonthlyPia(aime, year) * ssFactor(claimAge) * 12 / 100) * 100;
-}
-// Claim age that maximizes lifetime benefit given the plan-to (longevity) age,
-// plus the contiguous range within 2% of that maximum.
-function ssOptimal(income: number, endAge: number): { best: number; lo: number; hi: number; annual: number } {
-  const life = Math.max(endAge, 71);
-  const vals: Record<number, number> = {};
-  let best = 67, bestVal = -1;
-  for (let c = 62; c <= 70; c++) { const v = ssFactor(c) * Math.max(0, life - c); vals[c] = v; if (v > bestVal) { bestVal = v; best = c; } }
-  let lo = best, hi = best;
-  for (let c = best - 1; c >= 62; c--) { if (vals[c] >= bestVal * 0.98) lo = c; else break; }
-  for (let c = best + 1; c <= 70; c++) { if (vals[c] >= bestVal * 0.98) hi = c; else break; }
-  return { best, lo, hi, annual: ssAnnualBenefit(income, best) };
-}
-
 // Small "×" dismiss / remove control as a real, labelled button.
 function XButton({ onClick, label, color = 'var(--muted)', style }: {
   onClick: () => void; label: string; color?: string; style?: React.CSSProperties;
@@ -292,9 +261,10 @@ function XButton({ onClick, label, color = 'var(--muted)', style }: {
 
 // One what-if slider: label + current value and the range input. The combined
 // effect of every moved slider is one sentence under them (whatIfSentence).
-function Lever({ id, label, valueText, min, max, step, value, onChange, active, note }: {
+function Lever({ id, label, valueText, min, max, step, value, onChange, active, note, disabled = false }: {
   id: string; label: string; valueText: string; min: number; max: number; step: number; value: number;
   onChange: (n: number) => void; active: boolean;
+  disabled?: boolean; // the lever has no effect right now (the return lever while replaying past markets)
   note?: string; // a standing caveat (the return lever while replaying past markets)
 }) {
   return (
@@ -305,9 +275,9 @@ function Lever({ id, label, valueText, min, max, step, value, onChange, active, 
         <label htmlFor={id} style={{ fontSize: 13, color: 'var(--muted)' }}>{label}</label>
         <span style={{ fontSize: 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{valueText}</span>
       </div>
-      <input id={id} type="range" min={min} max={max} step={step} value={value}
+      <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled}
         onChange={e => onChange(parseFloat(e.target.value))}
-        style={{ width: '100%', accentColor: 'var(--accent)', cursor: 'pointer', margin: 0 }} />
+        style={{ width: '100%', accentColor: 'var(--accent)', cursor: disabled ? 'not-allowed' : 'pointer', margin: 0, opacity: disabled ? 0.5 : 1 }} />
       {note && <span style={{ fontSize: 12, color: 'var(--muted)' }}>{note}</span>}
     </div>
   );
@@ -342,9 +312,13 @@ function ForecastTooltip({ active, payload, viewBox, tab, yearLabel, currentAge0
   }
   else if (tab === 'Investable assets') addMedianRange('Median investable assets', 'invP50', 'invP10', 'invBand', 'var(--amber)', 'baseInvP50');
   else {
-    const inc = num('income'), sp = num('spending');
+    // Under a spending rule the line is what the rule spends (median); the plan's
+    // own spending follows as a muted reference.
+    const planned = num('spending'), ruled = num('ruleSpending');
+    const inc = num('income'), sp = ruled ?? planned;
     if (inc != null) lines.push({ label: 'Income + SS', value: money(inc), color: CF_INCOME });
-    if (sp != null) lines.push({ label: spendLabel, value: money(sp), color: CF_SPEND });
+    if (sp != null) lines.push({ label: ruled != null ? RULE_SPEND_LABEL : spendLabel, value: money(sp), color: CF_SPEND });
+    if (ruled != null && planned != null) lines.push({ label: spendLabel, value: money(planned), color: 'var(--muted)' });
     if (inc != null && sp != null && Math.abs(inc - sp) > 0.5) {
       lines.push(inc >= sp
         ? { label: 'Saving', value: money(inc - sp), color: CF_INCOME }
@@ -388,6 +362,12 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // The page and the sim index earners[0] and earners[1]; a persisted list that is
   // too short (or has a junk entry) is padded with the defaults rather than crashing.
   const earners = useMemo(() => padEarners(earnersRaw), [earnersRaw]);
+  // padEarners states a Social Security benefit saved before v1.34 at 67 (paying
+  // the same amount, lib/socialSecurity.ts). Save that once, so the stored plan
+  // (and what the assistant reads) carries the converted benefit too.
+  useEffect(() => {
+    if (Array.isArray(earnersRaw) && earnersRaw.some(e => e && typeof e === 'object' && !e.ssAtFra)) setEarnersRaw(earners);
+  }, [earnersRaw, earners, setEarnersRaw]);
   const setEarners = useCallback((u: Earner[] | ((prev: Earner[]) => Earner[])) =>
     setEarnersRaw(prev => (typeof u === 'function' ? u(padEarners(prev)) : u)), [setEarnersRaw]);
   // Set once the user edits (or imports into) the earner inputs. Until then the
@@ -609,19 +589,15 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       taxGrowth: A.propertyTaxGrowth, insuranceGrowth: A.insuranceGrowth, hoaGrowth: A.hoaGrowth, rentalGrowth: A.rentalGrowth,
     };
   }, [breakdown, excludedRE, sellableRE, A.propertyTaxGrowth, A.insuranceGrowth, A.hoaGrowth, A.rentalGrowth]);
-  // Latest mortgage payoff age across the included loans, for a chart marker.
-  const payoffAge = useMemo(() => {
-    const props = (breakdown?.properties ?? []).filter(p => !excludedRE[String(p.id)]);
-    let maxYrs = 0;
-    for (const p of props) {
-      if (p.mortgage_start && p.mortgage_principal != null) {
-        maxYrs = Math.max(maxYrs, payoffYearsFromNow(p.mortgage_start, p.mortgage_term_years ?? 30));
-      }
-    }
-    // The age of the plan year that holds the last payment (the same row the
-    // Year by year table shows it in).
-    return maxYrs > 0 ? currentAge0 + payoffPlanYear(maxYrs) : null;
-  }, [breakdown, excludedRE, currentAge0]);
+  // Each included loan's remaining term, for its own payoff pin and chart line
+  // (planMilestones puts each in the plan year that holds its last payment, the
+  // same row the Year by year table shows it in). Named by the street part of
+  // the address, which the page already shows.
+  const payoffs = useMemo(() => (breakdown?.properties ?? [])
+    .filter(p => !excludedRE[String(p.id)] && p.mortgage_start && p.mortgage_principal != null)
+    .map(p => ({ name: (p.address || 'Home').split(',')[0].trim(), yearsFromNow: payoffYearsFromNow(p.mortgage_start as string, p.mortgage_term_years ?? 30) })),
+  [breakdown, excludedRE]);
+  const payoffAges = payoffs.filter(p => p.yearsFromNow > 0).map(p => currentAge0 + payoffPlanYear(p.yearsFromNow));
 
   // Drop any events persisted under the old schema (e.g. the retired 'retire'
   // type) so they don't render as dead chips. Runs once on mount.
@@ -745,39 +721,26 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     ...simExtras,
   }), [A, currentAge0, infl, costPerKid, kidIndependentAge, kidAges, events, earners, pools0, contribByBucket, effBaseRE, hsaLast, collegeOn, gradOn, glidePath, realEstate, manualRated, simTax, simExtras, yearNow, taxYear0]);
   // Apply lever overrides: retirement age (earner 0), a spending multiplier,
-  // extra yearly saving and the return.
-  // Extra saving means spending that much less each working year. The plan
-  // already invests every year's surplus, so adding it as a contribution only
-  // re-routed money that was being saved anyway — and once it exceeded the
-  // surplus it forced penalised pre-tax withdrawals, so more "saving" lowered
-  // the result. It can't exceed what you spend.
-  const withLevers = useCallback((l: Levers, spendAdj: number): SimInput => {
-    const retireAt = l.retireAge ?? planInput.earners[0]?.retireAge ?? 65;
-    const cut = Math.min(l.extraSave, planInput.A.annualSpending * spendAdj);
-    return {
-      ...planInput,
-      spendingAdjust: spendAdj,
-      A: l.investReturn != null ? { ...planInput.A, investReturn: l.investReturn } : planInput.A,
-      earners: l.retireAge != null ? planInput.earners.map((e, i) => (i === 0 ? { ...e, retireAge: l.retireAge as number } : e)) : planInput.earners,
-      events: cut > 0 && retireAt > planInput.currentAge0
-        ? [...planInput.events, { type: 'recurring', age: planInput.currentAge0, untilAge: retireAt - 1, amount: -cut }]
-        : planInput.events,
-    };
-  }, [planInput]);
+  // extra yearly saving and the return (lib/forecastScenarios.ts applyLevers).
+  // The plan's own simulation, without levers: whether it replays past markets,
+  // which the return lever then has no part in.
+  const planSim = useMemo<SimResult>(() => (dataReady ? runForecastSim(planInput) : { bands: [], successPct: 0 }),
+    [planInput, dataReady]);
+  const pastMarkets = !!planSim.historical && !planSim.historical.fallback;
+  const withLevers = useCallback((l: Levers, spendAdj: number): SimInput => applyLevers(planInput, l, spendAdj, { ignoreReturn: pastMarkets }),
+    [planInput, pastMarkets]);
 
   // Sliders update every tick while dragged; let the sims trail a frame behind so
   // the thumb stays smooth.
   const dLevers = useDeferredValue(levers);
   const dSpendAdj = useDeferredValue(spendingAdjust);
   const retireLeverOn = dLevers.retireAge != null && dLevers.retireAge !== (earners[0]?.retireAge ?? 65);
-  const returnLeverOn = dLevers.investReturn != null && Math.abs(dLevers.investReturn - A.investReturn) > 1e-9;
+  const returnLeverOn = !pastMarkets && dLevers.investReturn != null && Math.abs(dLevers.investReturn - A.investReturn) > 1e-9;
   const saveLeverOn = dLevers.extraSave > 0;
   const spendLeverOn = Math.abs(dSpendAdj - 1) > 1e-9;
   const anyLever = retireLeverOn || returnLeverOn || saveLeverOn || spendLeverOn;
 
   const EMPTY_SIM: SimResult = { bands: [], successPct: 0 };
-  const planSim = useMemo<SimResult>(() => (dataReady ? runForecastSim(planInput) : EMPTY_SIM),
-    [planInput, dataReady]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the page shows: the plan with every active lever applied.
   const sim = useMemo<SimResult>(() => (!dataReady ? EMPTY_SIM : anyLever ? runForecastSim(withLevers(dLevers, dSpendAdj)) : planSim),
     [withLevers, dLevers, dSpendAdj, anyLever, planSim, dataReady]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -889,17 +852,19 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // higher, `cfDraw` where spending is.
   const displayData = useMemo(() => {
     const balanceKeys = ['p10', 'p50', 'band', 'invP10', 'invP50', 'invBand', 're', 'basep50', 'baseInvP50', 'scn0', 'scn1', 'scn2', 'scn3'] as const;
-    const flowKeys = ['income', 'spending'] as const;
+    const flowKeys = ['income', 'spending', 'ruleSpending'] as const;
     return chartData.map(b => {
       const o: Record<string, number> = { ...b };
       if (realDollars) {
         for (const k of balanceKeys) if (typeof o[k] === 'number') o[k] = deflYears(o[k], balanceYearsOut(b.age, currentAge0));
         for (const k of flowKeys) if (typeof o[k] === 'number') o[k] = deflYears(o[k], flowYearsOut(b.age, currentAge0));
       }
-      if (typeof o.income === 'number' && typeof o.spending === 'number') {
-        o.cfBase = Math.min(o.income, o.spending);
-        o.cfSave = Math.max(0, o.income - o.spending);
-        o.cfDraw = Math.max(0, o.spending - o.income);
+      // The gap is against what is spent: the rule's spending when there is one.
+      const out = typeof o.ruleSpending === 'number' ? o.ruleSpending : o.spending;
+      if (typeof o.income === 'number' && typeof out === 'number') {
+        o.cfBase = Math.min(o.income, out);
+        o.cfSave = Math.max(0, o.income - out);
+        o.cfDraw = Math.max(0, out - o.income);
       }
       return o;
     });
@@ -994,41 +959,26 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
 
   // --- What-if levers -------------------------------------------------------
   const leverRetire = levers.retireAge ?? earners[0]?.retireAge ?? 65;
-  const leverReturn = levers.investReturn ?? A.investReturn;
-  const leversDirty = levers.retireAge != null || levers.investReturn != null || levers.extraSave > 0 || Math.abs(spendingAdjust - 1) > 1e-9;
-  // Where "Save to plan" puts the extra saving: the first included taxable
-  // account (else any included account). With no accounts there's nowhere to
-  // put it, so that lever stays as a what-if.
-  const saveTargetAcct = (() => {
-    const accs = (taxData?.accounts ?? []).filter(acc => !excludedAccounts[acc.id]);
-    return accs.find(acc => (bucketOverrides[acc.id] ?? acc.bucket) === 'taxable') ?? accs[0] ?? null;
-  })();
+  const leverReturn = (pastMarkets ? null : levers.investReturn) ?? A.investReturn;
+  const leversDirty = levers.retireAge != null || (levers.investReturn != null && !pastMarkets) || levers.extraSave > 0 || Math.abs(spendingAdjust - 1) > 1e-9;
+  // A lever left at the plan's own value is not set (leversAgainstPlan): clear it,
+  // so a later change to the plan is followed rather than overridden.
+  useEffect(() => {
+    const next = leversAgainstPlan(levers, { retireAge: earners[0]?.retireAge ?? 65, investReturn: A.investReturn });
+    if (next !== levers) setLevers(next);
+  }, [levers, earners, A.investReturn, setLevers]);
   function resetLevers() { setLevers(NO_LEVERS); setSpendingAdjust(1); }
   // Commit every moved lever into the plan's own inputs, then clear the levers.
+  // The saved plan simulates exactly as the preview did (leversToPlan).
   function saveLevers() {
-    if (levers.retireAge != null) updateEarner(0, { retireAge: levers.retireAge });
-    if (levers.investReturn != null) setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, investReturn: levers.investReturn as number }));
-    if (Math.abs(spendingAdjust - 1) > 1e-9) {
-      setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, annualSpending: Math.round((prev.annualSpending ?? DEFAULT_ASSUMPTIONS.annualSpending) * spendingAdjust) }));
-      setSpendingAdjust(1);
-    }
-    // Extra saving becomes an editable life event ("spend less until you retire",
-    // as the lever models it) plus, where there's an account to name, a matching
-    // contribution so the money lands there rather than in general savings.
-    if (levers.extraSave > 0) {
-      const retireAt = levers.retireAge ?? earners[0]?.retireAge ?? 65;
-      const cut = Math.min(levers.extraSave, A.annualSpending * spendingAdjust);
-      if (cut > 0 && retireAt > currentAge0) {
-        setEvents(prev => [...prev, {
-          id: 's' + Date.now(), label: 'Save more', icon: '💰', type: 'recurring',
-          age: currentAge0, untilAge: retireAt - 1, amount: -Math.round(cut),
-        }]);
-        if (saveTargetAcct) {
-          const id = saveTargetAcct.id;
-          setAccountContribs(prev => ({ ...prev, [id]: (prev[id] || 0) + Math.round(cut) }));
-        }
-      }
-    }
+    const next = leversToPlan({ assumptions: A, earners, events }, levers, spendingAdjust, {
+      currentAge0, ignoreReturn: pastMarkets,
+      saveEvent: (amount, untilAge): LifeEvent => ({ id: 's' + Date.now(), label: 'Save more', icon: '💰', type: 'recurring', age: currentAge0, untilAge, amount }),
+    });
+    if (next.earners !== earners) { setEarnersEdited(true); setEarners(next.earners); }
+    if (next.assumptions !== A) setA(next.assumptions);
+    if (next.events !== events) setEvents(next.events);
+    setSpendingAdjust(1);
     setLevers(NO_LEVERS);
   }
 
@@ -1202,7 +1152,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         label: n > 1 || ssMarks.length === 1 ? 'Social Security starts' : (ssMarks.find(m => m.age === age)?.label ?? 'Social Security starts'),
       }));
     })(),
-    ...(payoffAge != null && payoffAge > currentAge0 ? [{ key: 'payoff', age: payoffAge, icon: '🔑', label: 'Mortgage paid off', tone: 'var(--teal)', section: 'home' }] : []),
+    // Each mortgage's payoff, the first required withdrawal and the plan's end.
+    ...planMilestones({ currentAge0, endAge: A.endAge, payoffs, rmdAge, hasPretax: pools0.pretax > 0.5 || contribByBucket.pretax > 0 || earners.some((e, i) => (i === 0 || e.enabled) && (e.employerMatch ?? 0) > 0) }),
     ...[...new Set(collegeMarks)].map(age => {
       const n = collegeMarks.filter(a => a === age).length;
       return { key: 'c' + age, age, icon: '🎓', label: n > 1 ? `${n} kids start college` : 'A kid starts college', plural: 'Kids start college', tone: 'var(--accent-2)', section: 'family' };
@@ -1213,12 +1164,21 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
 
   // One label + field row in the input groups (same height everywhere).
   const rowStyle: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '4px 0', minHeight: 38 };
+  // The ages of everyone in the plan today: the plan has to run past the oldest.
+  const oldestAge = Math.max(currentAge0, ...(earners[1]?.enabled ? [earners[1].currentAge] : []));
+  // Each limited assumption's rule (lib/forecastLimits.ts); the box notes any change.
+  const assumptionLimit = (key: keyof Assumptions): ((n: number) => Limited) | undefined => {
+    if (key === 'endAge') return n => limitEndAge(n, oldestAge);
+    if (key === 'collegeStartAge') return limitCollegeStart;
+    if (key === 'investReturn' || key === 'volatility' || key === 'inflation' || key === 'effTaxRate' || key === 'retireTaxRate') return n => limitRate(key as LimitedRate, n);
+    return undefined;
+  };
   const numRow = (label: string, key: keyof Assumptions, step: number, mul: number, prefix?: string, suffix?: string) => {
     const impKey = `assumptions.${key}`;
     return (
     <div key={key} style={rowStyle}>
       <span style={{ fontSize: 13, color: 'var(--muted)' }}>{label}</span>
-      <NumberInput value={A[key] as number} mul={mul} step={step} width={104} prefix={prefix} suffix={suffix} imported={!!importedSet[impKey]}
+      <NumberInput value={A[key] as number} mul={mul} step={step} width={104} prefix={prefix} suffix={suffix} imported={!!importedSet[impKey]} limit={assumptionLimit(key)}
         onCommit={n => { setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, [key]: n })); clearImported(impKey); }} />
     </div>
   );};
@@ -1279,6 +1239,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // for spending (no 529, no fixed-rate manual assets), as investableOf counts it.
   const investableNow = pools0.taxable + pools0.pretax + pools0.roth + pools0.hsa;
   const totalContribAnnual = contribByBucket.taxable + contribByBucket.pretax + contribByBucket.roth + contribByBucket.hsa + contribByBucket.college;
+  // The employer match going in this year (today's $), from earners still working.
+  const matchAnnual = earners.reduce((t, e, i) => t + ((i === 0 || e.enabled) && e.currentAge < e.retireAge ? Math.max(0, e.employerMatch ?? 0) : 0), 0);
   const hasAccounts = !!taxData && taxData.accounts.length > 0;
   const hasProjection = !!projection && projection.monthsAnalyzed > 0;
   const pctTxt = (v: number) => `${Math.round(v * 1000) / 10}%`;
@@ -1388,16 +1350,29 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       })}
     </div>
   );
-  // An earner's number box on the People grid. Import highlights and validation
-  // are as before: an age outside 0–110 or a negative income broke the chart
-  // (axis from age −3, "at retirement · 65" for a 150-year-old).
+  // An earner's number box on the People grid, with its import highlight. An age
+  // is an adult earner's, 18 to 100 (lib/forecastLimits.ts); one past the plan's
+  // end moves the end with it, and the box says so. A negative income is refused.
+  const ageAfter = (idx: number, age: number) => Math.max(idx === 0 ? age : currentAge0, ...(earners[1]?.enabled ? [idx === 1 ? age : earners[1].currentAge] : []));
+  const earnerAgeLimit = (idx: number) => (n: number): Limited => {
+    const r = limitEarnerAge(n);
+    // The plan's end is on the first person's ages: the partner's age counts as is,
+    // as the end age rule does (the oldest person's age + 1).
+    const end = endAgeAfterAges(A.endAge, ageAfter(idx, r.value));
+    return { value: r.value, note: [r.note, end.note].filter(Boolean).join('. ') || null };
+  };
   const earnerNum = (key: 'currentAge' | 'income', pre?: string) => (e: Earner, idx: number) => {
     const impKey = `earner${idx}.${key}`;
     return (
       <NumberInput value={e[key]} prefix={pre} width={key === 'income' ? 100 : 64} imported={!!importedSet[impKey]}
+        limit={key === 'currentAge' ? earnerAgeLimit(idx) : undefined}
         onCommit={n => {
-          const v = key === 'currentAge' ? Math.min(110, Math.max(0, Math.round(n))) : Math.max(0, n);
+          const v = key === 'currentAge' ? n : Math.max(0, n);
           updateEarner(idx, { [key]: v } as Partial<Earner>); clearImported(impKey);
+          if (key === 'currentAge') {
+            const end = endAgeAfterAges(A.endAge, ageAfter(idx, v));
+            if (end.value !== A.endAge) setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, endAge: end.value }));
+          }
           if (key === 'income' && idx === 0) setIncomeEstimate(null);
         }} />
     );
@@ -1451,7 +1426,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       {/* Yearly raise: the income's own growth rate, independent of inflation. */}
       {personRow('raise', 'Yearly raise', 'Yearly raise', (e, idx) => (
         <NumberInput value={e.raisePct ?? 0.02} mul={100} step={0.5} suffix="%" width={64} required={false}
-          onCommit={n => updateEarner(idx, { raisePct: n })} />
+          limit={n => limitRate('raisePct', n)} onCommit={n => updateEarner(idx, { raisePct: n })} />
       ), { field: true, title: 'Income’s own yearly growth, compounded each working year. Independent of inflation: set 0% for a field with no cost-of-living raises.' })}
       {/* Employer match: free money into pre-tax, on top of the per-account
           contributions under Savings (which are employee dollars only). */}
@@ -1460,14 +1435,17 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           onCommit={n => updateEarner(idx, { employerMatch: n })} />
       ), { field: true, title: 'Employer 401(k)/403(b) match or profit-sharing. Added straight to the pre-tax pool on top of your own contributions. It isn’t part of your cash income and isn’t your tax deduction. Grows with the raise and stops at retirement.' })}
       {personRow('retire', 'Retire at', 'Retire at', (e, idx) => (
-        <NumberInput value={e.retireAge} width={64} onCommit={n => updateEarner(idx, { retireAge: n })} />
+        <NumberInput value={e.retireAge} width={64}
+          // Past the plan's end (on this person's own ages) it is brought back to the end.
+          limit={n => limitRetireAge(n, A.endAge + (idx === 0 ? 0 : e.currentAge - currentAge0))}
+          onCommit={n => updateEarner(idx, { retireAge: n })} />
       ), { field: true })}
 
       {/* Social Security, in the same columns. */}
       <span id="fc-group-ss" className="fc-plan-lab fc-plan-sub fc-anchor">
         <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           🏛️ Social Security
-          <FitTip label="About Social Security" text="Your benefit in today's dollars, from the age you claim it. Taxed at the retirement rate once you stop working. The estimate under each column is worked out from that person's income." />
+          <FitTip label="About Social Security" text={`Enter the yearly benefit at full retirement age (67), in today's dollars: the figure your Social Security statement shows. The plan pays it from the claim age, scaled the way Social Security scales it: 70% of it at 62, rising to 124% at 70. ${taxPlan.mode === 'brackets' ? 'Taxed through the IRS brackets: up to 85% of it counts as income, depending on your other income.' : 'Taxed at the retirement rate once you stop working.'} The estimate under each column is worked out from that person's income.`} />
         </span>
       </span>
       {people.map(({ idx }) => (
@@ -1478,31 +1456,48 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       {personRow('ssOn', 'Include', 'Include', (e, idx) => (
         <input type="checkbox" className="fc-plan-tickless" checked={e.ssEnabled} onChange={ev => updateEarner(idx, { ssEnabled: ev.target.checked })} style={{ width: 'auto' }} />
       ), { field: true })}
+      {anySS && personRow('ssAmt', 'Benefit at 67, a year', 'Benefit at 67, a year', (e, idx) => (e.ssEnabled
+        ? <NumberInput value={e.ssAnnual} prefix="$" required={false} onCommit={n => updateEarner(idx, { ssAnnual: n, ssAtFra: true })} />
+        : ssOff), { field: true, title: "Your yearly benefit at full retirement age (67), in today's dollars, as your Social Security statement shows it" })}
+      {/* The claim age, with the yearly amount it pays (the benefit at 67 scaled
+          by the claim-age factor). */}
       {anySS && personRow('ssClaim', 'Claim at', 'Claim at', (e, idx) => (e.ssEnabled
-        ? <NumberInput value={e.ssClaimAge} width={64} onCommit={n => updateEarner(idx, { ssClaimAge: n })} />
-        : ssOff), { field: true })}
-      {anySS && personRow('ssAmt', 'Benefit a year', 'Benefit a year', (e, idx) => (e.ssEnabled
-        ? <NumberInput value={e.ssAnnual} prefix="$" required={false} onCommit={n => updateEarner(idx, { ssAnnual: n })} />
-        : ssOff), { field: true, title: "In today's dollars" })}
+        ? (
+          <span className="fc-ss-claim">
+            <NumberInput value={e.ssClaimAge} width={64} limit={clampClaimAge} onCommit={n => updateEarner(idx, { ssClaimAge: n })} />
+            <span className="fc-ss-paid">At {e.ssClaimAge}: {money(ssPaidAnnual(e))} a year</span>
+          </span>
+        )
+        : ssOff), { field: true, title: 'Claim between 62 and 70. Claiming early pays less each year; waiting pays more.' })}
       {/* The claim-age estimate, per person, with its Apply action. */}
       {anySS && personRow('ssBest', (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           Best to claim at
-          <FitTip label="About the best claim age" text={`Estimated from each person's income, if they live to ${A.endAge}. Claiming earlier pays less per year but for more years; delaying pays more per year. The age shown collects the most total Social Security; ages in brackets come within ~2% of it. “Apply” sets that claim age and benefit (today's $).`} />
+          <FitTip label="About the best claim age" text={`The claim age that collects the most total Social Security by age ${A.endAge}, the plan's end, counting every year's benefit in today's dollars. It doesn't count what the money would earn invested, so the forecast itself may favour claiming a little earlier. Claiming earlier pays less a year but for more years; waiting pays more a year. Ages in brackets come within about 2% of it. “Apply” sets the claim age only. The estimated benefit is worked out from that person's income; use it only if you don't have your statement's figure.`} />
         </span>
       ), 'Best to claim at', (e, idx) => {
         if (!e.ssEnabled) return null;
-        const o = ssOptimal(e.income, A.endAge);
+        const o = ssBestClaimAge(A.endAge);
+        const est = ssEstimateAtFullAge(e.income, yearNow);
+        const atBest = e.ssAnnual * ssClaimFactor(o.best);
         return (
           <span className="fc-plan-best fc-plan-tickless">
-            <span title={`Claiming at ${o.best} collects the most total Social Security if you live to ${A.endAge}${o.hi > o.lo ? `, though ages ${o.lo}–${o.hi} come within ~2% of it` : ''}.`}>
-              <strong>{o.best}</strong> → ~{money(o.annual)}
+            <span title={`Claiming at ${o.best} collects the most total Social Security by age ${A.endAge}${o.hi > o.lo ? `, though ages ${o.lo}–${o.hi} come within about 2% of it` : ''}. Investment growth isn't counted.`}>
+              <strong>{o.best}</strong> → {money(atBest)} a year
             </span>
             {o.hi > o.lo && <span style={{ color: 'var(--muted)' }}>{o.lo}–{o.hi} about equal</span>}
-            <button type="button" className="btn-ghost btn-sm" style={{ whiteSpace: 'nowrap' }}
-              aria-label={`Apply the estimate for ${personName(e, idx)}: claim at ${o.best}`}
-              title={`Set claim age to ${o.best} and benefit to ${money(o.annual)}/yr (today's $)`}
-              onClick={() => updateEarner(idx, { ssClaimAge: o.best, ssAnnual: o.annual })}>Apply</button>
+            {e.ssClaimAge !== o.best ? (
+              <button type="button" className="btn-ghost btn-sm" style={{ whiteSpace: 'nowrap' }}
+                aria-label={`Claim at ${o.best} for ${personName(e, idx)}`}
+                title={`Set the claim age to ${o.best}. Your benefit at 67 stays as it is.`}
+                onClick={() => updateEarner(idx, { ssClaimAge: o.best })}>Apply</button>
+            ) : <span style={{ color: 'var(--muted)' }}>Your claim age</span>}
+            {/* The app's own estimate, offered separately and never bundled with Apply. */}
+            {Math.abs(est - e.ssAnnual) >= 50 && (
+              <button type="button" className="btn-ghost btn-sm fc-ss-est"
+                title={`Worked out from ${money(e.income)} a year of pay with this year's Social Security formula. Your statement's figure is better if you have it.`}
+                onClick={() => updateEarner(idx, { ssAnnual: est, ssAtFra: true })}>Use the estimated benefit, {money(est)} at {SS_FULL_AGE}</button>
+            )}
           </span>
         );
       })}
@@ -1520,7 +1515,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           short: peopleShort(people.map(({ e }) => ({ income: e.income, retireAge: e.retireAge })), n => money(n)),
           detail: [
             ...people.map(({ e, idx }) => `${personName(e, idx)}: ${earnerSummary({ currentAge: e.currentAge, income: e.income, retireAge: e.retireAge }, n => money(n))}`),
-            `Social Security: ${ssSummary(people.map(({ e }) => ({ enabled: e.ssEnabled, annual: e.ssAnnual, claimAge: e.ssClaimAge })), n => money(n))}`,
+            `Social Security: ${ssSummary(people.map(({ e }) => ({ enabled: e.ssEnabled, annual: ssPaidAnnual(e), claimAge: e.ssClaimAge })), n => money(n))}`,
           ].join('\n'),
         },
     spending: {
@@ -1528,9 +1523,9 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       detail: spendingSummary({ living: firstLiving, housing: firstHousing }, n => money(n), ruleOn ? RULE_LABELS[spendRule.kind].toLowerCase() : undefined),
     },
     savings: {
-      short: savingsShort({ total: totalBal, contribPerYear: totalContribAnnual, connected: hasAccounts }, n => money(n)),
-      detail: savingsSummary({ total: totalBal, connected: hasAccounts, contribPerYear: totalContribAnnual, buckets: savingsBuckets }, n => money(n)),
-      warn: hasAccounts && totalContribAnnual === 0,
+      short: savingsShort({ total: totalBal, contribPerYear: totalContribAnnual + matchAnnual, connected: hasAccounts }, n => money(n)),
+      detail: savingsSummary({ total: totalBal, connected: hasAccounts, contribPerYear: totalContribAnnual, match: matchAnnual, buckets: savingsBuckets }, n => money(n)),
+      warn: hasAccounts && totalContribAnnual === 0 && matchAnnual === 0,
     },
     home: {
       short: homeFamilyShort({ homes: homesIn, kids: kidAges.length + futureKids.length }),
@@ -1604,13 +1599,20 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             : `Share of ${RUNS} simulated futures where your money never runs out before age ${A.endAge}.`} Real-estate equity isn’t counted unless you mark a property “Sell” under Home.${ruleOn
             ? ` With the “${RULE_LABELS[spendRule.kind]}” spending rule, everyday spending is cut instead of running out, so a high figure here can still mean deep cuts${ruleCuts ? `: ${Math.round(ruleCuts.median * 100)}% at most in a typical ${histOn ? 'starting year' : 'future'}, ${Math.round(ruleCuts.worstTenth * 100)}% in the hardest tenth` : ''}.`
             : ' Higher is safer: aim for 90% or more.'}`} />
-        <HeadTile label={`At retirement · age\u00a0${retireAge0}`} value={money(deflYears(retireNW, retireYearsOut))}
+        {/* A retirement age at or below today's age means already retired: the
+            tile shows today's net worth and says so. */}
+        {retireAge0 <= currentAge0 ? (
+          <HeadTile label="Already retired" value={money(currentNW)} sub="today’s net worth"
+            tip={`The retirement age (${retireAge0}) is not after today’s age (${currentAge0}), so the plan treats ${retireWho.replace(/ retires?$/, '')} as already retired: no pay from today. This is today’s net worth; the chart and Year by year table show how it lasts.`} />
+        ) : (
+          <HeadTile label={`At retirement · age\u00a0${retireAge0}`} value={money(deflYears(retireNW, retireYearsOut))}
           sub={`likely ${money(deflYears(retireLo, retireYearsOut))} – ${money(deflYears(retireHi, retireYearsOut))}`} tip={(() => {
           const yrs = retireAge0 - currentAge0;
           const dRet = deflYears(retireNW, retireYearsOut), dDelta = currentNW ? ((dRet - currentNW) / currentNW) * 100 : 0;
           return `Projected median net worth when ${retireWho}${yrs > 0 ? `, in ${yrs} year${yrs === 1 ? '' : 's'}` : ' (already reached)'}, ${unitLabel}: ${money(dRet - currentNW, { sign: true })} (${dDelta >= 0 ? '+' : MINUS}${Math.abs(Math.round(dDelta))}%) vs today. “Likely” is the 10th–90th percentile range: 1 in 10 ${histOn ? 'past starting years ends' : 'futures ends'} below it, 1 in 10 above.`;
         })()} />
-        <AnswerHeadTiles answers={answers} money={n => money(n)} endAge={A.endAge} earnerLabel={i => earners[i]?.label} />
+        )}
+        <AnswerHeadTiles answers={answers} money={n => money(n)} endAge={A.endAge} earnerLabel={i => earners[i]?.label} todaysLabel={!realDollars} />
         {/* Today's net worth against the pinned plan; opens the tracking detail. */}
         <TodayTile value={money(currentNW)} asOf={latest ? fmtDate(latest.date) : null} baseline={baseline} history={hist ?? null}
           money={money} privacy={privacy} onPin={pinBaseline} onRepin={repinBaseline} onClear={clearBaseline} breakdown={
@@ -1728,7 +1730,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                     </g>
                   )} />
                 <YAxis tick={{ fill: 'var(--muted)', fontSize: 11 }} tickLine={false} axisLine={false} width={52}
-                  tickFormatter={yCap && yCap.ticks.length > 1 ? (v: number) => (privacy ? '•••' : fmtAxisMoneyAt(v, yCap.ticks[1] - yCap.ticks[0], Math.max(...yCap.ticks.map(Math.abs)))) : moneyM}
+                  tickFormatter={yCap && yCap.ticks.length > 1 ? (v: number) => (privacy ? '•••' : fmtAxisMoneyAt(v, yCap.ticks[1] - yCap.ticks[0], Math.max(...yCap.ticks.map(Math.abs)))) : (v: number) => (privacy ? '•••' : fmtAxisMoneyAuto(v))}
                   {...(yCap ? { domain: yCap.domain, ticks: yCap.ticks, allowDataOverflow: true } : {})} />
                 <Tooltip {...tipProps('line')} content={p => (
                   <ForecastTooltip active={p.active} payload={p.payload} viewBox={p.viewBox} tab={tab} yearLabel={yearLabel} currentAge0={currentAge0}
@@ -1749,7 +1751,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 {historyYears > 0 && <ReferenceLine x={currentAge0} stroke="var(--muted)" strokeWidth={1.5}
                   label={{ value: 'Today', position: 'insideTopRight', fontSize: 10, fill: 'var(--muted)' }} />}
                 {/* Mortgage payoff — housing outflow drops here. */}
-                {payoffAge != null && payoffAge <= A.endAge && <ReferenceLine x={payoffAge} stroke="var(--teal)" strokeDasharray="3 3" />}
+                {payoffAges.filter(a => a > currentAge0 && a <= A.endAge).map((a, i) => <ReferenceLine key={'p' + i} x={a} stroke="var(--teal)" strokeDasharray="3 3" />)}
                 {tab === 'Net Worth' && <>
                   <Area dataKey="p10" stackId="nw" stroke="none" fill="transparent" name=" " legendType="none" />
                   <Area dataKey="band" stackId="nw" stroke="none" fill="url(#gBand)" name="Likely range (10th–90th pct)" />
@@ -1765,7 +1767,11 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                   <Area dataKey="cfBase" stackId="cfd" stroke="none" fill="transparent" name="  " legendType="none" isAnimationActive={false} />
                   <Area dataKey="cfDraw" stackId="cfd" stroke="none" fill={CF_SPEND} fillOpacity={0.3} name="Drawing from savings" isAnimationActive={false} />
                   <Line dataKey="income" name="Income + SS" stroke={CF_INCOME} strokeWidth={2} dot={false} />
-                  <Line dataKey="spending" name={spendLabel} stroke={CF_SPEND} strokeWidth={2} dot={false} />
+                  {ruleOn ? <>
+                    {/* The plan's spending as a faint reference; the rule's, solid. */}
+                    <Line dataKey="spending" name={spendLabel} stroke={CF_SPEND} strokeOpacity={0.4} strokeDasharray="4 4" strokeWidth={1.5} dot={false} />
+                    <Line dataKey="ruleSpending" name={RULE_SPEND_LABEL} stroke={CF_SPEND} strokeWidth={2} dot={false} />
+                  </> : <Line dataKey="spending" name={spendLabel} stroke={CF_SPEND} strokeWidth={2} dot={false} />}
                 </>}
                 {tab === 'Investable assets' && <>
                   <Area dataKey="invP10" stackId="iv" stroke="none" fill="transparent" name=" " legendType="none" />
@@ -1886,7 +1892,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 {(editingEvent.type === 'recurring' || editingEvent.type === 'recurringEvery') && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <span style={{ fontSize: 13, color: 'var(--muted)' }}>Until age</span>
-                    <NumberInput value={editingEvent.untilAge ?? A.endAge} required={false} onCommit={n => updateEvent(editingEvent.id, { untilAge: n })} />
+                    <NumberInput value={editingEvent.untilAge ?? A.endAge} required={false}
+                      limit={n => limitUntilAge(n, editingEvent.age)} onCommit={n => updateEvent(editingEvent.id, { untilAge: n })} />
                   </div>
                 )}
               </>)}
@@ -1902,7 +1909,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         <p className="fc-legend" aria-hidden="true">
           {tab === 'Cash Flow' ? (<>
             <span><span className="fc-legend-line" style={{ borderTopColor: CF_INCOME }} />Income + SS</span>
-            <span><span className="fc-legend-line" style={{ borderTopColor: CF_SPEND }} />{spendLabel}</span>
+            {ruleOn && <span><span className="fc-legend-line" style={{ borderTopColor: CF_SPEND }} />{RULE_SPEND_LABEL}</span>}
+            <span><span className={'fc-legend-line' + (ruleOn ? ' dashed' : '')} style={{ borderTopColor: CF_SPEND, opacity: ruleOn ? 0.5 : 1 }} />{spendLabel}</span>
             <span><span className="fc-swatch" style={{ background: CF_INCOME, opacity: 0.35 }} />Saving</span>
             <span><span className="fc-swatch" style={{ background: CF_SPEND, opacity: 0.45 }} />Drawing from savings</span>
           </>) : (<>
@@ -1923,7 +1931,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
 
         {tab === 'Cash Flow' && ruleOn && (
           <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>
-            Planned spending is shown before your spending rule; once retired, the rule may spend less or more each year.
+            The solid line is what your spending rule spends in a typical future (the median each year); the dashed line is your planned spending before the rule.
           </p>
         )}
 
@@ -1935,13 +1943,13 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
               <button type="button" className="btn-ghost btn-sm" disabled={!leversDirty} onClick={resetLevers}>Reset</button>
               <button type="button" className="btn-primary btn-sm" disabled={!leversDirty} onClick={saveLevers}
-                title={`Make these the plan: sets your retirement age, annual spending and return${saveTargetAcct ? `, and adds the extra saving to ${saveTargetAcct.name}` : ''}`}>Save to plan</button>
+                title="Make these the plan: sets your retirement age, annual spending and return, and adds any extra saving as a “Save more” life event (spending that much less until you retire)">Save to plan</button>
               <SaveAsScenarioButton scn={scn} disabled={!leversDirty} />
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
             <Lever id="fc-lever-retire" label="Retire at" valueText={String(leverRetire)} min={leverRetireMin} max={leverRetireMax} step={1}
-              value={leverRetire} onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, retireAge: n }))} active={retireLeverOn} />
+              value={leverRetire} onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, retireAge: n === (earners[0]?.retireAge ?? 65) ? null : n }))} active={retireLeverOn} />
             <Lever id="fc-lever-spend" min={-50} max={50} step={5} value={leverSpendPct}
               label="Living spending"
               valueText={`${leverSpendPct ? `${leverSpendPct > 0 ? '+' : MINUS}${Math.abs(leverSpendPct)}% · ` : ''}${moneyM(A.annualSpending * spendingAdjust)}/yr`}
@@ -1951,8 +1959,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, extraSave: n }))} active={saveLeverOn} />
             <Lever id="fc-lever-return" label="Return" min={Math.min(3, leverReturn * 100)} max={Math.max(11, leverReturn * 100)} step={0.5}
               value={Math.round(leverReturn * 1000) / 10} valueText={pctTxt(leverReturn)}
-              onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, investReturn: n / 100 }))}
-              note={histOn ? 'Not used with past markets' : undefined} active={returnLeverOn && !histOn} />
+              onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, investReturn: Math.abs(n / 100 - A.investReturn) < 1e-9 ? null : n / 100 }))}
+              disabled={pastMarkets} note={pastMarkets ? 'Not used with past markets' : undefined} active={returnLeverOn} />
           </div>
           {/* One line for the combined effect of whatever was moved. */}
           <p className={'fc-whatif' + (whatIfText ? ' on' : '')} role="status" aria-live="polite">
@@ -2211,6 +2219,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                             return null;
                           })()}
                           <NumberInput value={accountContribs[acc.id] ?? 0} prefix="$" suffix="/yr" width={64} required={false}
+                            // Above the IRS limit: a warning, not a clamp (catch-up and plan rules vary).
+                            note={contributionWarning(bucketOf(acc), accountContribs[acc.id] ?? 0, irs, limitYear, n => money(n))}
                             onCommit={n => setAccountContribs(prev => ({ ...prev, [acc.id]: n }))} />
                         </div>
                         </div>
@@ -2273,7 +2283,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   Kids
-                  <FitTip label="About kids" text="Current kids are already in your spending: it drops by the per-kid cost as each reaches independence (the empty-nest effect). Planned kids add the per-kid cost from birth to the independence age. College is modeled separately below." />
+                  <FitTip label="About kids" text="Each kid’s share of spending is not an extra cost for a kid you have now: it is already inside your Annual spending, and the forecast takes it off once they reach independence (so a larger share means a bigger drop later, which helps the forecast). A planned kid adds it from birth to the independence age. College is modeled separately below." />
                 </span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button className="btn-ghost btn-sm" onClick={() => setKidAges(prev => [...prev, 0])}>+ Add kid</button>
@@ -2306,7 +2316,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                     </span>
                   ))}
                 </div>
-                {numRow('Cost per kid / yr', 'costPerKid', 1000, 1, '$')}
+                {numRow('Each kid’s share of spending / yr', 'costPerKid', 1000, 1, '$')}
                 {numRow('Independent at age', 'kidIndependentAge', 1, 1)}
                 {/* Show each kid's actual effect on the projection so it's clearly not a dead-end field. */}
                 {kidAges.length > 0 && (<>
@@ -2502,7 +2512,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             flow={(v, b) => deflYears(v, flowYearsOut(b.age, currentAge0))}
             spendLabel={spendLabel} unitLabel={realDollars ? 'today’s dollars' : 'future dollars'}
             yearLabel={b => yearLabel(b.age)} firstYearSpan={planYearSpanText(planStart)}
-            footnote={<>Income and spending are single projections; the median and 10th–90th figures come from {histOn ? `the ${histSpanText}, replayed with actual returns and inflation` : `the ${RUNS} simulated market paths`}.{ruleOn ? ' Spending is your plan before the spending rule; in retirement the rule may spend less or more.' : ''} Spending includes housing costs (mortgage until payoff, plus property tax, insurance and HOA).</>} />
+            footnote={<>Income and spending are single projections; the median and 10th–90th figures come from {histOn ? `the ${histSpanText}, replayed with actual returns and inflation` : `the ${RUNS} simulated market paths`}.{ruleOn ? ' Planned spending is your plan before the spending rule; the next column is what the rule spends in a typical future (the median each year).' : ''} Spending includes housing costs (mortgage until payoff, plus property tax, insurance and HOA).</>} />
         </div>
       </div>{/* /fc-stack */}
 

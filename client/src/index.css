@@ -1929,3 +1929,15 @@ body.chart-page-open { overflow: hidden; }
 .wel-help dt { color: var(--text); font-weight: 600; }
 .wel-help a { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .wel-foot { color: var(--muted); font-size: 12px; text-align: center; line-height: 1.5; }
+
+/* A Forecast number box (NumberInput) and its note: what a limit changed, or a
+   warning, on its own line under the box. The note is a fixed 170px (less in a
+   narrower spot), so a long one wraps rather than widening its column. */
+.fc-num-field { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; max-width: 100%; }
+.fc-num-note { width: 170px; max-width: 100%; font-size: 11px; line-height: 1.35;
+  color: var(--amber); text-align: right; white-space: normal; overflow-wrap: anywhere; }
+/* Social Security on People: the claim age with the yearly amount it pays under
+   it, and the estimated-benefit choice, which wraps rather than widening the column. */
+.fc-ss-claim { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; padding: 3px 0; }
+.fc-ss-paid { font-size: 11px; color: var(--muted); white-space: nowrap; margin-right: 16px; }
+.fc-plan-best > .fc-ss-est { white-space: normal; text-align: right; max-width: 200px; }

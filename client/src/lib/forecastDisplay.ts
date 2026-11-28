@@ -49,6 +49,11 @@ export function fmtAxisMoneyAt(v: number, step: number, top: number): string {
   return `${v < 0 ? MINUS : ''}$${(a / unit).toFixed(d)}${suffix}`;
 }
 
+// An axis label when the chart picked the ticks itself (no step known): each tick
+// written with just the decimals it needs, so $22.5M is never shown as "$23M"
+// (fmtMoneyCompact rounds to whole millions at that size).
+export const fmtAxisMoneyAuto = (v: number) => fmtAxisMoneyAt(v, v, v);
+
 // --- Number boxes ------------------------------------------------------------------
 // While a box is being edited it holds plain digits (the model value × `mul`,
 // to two decimals); otherwise it shows the value written out: money with a $ and
@@ -116,6 +121,32 @@ export function planTaxYear(start: Date, i = 0): number {
 export function payoffPlanYear(yearsFromNow: number): number {
   if (!(yearsFromNow > 0)) return 0;
   return Math.max(0, Math.ceil(Math.round(yearsFromNow * 12) / 12) - 1);
+}
+
+// The plan's dated milestones for the pin lane besides retirement, Social Security
+// and college: each mortgage's payoff (its own pin, in the plan year holding its
+// last payment), the first required withdrawal (when there is pre-tax money) and
+// the end of the plan. Ages are the first person's; pins on one age share a pin
+// in the lane. Only milestones after today and within the plan are returned.
+export interface PlanMilestone { key: string; age: number; icon: string; label: string; plural?: string; tone: string; section: string }
+export function planMilestones(o: {
+  currentAge0: number; endAge: number;
+  payoffs: { name: string; yearsFromNow: number }[];
+  rmdAge: number; hasPretax: boolean;
+}): PlanMilestone[] {
+  const out: PlanMilestone[] = [];
+  const several = o.payoffs.length > 1;
+  o.payoffs.forEach((p, i) => {
+    if (!(p.yearsFromNow > 0)) return;
+    const age = o.currentAge0 + payoffPlanYear(p.yearsFromNow);
+    if (age <= o.currentAge0 || age > o.endAge) return;
+    out.push({ key: `payoff${i}`, age, icon: '🔑', label: several ? `${p.name} paid off` : 'Mortgage paid off', plural: 'Mortgages paid off', tone: 'var(--teal)', section: 'home' });
+  });
+  if (o.hasPretax && o.rmdAge > o.currentAge0 && o.rmdAge <= o.endAge) {
+    out.push({ key: 'rmd', age: o.rmdAge, icon: '📤', label: 'Required withdrawals start', tone: 'var(--muted)', section: 'savings' });
+  }
+  if (o.endAge > o.currentAge0) out.push({ key: 'end', age: o.endAge, icon: '🏁', label: 'Plan ends', tone: 'var(--muted)', section: 'spending' });
+  return out;
 }
 
 // --- Year-by-year table rows -----------------------------------------------------
