@@ -2,10 +2,6 @@ import { useEffect, useState } from 'react';
 
 interface ProviderStatus { set: boolean; hint: string | null }
 
-const linkBtn: React.CSSProperties = {
-  font: 'inherit', color: 'var(--accent)', background: 'none', border: 'none', padding: 0, cursor: 'pointer',
-};
-
 // Property-value API keys. KevFin fetches the current Zestimate (and, via ZHVI,
 // real-estate history) through a licensed Zillow API — Zillow's own pages are
 // behind PerimeterX, so there's no free scrape path. Two providers are supported
@@ -43,9 +39,9 @@ export default function ZillowKey() {
         {anySet ? (
           <>Property values: OpenWeb Ninja {own.set ? own.hint : '—'}, APILLOW fallback {apillow.set ? apillow.hint : '—'}.{' '}</>
         ) : (
-          <>No property-value API key — values won't auto-fill (enter them by hand).{' '}</>
+          <>No property-value API key, so values won't fill in on their own (enter them by hand).{' '}</>
         )}
-        <button className="btn-link" onClick={() => setOpen(true)} style={linkBtn}>
+        <button className="link-btn" onClick={() => setOpen(true)}>
           {anySet ? 'Manage keys' : 'Add a key →'}
         </button>
       </p>
@@ -139,7 +135,7 @@ function ProviderRow({ label, endpoint, status, getKeyUrl, getKeyLabel, onSaved 
           {saving ? 'Saving…' : 'Save'}
         </button>
       </div>
-      <a href={getKeyUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: 'var(--accent)' }}>
+      <a className="link-btn" href={getKeyUrl} target="_blank" rel="noreferrer" style={{ alignSelf: 'flex-start' }}>
         {getKeyLabel}
       </a>
       {error && <p style={{ color: 'var(--red)', fontSize: 12 }}>{error}</p>}

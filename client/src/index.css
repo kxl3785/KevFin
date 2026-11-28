@@ -340,6 +340,19 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
    own copies. */
 .link-btn, .inv-link { background: transparent; border: none; padding: 2px 0; color: var(--accent); font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .link-btn:hover:not(:disabled), .inv-link:hover:not(:disabled) { text-decoration: underline; }
+/* The same look on an <a> (which the browser underlines by default). */
+a.link-btn { text-decoration: none; }
+a.link-btn:hover { text-decoration: underline; }
+
+/* An editable figure: text colour with a dashed underline and a muted ✎ (the
+   .inv-cell-btn.edit treatment). Colour is left for signs, set inline. */
+.edit-figure {
+  background: transparent; border: none; border-bottom: 1px dashed var(--border); border-radius: 0;
+  padding: 1px 0; color: var(--text); font-family: inherit; font-size: inherit; font-weight: 600;
+  cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.edit-figure:hover:not(:disabled) { border-bottom-color: var(--muted); }
+.edit-pencil { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--muted); }
 
 .btn-danger-text { background: transparent; border: 1px solid var(--border); color: var(--red); }
 .btn-danger-text:hover:not(:disabled) { background: var(--surface-2); border-color: var(--muted); color: var(--red); }

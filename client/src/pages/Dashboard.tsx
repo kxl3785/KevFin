@@ -58,14 +58,15 @@ const CATEGORY_LABELS: Record<Category, string> = {
 };
 const CATEGORY_ORDER: Category[] = ['brokerage', 'banking', 'credit', 'other'];
 
-// Text-link look for small actions (edit / hide / close …). They're real <button>s
-// so they're keyboard-focusable; this strips the global button chrome.
-const linkBtn: React.CSSProperties = {
+// Small text-link actions (edit / hide / close …) use the shared .link-btn
+// (index.css); editable figures use .edit-figure. This strips the global button
+// chrome for the one control that is neither: an account's name in Edit mode.
+const plainBtn: React.CSSProperties = {
   background: 'none', border: 'none', padding: 0, borderRadius: 4,
-  fontFamily: 'inherit', fontSize: 11, fontWeight: 400, color: 'var(--accent)', cursor: 'pointer',
+  fontFamily: 'inherit', fontSize: 14, fontWeight: 400, color: 'inherit', cursor: 'pointer', textAlign: 'left',
 };
 
-function EditableField({ label, initialValue, color, onSave, name, sign, note }: {
+function EditableField({ label, initialValue, color = 'var(--text)', onSave, name, sign, note }: {
   label: string;
   /** Shown before a non-zero amount, so a statement reads "+$69,000" / "−$800". */
   sign?: '+' | '−';
@@ -74,7 +75,8 @@ function EditableField({ label, initialValue, color, onSave, name, sign, note }:
   /** Accessible name when the visible label is empty (e.g. "I Bonds value"). */
   name?: string;
   initialValue: number | null;
-  color: string;
+  /** Text colour unless the figure carries a sign (rental income's green "+"). */
+  color?: string;
   onSave: (v: number) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -114,13 +116,14 @@ function EditableField({ label, initialValue, color, onSave, name, sign, note }:
         {label}{note && <span style={{ fontSize: 10, opacity: 0.8 }}> {note}</span>}
       </span>
       <button
-        style={{ ...linkBtn, fontSize: 13, fontWeight: 600, color }}
+        className="edit-figure"
+        style={{ color }}
         // Refresh the draft on open — the value may have changed (e.g. a sync)
         // since mount, and saving a stale draft would overwrite the fresh one.
         onClick={() => { setValue(String(initialValue ?? '')); setEditing(true); }}
         title="Click to edit"
         aria-label={`Edit ${name ?? (label || 'value')}`}
-      >{sign && initialValue && !HIDE_BALANCES ? sign : ''}{fmt(initialValue)} ✎</button>
+      >{sign && initialValue && !HIDE_BALANCES ? sign : ''}{fmt(initialValue)}<span className="edit-pencil" aria-hidden="true">✎</span></button>
     </div>
   );
 }
@@ -331,12 +334,12 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
             </span>
             {/* Estimated from the loan terms, so the pencil edits those terms. */}
             <button
-              style={{ ...linkBtn, fontSize: 13, fontWeight: 600, color: 'var(--text)' }}
+              className="edit-figure"
               onClick={() => (editing ? setEditing(false) : openTerms())}
               aria-expanded={editing}
               aria-label={`Edit loan terms for ${p.address}`}
               title={`Estimated from ${fmt(p.mortgage_principal)} at ${p.mortgage_rate}%, ${p.mortgage_term_years ?? 30}-yr from ${dateLabel(p.mortgage_start)}. Click to edit the loan terms`}
-            >{fmt(p.mortgage_balance)} ✎</button>
+            >{fmt(p.mortgage_balance)}<span className="edit-pencil" aria-hidden="true">✎</span></button>
           </div>
         ) : (
           <EditableField label="Mortgage" name={`Mortgage for ${street}`} initialValue={p.mortgage_balance} color="var(--text)"
@@ -428,7 +431,7 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
         <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={statementEyebrow}>{incomeYearly > 0 ? 'Cash in and out' : 'You pay'} · per year</span>
-            <button onClick={() => setCostsOpen(false)} aria-expanded style={{ ...linkBtn, fontSize: 11 }}>done</button>
+            <button className="link-btn" onClick={() => setCostsOpen(false)} aria-expanded>Done</button>
           </span>
           {incomeYearly > 0 && <RentSplit income={incomeYearly} costs={costsYearly} principal={principalYearly} />}
           {incomeYearly > 0 && rentField}
@@ -638,7 +641,7 @@ function ValueHistory({ propertyId, address, onChanged, onClose }: {
     <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.3, color: 'var(--muted)' }}>Value history</span>
-        <button onClick={onClose} style={linkBtn}>close</button>
+        <button className="link-btn" onClick={onClose}>Close</button>
       </div>
 
       <p style={note}>
@@ -686,7 +689,7 @@ function ValueHistory({ propertyId, address, onChanged, onClose }: {
               <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <strong>{fmt(pt.value)}</strong>
                 <button onClick={() => { if (!busy) del(pt.date); }} title="Remove" aria-label={`Remove value for ${fmtDate(pt.date)}`}
-                  style={{ ...linkBtn, color: 'var(--red)' }}>✕</button>
+                  className="link-btn" style={{ color: 'var(--red)' }}>✕</button>
               </span>
             </div>
           ))}
@@ -695,7 +698,7 @@ function ValueHistory({ propertyId, address, onChanged, onClose }: {
 
       <div style={{ marginTop: 10 }}>
         {!manualOpen ? (
-          <button onClick={() => setManualOpen(true)} style={linkBtn}>+ add a single dated value</button>
+          <button className="link-btn" onClick={() => setManualOpen(true)}>+ Add a single dated value</button>
         ) : (
           <div style={{ display: 'flex', gap: 6 }}>
             <input type="date" value={date} onChange={e => setDate(e.target.value)} style={{ ...cell, flex: 1 }} />
@@ -945,11 +948,11 @@ function AccountRow({ account: a, byInstitution, editMode, onRecategorize, onRen
                 onClick={() => { setDraft(a.name); setEditing(true); }}
                 title={`Rename ${a.name}`}
                 aria-label={`Rename ${a.name}`}
-                style={{ ...linkBtn, fontSize: 14, color: 'inherit', textAlign: 'left' }}
-              >{a.name} <span style={{ fontSize: 11, opacity: 0.5 }} aria-hidden>✎</span></button>
+                style={plainBtn}
+              >{a.name} <span className="edit-pencil" aria-hidden>✎</span></button>
               {a.renamed ? (
-                <button onClick={() => onRename(a.id, null)} title="Reset to original name"
-                  style={{ ...linkBtn, fontSize: 11, color: 'var(--muted)', flex: 'none' }}>reset</button>
+                <button className="link-btn" onClick={() => onRename(a.id, null)} title="Reset to original name"
+                  style={{ flex: 'none' }}>Reset</button>
               ) : null}
             </span>
           ) : (
@@ -976,8 +979,8 @@ function AccountRow({ account: a, byInstitution, editMode, onRecategorize, onRen
           onClick={() => onHide(a.id, true)}
           title="Hide from list and net worth"
           aria-label={`Hide ${a.name} from list and net worth`}
-          style={{ ...linkBtn, fontSize: 12, color: 'var(--muted)' }}
-        >hide</button>
+          className="link-btn"
+        >Hide</button>
       </span>)}
       <span className="acct-bal" style={{ color: a.balance < 0 ? 'var(--red)' : 'var(--text)' }}>
         {fmt(a.balance)}
@@ -1114,7 +1117,7 @@ function AccountGroups({ accounts, byInstitution, editMode, onRecategorize, onRe
               ? `Showing ${plural(zeros.length, 'zero-balance account')}`
               : `${plural(zeros.length, 'zero-balance account')} not shown (${zeros.slice(0, 3).map(a => a.name).join(', ')}${zeros.length > 3 ? ', …' : ''})`}
           </span>
-          <button onClick={() => setShowZero(s => !s)} style={{ ...linkBtn, fontSize: 12 }}>{showZero ? 'Hide them' : 'Show'}</button>
+          <button className="link-btn" onClick={() => setShowZero(s => !s)}>{showZero ? 'Hide them' : 'Show'}</button>
         </div>
       )}
 
@@ -1124,7 +1127,8 @@ function AccountGroups({ accounts, byInstitution, editMode, onRecategorize, onRe
           <button
             onClick={() => setShowHidden(s => !s)}
             aria-expanded={showHidden}
-            style={{ ...linkBtn, fontSize: 12, color: 'var(--muted)' }}
+            className="link-btn"
+            style={{ color: 'var(--muted)' }}
           >
             {showHidden ? '▾' : '▸'} Hidden accounts ({hidden.length}) · excluded from net worth
           </button>
@@ -1137,7 +1141,7 @@ function AccountGroups({ accounts, byInstitution, editMode, onRecategorize, onRe
                 {a.name} <span style={{ fontSize: 11, color: 'var(--muted)' }}>({a.org_name})</span>
               </span>
               <button onClick={() => onHide(a.id, false)} title="Unhide" aria-label={`Unhide ${a.name}`}
-                style={{ ...linkBtn, marginRight: 8 }}>unhide</button>
+                className="link-btn" style={{ marginRight: 8 }}>Unhide</button>
               <span style={{ minWidth: 80, textAlign: 'right' }}>{fmt(a.balance)}</span>
             </div>
           ))}
@@ -1179,17 +1183,16 @@ function RateField({ rate, onSave }: { rate: number | null; onSave: (v: number |
     );
   }
 
+  // A set rate is an editable figure like the value beside it; an unset one is
+  // a link that adds it.
   return (
     <button
+      className={rate != null ? 'edit-figure' : 'link-btn'}
       onClick={() => { setValue(rate != null ? String(rate) : ''); setEditing(true); }}
       title="Annual growth/interest rate used to project this asset in the Forecast"
       aria-label="Edit annual growth rate"
-      style={{
-        ...linkBtn, fontSize: 12, whiteSpace: 'nowrap',
-        color: rate != null ? 'var(--accent)' : 'var(--muted)',
-        opacity: rate != null ? 1 : 0.7,
-      }}
-    >{rate != null ? `${rate}%/yr ✎` : '+ rate'}</button>
+      style={rate != null ? { fontSize: 12, fontWeight: 500 } : undefined}
+    >{rate != null ? <>{rate}%/yr<span className="edit-pencil" aria-hidden="true">✎</span></> : '+ Rate'}</button>
   );
 }
 
@@ -1227,7 +1230,7 @@ function ManualAssetRow({ asset, onUpdate }: { asset: ManualAsset; onUpdate: () 
       <div>
         <RateField rate={asset.interest_rate} onSave={v => patch({ interest_rate: v })} />
       </div>
-      <EditableField label="" name={`${asset.name} value`} initialValue={asset.value} color="var(--green)" onSave={v => patch({ value: v })} />
+      <EditableField label="" name={`${asset.name} value`} initialValue={asset.value} onSave={v => patch({ value: v })} />
       <button className="btn-ghost btn-sm btn-danger-text" onClick={remove}>Remove</button>
     </div>
   );
@@ -1666,7 +1669,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
                 {latest && ` · ${fmtDate(latest.date)}`}
               </span>
               {(!showAccounts || !showRealEstate) && (
-                <button onClick={() => setExcluded([])} style={{ ...linkBtn, fontSize: 12, flex: 'none' }}>Show all</button>
+                <button className="link-btn" onClick={() => setExcluded([])} style={{ flex: 'none' }}>Show all</button>
               )}
             </span>
             <span className="db-figure">{fmt(heroValue)}</span>
@@ -1850,7 +1853,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
             <button
               onClick={() => setShowConnections(s => !s)}
               aria-expanded={showConnections}
-              style={{ ...linkBtn, fontSize: 12 }}
+              className="link-btn"
             >{showConnections ? 'Close connections' : 'Manage connections'}</button>
           </div>
           {showConnections && (

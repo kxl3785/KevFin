@@ -297,9 +297,7 @@ export function ClaudeLoginPrompt({ command, noBinary, off, onRecheck, compact }
   }
 
   const switchLink = (to: 'window' | 'token', label: string) => (
-    <button type="button" onClick={() => { setChosen(to); setStillOut(false); }}
-      style={{ background: 'none', padding: 0, fontSize: 12, fontWeight: 500, color: 'var(--accent)', textDecoration: 'underline', borderRadius: 0 }}
-    >{label}</button>
+    <button type="button" className="link-btn" onClick={() => { setChosen(to); setStillOut(false); }}>{label}</button>
   );
 
   return (
