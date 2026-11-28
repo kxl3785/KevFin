@@ -24,6 +24,16 @@
 //      (Merck & Co / Merck KGaA, Titan SA / Titan Co Ltd), so those join only
 //      on the very same name and a matching (or US) country. Name keys
 //      (sightings with no ticker) always face that test (see linkPairs).
+//  R4  share classes listed abroad, where no source carries a shared code:
+//      INVE-A / INVE-B, MAERSK-A / MAERSK-B, BBDC3 / BBDC4. Only when both
+//      sightings carry an ISIN from the same country, their tickers are one
+//      root with a different share-class suffix (ROOT-A / ROOT-B / ROOT-C, or
+//      Brazil's ROOT3 / ROOT4 / ROOT11), AND their names are the very same once
+//      the share-class words at the end are dropped ("INVESTOR AB-A" and
+//      "INVESTOR AB-B"). Nothing else is guessed: PetroChina's H share (857)
+//      and A share (601857) stay apart, and so does a pair whose names differ
+//      in any other way, even by a cut-short word (Vanguard's "ITAU
+//      UNIBAN-PREF" against "ITAU UNIBANCO").
 // Pure and dependency-free so every rule can be unit-tested.
 
 export interface Sighting {
@@ -77,6 +87,34 @@ export function namesAgree(a: string, b: string): boolean {
 // ("ASML HOLDING N.V." and "ASML Holding NV" are one name; "Titan SA" and
 // "Titan Co Ltd" are not).
 export const lightName = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]+/g, '');
+
+// The ticker's root and share-class suffix, when it has the shape R4 reads:
+// ROOT-A / ROOT-B / ROOT-C (a hyphen, dot or space before one letter), or a
+// Brazilian four-letter root with 3 (common), 4 (preferred), 5–8 (preferred
+// classes) or 11 (units). Anything else gives null.
+export function shareClassTicker(symbol: string): { root: string; cls: string } | null {
+  const t = symbol.trim().toUpperCase();
+  const lettered = /^([A-Z][A-Z0-9]*)[-. ]([A-C])$/.exec(t);
+  if (lettered) return { root: lettered[1], cls: lettered[2] };
+  const brazil = /^([A-Z]{4})(3|4|5|6|7|8|11)$/.exec(t);
+  if (brazil) return { root: brazil[1], cls: brazil[2] };
+  return null;
+}
+
+// Words at the end of a name that only say which share class it is: a lone
+// class letter, "Class A", "Cl B", "Ser. B", "Series A", preferred ("Pref",
+// "PRF", "PFD"), Brazil's ON / PN / PNA / PNB and units ("Unit", "UNT").
+const CLASS_WORDS = new Set(['A', 'B', 'C', 'CLASS', 'CL', 'SER', 'SERIES', 'PREF', 'PRF', 'PFD', 'PREFERRED', 'ON', 'PN', 'PNA', 'PNB', 'UNIT', 'UNITS', 'UNT']);
+
+// A name with the share-class words at its end dropped, then evened out like
+// lightName: "INVESTOR AB-A" and "Investor AB Class B" both read INVESTORAB.
+// Nothing else is dropped (not "AB", "SA" or "Co", which is how different
+// companies come to look alike). Empty when nothing is left.
+export function shareClassBaseName(name: string): string {
+  const words = name.toUpperCase().replace(/['’.]/g, '').split(/[^A-Z0-9]+/).filter(Boolean);
+  while (words.length > 1 && CLASS_WORDS.has(words[words.length - 1])) words.pop();
+  return words.length === 1 && CLASS_WORDS.has(words[0]) ? '' : words.join('');
+}
 
 const cleanIsin = (s?: string) => {
   const v = (s ?? '').trim().toUpperCase();
@@ -179,6 +217,30 @@ export function resolveCompanies(sightings: Sighting[]): Resolved {
   // R3: within one symbol, the sightings taken at their word are one company;
   // one that may be a local code joins another only when their names agree.
   for (const [key, list] of bySymbol) if (list.length > 1) linkPairs(list, key.startsWith('name:'));
+
+  // R4: share classes of one company under one ticker root, in one country,
+  // with the very same name once the class words are dropped. Grouped by
+  // country and root first, so only those pairs are ever compared.
+  const byRoot = new Map<string, { i: number; cls: string; base: string }[]>();
+  sightings.forEach((s, i) => {
+    if (s.named || s.fund) return;
+    const isin = cleanIsin(s.isin);
+    const tk = shareClassTicker(s.symbol);
+    const base = shareClassBaseName(s.name);
+    if (!isin || !tk || !base) return;
+    const key = `${isin.slice(0, 2)}:${tk.root}`;
+    const list = byRoot.get(key);
+    const e = { i, cls: tk.cls, base };
+    if (list) list.push(e); else byRoot.set(key, [e]);
+  });
+  for (const list of byRoot.values()) {
+    for (let x = 0; x < list.length; x++) {
+      for (let y = x + 1; y < list.length; y++) {
+        const a = list[x], b = list[y];
+        if (a.cls !== b.cls && a.base === b.base) union(a.i, b.i);
+      }
+    }
+  }
 
   // Groups in order of first sighting.
   const groupOf = new Array<number>(n);

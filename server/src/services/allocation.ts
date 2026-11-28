@@ -134,7 +134,9 @@ export interface RealEstateLot { id: number; address: string; equity: number; ex
 // an earlier build is recomputed rather than served.
 // 2: a described holding's sector follows its description; a fund's published
 //    weights that sum past 100% are scaled to its value.
-export const ALLOCATION_FORMAT = 2;
+// 3: share classes of one company listed abroad are one stock row
+//    (companyIdentity.ts R4: INVE-A / INVE-B, MAERSK-A / MAERSK-B).
+export const ALLOCATION_FORMAT = 3;
 export interface Allocation {
   total: number;
   holdings: HoldingRow[];
