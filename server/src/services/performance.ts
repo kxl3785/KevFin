@@ -1,6 +1,7 @@
 import { getDb } from '../db/schema.js';
 import { fetchHoldings, type Holding } from './simplefin.js';
 import { fetchDailyCloses, effectiveChain, accountProxyTickers, closeAsOf, type PricePoint } from './prices.js';
+import { sampleCloseDates, yearsBefore, daysBefore } from '../shared/perfAnchors.js';
 
 export interface PerfPoint { date: string; value: number }
 
@@ -20,6 +21,13 @@ export interface PerformanceData {
   endDate: string;
 }
 
+// Bump when what getPerformance returns changes in shape or sampling: it is in
+// the stored results' fingerprint (investmentResults.ts), so a copy stored by
+// an earlier build is recomputed rather than served.
+// 2: sampled on trading days, daily in the latest year, with each window's
+//    exact base close (1: weekly calendar dates stepping back from today).
+export const PERFORMANCE_FORMAT = 2;
+
 const BENCHMARKS: { id: string; label: string }[] = [
   { id: 'SPY',   label: 'S&P 500 (SPY)' },
   { id: 'QQQ',   label: 'Nasdaq 100 (QQQ)' },
@@ -27,9 +35,16 @@ const BENCHMARKS: { id: string; label: string }[] = [
   { id: 'BND',   label: 'Total Bond Market (BND)' },
 ];
 
-// Always fetch 5 years so switching ranges uses the warm in-process cache.
+// The longest history the page asks for (5 years: the chart's "5Y" and "Max").
 const MAX_LOOKBACK_DAYS = 1825;
+// Prices are fetched from a little before that, so the 5Y window's base (the
+// last close on or before the date five calendar years back) is in hand
+// whatever weekday it falls on, and in a leap span 1825 days is a day short of
+// five years.
+const FETCH_SLACK_DAYS = 10;
 
+// Calendar dates a week apart, for the rare case with no prices at all (every
+// lookup failed): the reconstruction then holds flat, and still needs dates.
 function sampleDates(startDate: string, endDate: string, stepDays: number): string[] {
   const out: string[] = [];
   const d = new Date(startDate + 'T00:00:00Z');
@@ -40,6 +55,22 @@ function sampleDates(startDate: string, endDate: string, stepDays: number): stri
   }
   if (out[out.length - 1] !== endDate) out.push(endDate);
   return out;
+}
+
+// The dates a series is sampled on: real trading days (the days any of the
+// fetched prices were published), daily in the latest year, weekly before,
+// plus the exact close every preset window starts from (shared/perfAnchors.ts).
+// `days` back is counted from the last close; a whole number of years (365,
+// 1825) is counted in calendar years, as the client's ranges are, so "5Y" and
+// "Max" begin on the same base. Pure (performance.test.ts).
+export function historyDates(series: PricePoint[][], today: string, days: number): string[] {
+  const set = new Set<string>();
+  for (const s of series) for (const p of s) if (p.date <= today) set.add(p.date);
+  const tradingDays = [...set].sort();
+  if (!tradingDays.length) return sampleDates(daysBefore(today, days), today, 7);
+  const last = tradingDays[tradingDays.length - 1];
+  const from = days % 365 === 0 ? yearsBefore(last, days / 365) : daysBefore(last, days);
+  return sampleCloseDates(tradingDays, from);
 }
 
 // Total-return (distribution-adjusted) closes, so coupon-heavy assets like bond
@@ -141,17 +172,11 @@ export async function getSymbolSeries(symbol: string, days = MAX_LOOKBACK_DAYS):
   const key = symbol.trim().toUpperCase();
   const today = new Date().toISOString().slice(0, 10);
 
-  const fetchStart = new Date();
-  fetchStart.setUTCDate(fetchStart.getUTCDate() - MAX_LOOKBACK_DAYS);
-  const fetchStartDate = fetchStart.toISOString().slice(0, 10);
-
-  const sliceStart = new Date();
-  sliceStart.setUTCDate(sliceStart.getUTCDate() - days);
-  const startDate = sliceStart.toISOString().slice(0, 10);
-  const dates = sampleDates(startDate, today, 7);
+  const fetchStartDate = daysBefore(today, MAX_LOOKBACK_DAYS + FETCH_SLACK_DAYS);
 
   const raw = await fetchDailyCloses(key, fetchStartDate, today);
   if (raw.length === 0) return null;
+  const dates = historyDates([raw], today, days);
 
   const filled = forwardFill(dates, raw);
   const rawVals = dates.map(d => filled.get(d) ?? null);
@@ -175,15 +200,7 @@ export async function getPerformance(days = 365): Promise<PerformanceData> {
   const db = getDb();
   const today = new Date().toISOString().slice(0, 10);
 
-  const fetchStart = new Date();
-  fetchStart.setUTCDate(fetchStart.getUTCDate() - MAX_LOOKBACK_DAYS);
-  const fetchStartDate = fetchStart.toISOString().slice(0, 10);
-
-  const sliceStart = new Date();
-  sliceStart.setUTCDate(sliceStart.getUTCDate() - days);
-  const startDate = sliceStart.toISOString().slice(0, 10);
-
-  const dates = sampleDates(startDate, today, 7);
+  const fetchStartDate = daysBefore(today, MAX_LOOKBACK_DAYS + FETCH_SLACK_DAYS);
 
   const accts = db
     .prepare('SELECT id, name, custom_name, org_name, balance FROM accounts WHERE category = ? AND hidden = 0')
@@ -220,6 +237,10 @@ export async function getPerformance(days = 365): Promise<PerformanceData> {
   await Promise.all([...tickers].map(async sym =>
     rawSeries.set(sym, await fetchDailyCloses(sym, fetchStartDate, today))
   ));
+
+  // Sampled on the days the prices were published (see historyDates), so each
+  // window's first point is a real close and not a weekend or holiday.
+  const dates = historyDates([...rawSeries.values()], today, days);
 
   const filledMap = new Map<string, Map<string, number>>();
   for (const [sym, series] of rawSeries) filledMap.set(sym, forwardFill(dates, series));
@@ -270,7 +291,7 @@ export async function getPerformance(days = 365): Promise<PerformanceData> {
       type: 'account',
       accounts: orgAccts.map(a => a.custom_name ?? a.name),
       points,
-      cagr: computeCagr(startVal, endVal, days),
+      cagr: computeCagr(startVal, endVal, spannedDays(dates, rawVals)),
       totalReturn: (endVal - startVal) / startVal,
     });
   }
@@ -292,7 +313,7 @@ export async function getPerformance(days = 365): Promise<PerformanceData> {
       type: 'account',
       accounts: accts.map(a => a.custom_name ?? a.name),
       points: totalRaw.map((v, i) => ({ date: dates[i], value: Math.round((v / totalStart) * 10000) / 100 })),
-      cagr: computeCagr(totalStart, totalEnd, days),
+      cagr: computeCagr(totalStart, totalEnd, spannedDays(dates, totalRaw)),
       totalReturn: (totalEnd - totalStart) / totalStart,
     });
   }
@@ -320,7 +341,7 @@ export async function getPerformance(days = 365): Promise<PerformanceData> {
 
   return {
     series: result,
-    startDate: dates[0] ?? startDate,
+    startDate: dates[0] ?? today,
     endDate: dates[dates.length - 1] ?? today,
   };
 }

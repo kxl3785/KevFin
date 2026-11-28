@@ -8,9 +8,9 @@ import InfoTip from './allocation/InfoTip.tsx';
 import { fmtDate } from '../lib/format.ts';
 import { tipRows } from '../lib/chartTooltip.ts';
 import { ChartTip, tipProps } from './ChartTooltip.tsx';
-import { periodLabel, isShortSpan, fmtFullDate, fmtMonthYear } from '../lib/periodLabel.ts';
+import { periodLabel, isShortSpan, fmtFullDate } from '../lib/periodLabel.ts';
 import {
-  rangeBounds, windowSeries, commonStart, firstDateIn, fmtReturn, percentTicks, fmtTick,
+  rangeBounds, windowSeries, commonStart, baseDateIn, fmtReturn, percentTicks, fmtTick,
   type PerfPoint, type PerfRange, type RangeKey, type Windowed,
 } from '../lib/perfWindow.ts';
 
@@ -241,19 +241,21 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
   const [from, to] = useMemo(() => rangeBounds(sel, data?.startDate, data?.endDate), [sel, data]);
 
   // Window every series and merge into chart rows (keyed by date), in percent.
-  // Lines drawn against each other are re-based at one date: the latest first
-  // date among the drawn lines in this range (the S&P 500's history can begin
-  // a week after your own). Measuring each from its own first point would put
-  // a week's market move into the comparison. Lines not drawn are windowed
-  // from the same date, so a chip's figure matches its line when switched on;
-  // one with no data that early keeps its own start, which its tooltip states.
+  // Each line is measured from the last close on or before the range's start
+  // (YTD from the Dec 31 close). Lines drawn against each other are re-based
+  // at one date: the latest of those base dates among the drawn lines (a
+  // compared ticker can begin after your own history). Measuring each from its
+  // own base would put those days' market move into the comparison. Lines not
+  // drawn are windowed from the same date, so a chip's figure matches its line
+  // when switched on; one with no data that early keeps its own start, which
+  // its tooltip states.
   const view = useMemo(() => {
     if (!data) return null;
     const drawn = allSeries.filter(s => active.has(s.id));
     const start = commonStart(drawn.map(s => s.points), from, to) ?? from;
-    // Earliest first date among the drawn lines: when the common start is
+    // Earliest base date among the drawn lines: when the common start is
     // later, the header says the lines are compared from that date.
-    const own = drawn.map(s => firstDateIn(s.points, from, to)).filter((d): d is string => !!d).sort()[0] ?? start;
+    const own = drawn.map(s => baseDateIn(s.points, from, to)).filter((d): d is string => !!d).sort()[0] ?? start;
     const map = new Map<string, Windowed>();
     for (const s of allSeries) { const w = windowSeries(s.points, start, to); if (w) map.set(s.id, w); }
     const dateSet = new Set<string>();
@@ -324,7 +326,8 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
           <p style={{ color: 'var(--muted)', fontSize: 12, lineHeight: 1.5, marginTop: 2, maxWidth: '96ch' }}>
             What today's holdings would have returned · ignores contributions
             and trades · brokerage accounts only
-            {span && <> · {fmtMonthYear(span[0])} – {fmtMonthYear(span[1])}</>}
+            {/* The exact dates: the window's base close (Dec 31 for YTD) to the last one. */}
+            {span && <> · {fmtFullDate(span[0])} – {fmtFullDate(span[1])}</>}
             {view?.late && <> · lines compared from {fmtFullDate(view.start)}, the first date they all have</>}
           </p>
         </div>

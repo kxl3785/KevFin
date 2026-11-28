@@ -2,7 +2,9 @@
 // (components/PerformanceChart.tsx) and the "Return" headline tile above it.
 // The whole history is fetched once; a range is applied here, client-side, so
 // switching is instant and the chart and the tile always read the same window.
-// Pure and dependency-free (perfWindow.test.ts).
+// Pure (perfWindow.test.ts); the window starts are shared with the server.
+
+import { yearsBefore, RANGE_YEARS } from '@shared/perfAnchors';
 
 export interface PerfPoint { date: string; value: number }
 
@@ -18,31 +20,48 @@ export function computeCagr(startVal: number, endVal: number, days: number): num
 }
 
 // The [from, to] dates (YYYY-MM-DD) a range covers, given the history's own
-// first and last dates. Custom dates fall back to the history's ends.
+// first and last dates. Custom dates fall back to the history's ends. A
+// window's return is measured from the last close ON OR BEFORE `from`
+// (windowSeries), so YTD's Jan 1 means "from the year's opening base, the last
+// close of the year before", and 1Y / 3Y / 5Y count back whole calendar years
+// from the last close (shared/perfAnchors.ts, which the server uses to send
+// those exact closes).
 export function rangeBounds(sel: PerfRange, startDate: string | undefined, endDate: string | undefined, today = new Date().toISOString().slice(0, 10)): [string, string] {
   const end = endDate ?? today;
   if (sel.range === 'custom') return [sel.customFrom || startDate || end, sel.customTo || end];
   if (sel.range === 'ALL') return [startDate ?? '0000-01-01', end];
   if (sel.range === 'YTD') return [`${end.slice(0, 4)}-01-01`, end];
-  const back = sel.range === '1Y' ? 365 : sel.range === '3Y' ? 1095 : 1825;
-  const d = new Date(end + 'T00:00:00Z');
-  d.setUTCDate(d.getUTCDate() - back);
-  return [d.toISOString().slice(0, 10), end];
+  return [yearsBefore(end, RANGE_YEARS[sel.range]), end];
 }
 
 export interface Windowed {
-  // Percent return since the window's first point: 0 there, 4.7 for +4.7%.
+  // Percent return since the window's base: 0 there, 4.7 for +4.7%.
   points: PerfPoint[];
-  cagr: number;          // annualised, as a fraction
+  cagr: number;          // annualised over the true span, as a fraction
   totalReturn: number;   // over the window, as a fraction
 }
 
-// Re-base one series to 0% at its first point inside [from, to] and recompute
+// Index of the point a window [from, to] is measured from: the last point on
+// or before `from` (a window starting on a weekend or holiday is based on the
+// close before it), or, when the series begins later, its first point inside
+// the window. -1 when the series has no point inside [from, to]: a close from
+// before the window alone measures nothing in it. Points are sorted by date.
+function baseIndex(points: PerfPoint[], from: string, to: string): number {
+  if (!points.some(p => p.date >= from && p.date <= to)) return -1;
+  let base = -1;
+  for (let i = 0; i < points.length && points[i].date <= from; i++) base = i;
+  if (base < 0) base = points.findIndex(p => p.date >= from);
+  return base;
+}
+
+// Re-base one series to 0% at its base for [from, to] (above) and recompute
 // its return stats for that window, so every range / custom selection is honest.
+// The annualised rate runs over the days from the base to the last point.
 // Percent points are kept to two decimals (the chart's precision).
 export function windowSeries(points: PerfPoint[], from: string, to: string): Windowed | null {
-  const pts = points.filter(p => p.date >= from && p.date <= to);
-  if (pts.length === 0) return null;
+  const b = baseIndex(points, from, to);
+  if (b < 0) return null;
+  const pts = points.slice(b).filter(p => p.date <= to);
   const base = pts[0].value || 1;
   const rel = pts.map(p => p.value / base);
   const out = pts.map((p, i) => ({ date: p.date, value: Math.round((rel[i] - 1) * 10000) / 100 }));
@@ -51,21 +70,23 @@ export function windowSeries(points: PerfPoint[], from: string, to: string): Win
   return { points: out, cagr: computeCagr(1, last, spanDays), totalReturn: last - 1 };
 }
 
-// The first date a series has inside [from, to], or null when it has none.
-export function firstDateIn(points: PerfPoint[], from: string, to: string): string | null {
-  for (const p of points) if (p.date >= from && p.date <= to) return p.date;
-  return null;
+// The date a series' window [from, to] is measured from (see windowSeries), or
+// null when it has nothing there.
+export function baseDateIn(points: PerfPoint[], from: string, to: string): string | null {
+  const b = baseIndex(points, from, to);
+  return b < 0 ? null : points[b].date;
 }
 
-// Where several series can be compared from: the LATEST of their first dates
-// inside [from, to] (series with no data there are ignored). Re-basing every
+// Where several series can be compared from: the LATEST of their base dates
+// for [from, to] (series with no data there are ignored). Re-basing every
 // line at this one date means "N pts ahead / behind" measures both over the
-// same days; the S&P 500's history can begin a week after your own does, and a
-// week of market moves is enough to swing the gap. null when none has data.
+// same days; a fund or a compared ticker can begin after your own history
+// does, and a week of market moves is enough to swing the gap. null when none
+// has data.
 export function commonStart(series: PerfPoint[][], from: string, to: string): string | null {
   let start: string | null = null;
   for (const pts of series) {
-    const f = firstDateIn(pts, from, to);
+    const f = baseDateIn(pts, from, to);
     if (f && (!start || f > start)) start = f;
   }
   return start;
@@ -84,7 +105,7 @@ export interface Comparison {
 // re-based at their common start. Without a benchmark (or when it has nothing
 // in the window) your series keeps its own start.
 export function compareWindow(mine: PerfPoint[], bench: PerfPoint[] | null, from: string, to: string): Comparison | null {
-  const own = firstDateIn(mine, from, to);
+  const own = baseDateIn(mine, from, to);
   if (!own) return null;
   const start = (bench && commonStart([mine, bench], from, to)) || own;
   const m = windowSeries(mine, start, to);
