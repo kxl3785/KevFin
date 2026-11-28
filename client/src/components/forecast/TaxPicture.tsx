@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { restateFlow, type SimResult, type SimTaxYear } from '../../lib/forecastSim.ts';
+import { restateFlow, flowYearsOut, type SimResult, type SimTaxYear } from '../../lib/forecastSim.ts';
 import { CONVERSION_RATES, taxYearDetail, type TaxPlan } from '../../lib/taxPlan.ts';
 import { FIRST_TABLE_YEAR, LAST_TABLE_YEAR, IRMAA_TABLES, IRMAA_LOOKBACK_YEARS, type FilingStatus } from '../../lib/taxTables.ts';
 import { fmtMoneyCompact } from '../../lib/format.ts';
@@ -117,7 +117,7 @@ export function TaxControls({ plan, onChange, twoEarners }: {
 // --- The Tax picture card -----------------------------------------------------
 
 export default function TaxPicture({
-  plan, onChange, sim, simNoConv, infl, realDollars, currentAge0, endAge, retireAge, filing, twoEarners = false, hasRent = false, money, privacy,
+  plan, onChange, sim, simNoConv, infl, realDollars, currentAge0, endAge, retireAge, filing, twoEarners = false, hasRent = false, money, privacy, yearLabel,
 }: {
   plan: TaxPlan; onChange: (p: TaxPlan) => void;
   sim: SimResult; simNoConv: SimResult | null;
@@ -128,18 +128,22 @@ export default function TaxPicture({
   hasRent?: boolean; // the plan has rental income: cash in Year by year, but not taxed by the model
   money: (n: number) => string; // the page's money formatter (masks in privacy mode)
   privacy: boolean;
+  // The page's name for the plan year lived at an age ("2026-27" when the plan
+  // starts mid-year, see planYearLabel). Defaults to the record's tax year.
+  yearLabel?: (age: number) => string;
 }) {
   const [open, setOpen] = usePersistentState('mon.fcTaxOpen', true);
   const [pickedYear, setPickedYear] = useState<number | null>(null);
   const path = sim.tax?.medianPath ?? [];
   const brackets = plan.mode === 'brackets' && path.length > 0;
   const unit = realDollars ? 'today’s dollars' : 'future dollars';
-  // Flows (tax, income) sit at the START of their year: (age − currentAge0) years
-  // out, at the record's price level (restateFlow). The sim hands back records
+  // Flows (tax, income) sit at the MIDDLE of their year: (age − currentAge0 + ½)
+  // years out (flowYearsOut), at the record's price level (restateFlow). The sim hands back records
   // in plan dollars — a replayed historical path is restated to the plan's
   // inflation there — so every nominal amount of one year, the tables' included,
   // shares the year's deflator and the parts still add up in today's dollars.
-  const defl = (v: number, y: SimTaxYear) => restateFlow(v, y.priceLevel, Math.max(0, y.age - currentAge0), infl, realDollars);
+  const defl = (v: number, y: SimTaxYear) => restateFlow(v, y.priceLevel, flowYearsOut(Math.max(currentAge0, y.age), currentAge0), infl, realDollars);
+  const labelOf = (y: SimTaxYear) => (yearLabel ? yearLabel(y.age) : String(y.year));
   const convStart = plan.convStartAge ?? retireAge;
   const convEnd = Math.max(convStart, plan.convEndAge);
 
@@ -153,6 +157,7 @@ export default function TaxPicture({
   const year = pickedYear != null && path.some(y => y.year === pickedYear) ? pickedYear : defaultYear;
   const rec = path.find(y => y.year === year) ?? null;
   const detail = useMemo(() => (rec ? taxYearDetail(rec, infl) : null), [rec, infl]);
+  const recLabel = rec ? labelOf(rec) : '';
 
   const header = <CardHead title="Tax picture" note={brackets ? unit : undefined} open={open} onToggle={() => setOpen(o => !o)} />;
 
@@ -216,9 +221,9 @@ export default function TaxPicture({
   // than "all of the year's income falls inside the deduction".
   const nothing = r.grossIncome <= 0.5;
   const lands = nothing
-    ? <>In this run {rec.year} has no income that federal tax counts, so no income tax is due.</>
+    ? <>In this run {recLabel} has no income that federal tax counts, so no income tax is due.</>
     : r.taxableIncome <= 0
-    ? <>All of {rec.year}’s income falls inside the {dedText} deduction{rec.socialSecurity > 0 ? ' (counting only the taxable part of Social Security)' : ''}, so none of it is taxed.</>
+    ? <>All of the income in {recLabel} falls inside the {dedText} deduction{rec.socialSecurity > 0 ? ' (counting only the taxable part of Social Security)' : ''}, so none of it is taxed.</>
     : r.ordinaryTaxable <= 0
       ? <>The first {untaxed} is untaxed (deduction of {dedText}); only gains sit above it.</>
       : <>The first {untaxed} is untaxed (deduction of {dedText}). Income then reaches the {detail.roomAtRate == null ? 'top ' : ''}<strong style={{ color: 'var(--text)' }}>{ratePct(r.bracketRate)}</strong> bracket{detail.roomAtRate != null && <>, with <strong style={{ color: 'var(--text)' }}>{money(defl(detail.roomAtRate, rec))}</strong> of room left in it</>}.</>;
@@ -259,7 +264,7 @@ export default function TaxPicture({
 
   const convRows = path
     .filter(y => y.age >= convStart && y.age <= convEnd)
-    .map(y => ({ label: String(y.age), year: y.year, amount: defl(y.conversion, y) }));
+    .map(y => ({ label: String(y.age), year: y.year, yearText: labelOf(y), amount: defl(y.conversion, y) }));
   const convTotal = convRows.reduce((t, x) => t + x.amount, 0);
 
   // With vs without conversions. Ending balances are end-of-year, one year further
@@ -272,7 +277,7 @@ export default function TaxPicture({
   const lifeTax = (s: SimResult) => (s.tax ? (realDollars ? s.tax.lifetimeFedTaxReal : s.tax.lifetimeFedTax) : 0);
 
   const irmaaYears = IRMAA_TABLES.map(t => t.year);
-  const tablesText = `Uses IRS tables for tax years ${FIRST_TABLE_YEAR}–${LAST_TABLE_YEAR} and Medicare surcharge tables for ${irmaaYears[0]}–${irmaaYears[irmaaYears.length - 1]}; later years grow with your inflation setting (the investment-income surtax and Social Security thresholds stay fixed, as the law sets them). ${rec.year}’s figures use the ${Math.min(Math.max(rec.year, FIRST_TABLE_YEAR), LAST_TABLE_YEAR)} tables${rec.year > LAST_TABLE_YEAR ? ', grown with inflation' : ''}.`;
+  const tablesText = `Uses IRS tables for tax years ${FIRST_TABLE_YEAR}–${LAST_TABLE_YEAR} and Medicare surcharge tables for ${irmaaYears[0]}–${irmaaYears[irmaaYears.length - 1]}; later years grow with your inflation setting (the investment-income surtax and Social Security thresholds stay fixed, as the law sets them). Each plan year uses the tables of the calendar year that most of it falls in: ${recLabel} uses the ${Math.min(Math.max(rec.year, FIRST_TABLE_YEAR), LAST_TABLE_YEAR)} tables${rec.year > LAST_TABLE_YEAR ? ', grown with inflation' : ''}.`;
 
   return (
     <div className="fc-card">
@@ -283,7 +288,7 @@ export default function TaxPicture({
         <label className="fc-field">
           Year
           <select value={rec.year} onChange={e => setPickedYear(Number(e.target.value))}>
-            {path.map(y => <option key={y.year} value={y.year}>{y.year} · age {y.age}</option>)}
+            {path.map(y => <option key={y.year} value={y.year}>{labelOf(y)} · age {y.age}</option>)}
           </select>
         </label>
       }>
@@ -299,11 +304,11 @@ export default function TaxPicture({
 
       {/* Bracket fill: one bar, used part solid, bracket edges as ticks. */}
       <h3 className="fc-subhead">
-        How {rec.year}’s income fills the brackets
+        How income in {recLabel} fills the brackets
         <Tip label="About the bracket bar" text="Ordinary taxable income (after the deduction) fills the brackets from the bottom. The solid part is used, the pale part is still open. Long-term gains and qualified dividends sit on top of it and are taxed at 0%, 15% or 20% depending on where they land." />
       </h3>
       <p className="fc-text" style={{ marginTop: 0 }}>{lands}</p>
-      <div role="img" aria-label={`Bracket fill for ${rec.year}: ${barLabel}`} className="fc-bar-wrap" style={{ filter: privacy ? 'blur(5px)' : 'none', paddingTop: anyAbove ? 22 : 6 }}>
+      <div role="img" aria-label={`Bracket fill for ${recLabel}: ${barLabel}`} className="fc-bar-wrap" style={{ filter: privacy ? 'blur(5px)' : 'none', paddingTop: anyAbove ? 22 : 6 }}>
         <div className="fc-bar" aria-hidden="true">
           <div className="fc-bar-fill" style={{ width: `${fillShare * 100}%` }} />
           {segs.slice(1).map(s => <div key={s.rate} className="fc-bar-tick" style={{ left: `${s.start * 100}%` }} />)}
@@ -401,7 +406,7 @@ export default function TaxPicture({
           <table style={srOnly}>
             <caption>Roth conversions by age, {unit}</caption>
             <thead><tr><th scope="col">Age</th><th scope="col">Year</th><th scope="col">Converted</th></tr></thead>
-            <tbody>{convRows.map(x => <tr key={x.year}><th scope="row">{x.label}</th><td>{x.year}</td><td>{money(x.amount)}</td></tr>)}</tbody>
+            <tbody>{convRows.map(x => <tr key={x.year}><th scope="row">{x.label}</th><td>{x.yearText}</td><td>{money(x.amount)}</td></tr>)}</tbody>
           </table>
         </>) : (
           <p className="fc-text">The conversion ages fall outside the plan ({currentAge0}–{endAge}).</p>

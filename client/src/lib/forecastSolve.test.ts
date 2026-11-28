@@ -60,10 +60,11 @@ describe('sim switches used by the solver', () => {
     const coast = runForecastSim({ ...x, coast: true });
     expect(coast.bands[4].p50).toBeCloseTo(100000 * Math.pow(1.05, 5), 4);
     // Without coast the surplus ($100k − $10k pre-tax − $50k = $40k), the $10k
-    // contribution and the $5k match are all invested each year: $55k/yr more.
+    // contribution and the $5k match are all invested each year at mid-year: $55k/yr
+    // more, each with half a year's growth in its own year.
     const normal = runForecastSim(x);
     let bal = 100000;
-    for (let i = 0; i < 5; i++) bal = bal * 1.05 + 55000;
+    for (let i = 0; i < 5; i++) bal = bal * 1.05 + 55000 * Math.sqrt(1.05);
     expect(normal.bands[4].p50).toBeCloseTo(bal, 4);
   });
 
@@ -383,9 +384,9 @@ describe('targets, hashing, cache and the sliced driver', () => {
 
 describe('coast keeps one-off sale proceeds received while working (AM-1)', () => {
   // No volatility, 5% return, no inflation or flat tax: $100k pay, $50k spending,
-  // working to 80. A $200k sale lands at 42 (plan year 2), after that year's
-  // growth, so by the end of 44 (band 4) it has grown two more years:
-  // 200,000 × 1.05² = 220,500 more than coasting without it.
+  // working to 80. A $200k sale lands at 42 (plan year 2), at mid-year, so by the
+  // end of 44 (band 4) it has grown two and a half years:
+  // 200,000 × 1.05^2.5 more than coasting without it.
   const x = (events: SimInput['events'], tax?: SimInput['tax']) => plan({
     A: { ...plan().A, endAge: 44, annualSpending: 50000, effTaxRate: 0, retireTaxRate: 0, investReturn: 0.05, volatility: 0 },
     infl: 0, events, ...(tax ? { tax } : {}),
@@ -399,21 +400,21 @@ describe('coast keeps one-off sale proceeds received while working (AM-1)', () =
     const without = runForecastSim({ ...x([]), coast: true });
     const withSale = runForecastSim({ ...x(sale), coast: true });
     expect(without.bands[4].p50).toBeCloseTo(100000 * Math.pow(1.05, 5), 4); // leftover pay still spent
-    expect(withSale.bands[4].p50 - without.bands[4].p50).toBeCloseTo(200000 * 1.05 * 1.05, 4);
+    expect(withSale.bands[4].p50 - without.bands[4].p50).toBeCloseTo(200000 * Math.pow(1.05, 2.5), 4);
   });
 
   it('bracket tax: the same', () => {
     const tax: SimInput['tax'] = { mode: 'brackets', filing: 'single', stateRate: 0, conversions: null };
     const without = runForecastSim({ ...x([], tax), coast: true });
     const withSale = runForecastSim({ ...x(sale, tax), coast: true });
-    expect(withSale.bands[4].p50 - without.bands[4].p50).toBeCloseTo(200000 * 1.05 * 1.05, 4);
+    expect(withSale.bands[4].p50 - without.bands[4].p50).toBeCloseTo(200000 * Math.pow(1.05, 2.5), 4);
   });
 
   it('non-coast runs are unchanged by the fix: the whole surplus is invested', () => {
     const r = runForecastSim(x(sale));
     // $100k − $10k pre-tax − $50k = $40k surplus + $10k contribution + $5k match, plus the sale at 42.
     let bal = 100000;
-    for (let i = 0; i < 5; i++) bal = bal * 1.05 + 55000 + (i === 2 ? 200000 : 0);
+    for (let i = 0; i < 5; i++) bal = bal * 1.05 + (55000 + (i === 2 ? 200000 : 0)) * Math.sqrt(1.05);
     expect(r.bands[4].p50).toBeCloseTo(bal, 4);
   });
 

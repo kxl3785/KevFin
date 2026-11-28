@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
-  runForecastSim, completeHistoricalStarts, backcastHistory, rmdFactor, rmdStartAge, birthYearFor, repeatEveryYears, DEFAULT_REPEAT_EVERY_YEARS, runSeed, mulberry32, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, restateFlow,
+  runForecastSim, completeHistoricalStarts, backcastHistory, randn, rmdFactor, rmdStartAge, birthYearFor, repeatEveryYears, DEFAULT_REPEAT_EVERY_YEARS, runSeed, mulberry32, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, restateFlow,
   type SimInput, type SimRealEstate, type SimResult,
 } from './forecastSim.ts';
 import { monthlyMortgagePayment, amortizeYear } from './mortgage.ts';
 import { HISTORICAL_RETURNS, type HistoricalYear } from './historicalReturns.ts';
 import { taxYearDetail } from './taxPlan.ts';
+import { MAX_VOLATILITY } from './forecastConfig.ts';
 
 // A neutral baseline: one non-working earner, a single taxable pool, no income,
 // no spending, no inflation, no taxes, no kids/education. Individual tests turn
@@ -330,8 +331,8 @@ describe('runForecastSim', () => {
       const A = { ...baseInput().A, effTaxRate: 0.3, annualSpending: 60000 };
       const withMatch = runForecastSim(baseInput({ earners: [{ ...earner, employerMatch: 10000 }], A }));
       const without = runForecastSim(baseInput({ earners: [earner], A }));
-      // Match lands after each year's growth: year i's 10k compounds 5−i years.
-      const expectedDiff = [0, 1, 2, 3, 4, 5].reduce((s, i) => s + 10000 * Math.pow(1.05, 5 - i), 0);
+      // Match lands mid-year (mid-year convention): year i's 10k compounds 5−i+½ years.
+      const expectedDiff = [0, 1, 2, 3, 4, 5].reduce((s, i) => s + 10000 * Math.pow(1.05, 5 - i + 0.5), 0);
       const diff = withMatch.bands[5].p50 - without.bands[5].p50;
       expect(diff).toBeCloseTo(expectedDiff, 0);
       // And the cash-flow lines are untouched — the match is not income or spending.
@@ -407,10 +408,11 @@ describe('runForecastSim', () => {
       expect(bandOnReaching(bands, 40, 80)!.age).toBe(65);
     });
 
-    it('prices balances (end of year) one year further out than flows (start of year)', () => {
+    it('prices balances (end of year) half a year further out than flows (mid-year)', () => {
       expect(balanceYearsOut(40, 40)).toBe(1);   // first band: 1 year out
       expect(balanceYearsOut(39, 40)).toBe(0);   // newest backcast point = today
-      expect(flowYearsOut(40, 40)).toBe(0);      // year-0 flows are in today's dollars
+      expect(flowYearsOut(40, 40)).toBe(0.5);    // year-0 flows sit half a year out
+      expect(flowYearsOut(45, 40)).toBe(5.5);
       // 3% inflation: the age-40 balance 110k is worth 110k/1.03 today, not 110k.
       expect(110000 / Math.pow(1.03, balanceYearsOut(40, 40))).toBeCloseTo(106796.12, 2);
     });
@@ -451,9 +453,9 @@ describe('runForecastSim', () => {
     it('scales a dollar income event with earner 0\'s raise (not flat nominal)', () => {
       const input = baseInput({ earners: [earner], events: [{ type: 'income', age: 40, amount: -40000 }] });
       const { bands } = runForecastSim(input);
-      // wage = (100k − 40k) · 1.02^i  (endAge 45 → 6 bands)
-      expect(bands[0].income).toBe(60000);
-      expect(bands[5].income).toBe(Math.round(60000 * Math.pow(1.02, 5)));
+      // wage = (100k − 40k) · 1.02^(i + ½), mid-year pay  (endAge 45 → 6 bands)
+      expect(bands[0].income).toBe(Math.round(60000 * Math.pow(1.02, 0.5)));
+      expect(bands[5].income).toBe(Math.round(60000 * Math.pow(1.02, 5.5)));
     });
   });
 
@@ -780,12 +782,13 @@ describe('bracket tax model', () => {
       currentAge0: 60, earners: [retiree(60)], infl: 0.03,
       A: det({ endAge: 64, annualSpending: 20000 }), tax: brackets(),
     }));
-    r.tax!.medianPath.forEach((y, i) => expect(y.priceLevel).toBe(Math.pow(1.03, i)));
+    // Mid-year prices: year i's flows sit i + ½ years out (flowYearsOut).
+    r.tax!.medianPath.forEach((y, i) => expect(y.priceLevel).toBe(Math.pow(1.03, i + 0.5)));
     expect(r.tax!.medianStartYear).toBeUndefined();
     // restateFlow is then exactly the plain plan-inflation deflator, and a no-op in future dollars.
     const y = r.tax!.medianPath[4];
-    expect(restateFlow(y.fedTax, y.priceLevel, 4, 0.03, true)).toBe(deflateReal(y.fedTax, 4, 0.03));
-    expect(restateFlow(y.fedTax, y.priceLevel, 4, 0.03, false)).toBe(y.fedTax);
+    expect(restateFlow(y.fedTax, y.priceLevel, flowYearsOut(64, 60), 0.03, true)).toBe(deflateReal(y.fedTax, 4.5, 0.03));
+    expect(restateFlow(y.fedTax, y.priceLevel, flowYearsOut(64, 60), 0.03, false)).toBe(y.fedTax);
   });
 });
 
@@ -809,21 +812,21 @@ describe('bracket tax model on a replayed historical path', () => {
     expect(r.historical!.starts.length).toBe(1);
     expect(r.tax!.medianStartYear).toBe(1960);
     const p = r.tax!.medianPath;
-    // Year 10: the replayed price level is 1.1^11 / 1.02 (see makeYears), so nominal
-    // wages are 100,000 × that / 1.02^10. The record holds them in plan dollars
-    // (100,000, raise 0) at the plan's price level 1.02^10, so today's dollars are
-    // 100,000 / 1.02^10 = 82,034.83 (a plan-inflation deflator on the nominal figure
-    // would have shown about 174,551).
-    expect(p[10].priceLevel).toBe(Math.pow(1.02, 10));
+    // Year 10: the replayed mid-year price level is 1.1^10.5 (see makeYears), so
+    // nominal wages are 100,000 × that / 1.02^10.5. The record holds them in plan
+    // dollars (100,000, raise 0) at the plan's mid-year price level 1.02^10.5, so
+    // today's dollars are 100,000 / 1.02^10.5 (a plan-inflation deflator on the
+    // nominal figure would have shown about twice that).
+    expect(p[10].priceLevel).toBe(Math.pow(1.02, 10.5));
     expect(p[10].wages).toBeCloseTo(100000, 4);
-    expect(restateFlow(p[10].wages, p[10].priceLevel, 10, 0.02, true)).toBeCloseTo(100000 / Math.pow(1.02, 10), 4);
+    expect(restateFlow(p[10].wages, p[10].priceLevel, 10.5, 0.02, true)).toBeCloseTo(100000 / Math.pow(1.02, 10.5), 4);
     // The per-year figures, deflated the same way, add up to the card's lifetime figure.
-    const sumReal = p.reduce((t, y, i) => t + restateFlow(y.fedTax, y.priceLevel, i, 0.02, true), 0);
+    const sumReal = p.reduce((t, y, i) => t + restateFlow(y.fedTax, y.priceLevel, i + 0.5, 0.02, true), 0);
     expect(sumReal).toBeCloseTo(r.tax!.lifetimeFedTaxReal, 6);
     // Future dollars restate at the plan's inflation, like the bands: the plan-dollar records summed.
     const sumPlan = p.reduce((t, y) => t + y.fedTax, 0);
     expect(r.tax!.lifetimeFedTax).toBeCloseTo(sumPlan, 4);
-    expect(restateFlow(p[10].wages, p[10].priceLevel, 10, 0.02, false)).toBeCloseTo(100000, 4);
+    expect(restateFlow(p[10].wages, p[10].priceLevel, 10.5, 0.02, false)).toBeCloseTo(100000, 4);
   });
 });
 
@@ -877,17 +880,17 @@ describe('historical backtest', () => {
     const data = [hy(2000, 0, 0, 0.10), hy(2001, 0, 0, 0.10)];
     const r = runForecastSim(baseInput({ A: { ...baseInput().A, endAge: 41, annualSpending: 10000 }, returnModel: 'historical', historicalData: data }));
     const s = r.historical!.starts[0];
-    // Each year's spending is paid after that year's 10% inflation (plan inflation 0):
-    // 100k − 11,000 − 12,100 = 76,900 nominal; ÷ 1.1² = 63,553.72 today. In real terms
-    // each year the cash loses 1/11 of its buying power and then exactly 10,000 is spent:
-    // (100,000 / 1.1 − 10,000) / 1.1 − 10,000.
-    // (Before the BT-1 fix this test expected 100k − 10,000 − 11,000 = 79,000 nominal,
-    // which made each year's spending 1/1.1 of its real size.)
-    expect(s.endInvReal).toBeCloseTo(76900 / 1.21, 6);
-    expect(s.endInvReal).toBeCloseTo((100000 / 1.1 - 10000) / 1.1 - 10000, 6);
+    // Each year's spending is paid at mid-year, at that year's mid-year price level
+    // (plan inflation 0): 10,000 × √1.1 in the first year, 10,000 × √(1.1 · 1.21) in
+    // the second. In real terms the cash loses 1/11 of its buying power each year,
+    // half of it before the spending: (100,000 / 1.1 − 10,000 / √1.1) / 1.1 − 10,000 / √1.1.
+    // (Before the BT-1 fix spending was priced a year early, at 1/1.1 of its real size.)
+    const nominal = 100000 - 10000 * Math.sqrt(1.1) - 10000 * Math.sqrt(1.1 * 1.21);
+    expect(s.endInvReal).toBeCloseTo(nominal / 1.21, 6);
+    expect(s.endInvReal).toBeCloseTo((100000 / 1.1 - 10000 / Math.sqrt(1.1)) / 1.1 - 10000 / Math.sqrt(1.1), 6);
     expect(s.lowestSpendReal).toBeCloseTo(10000, 6);
     // Bands are restated at the plan's inflation (0 here), so they show the real value.
-    expect(r.bands[1].invP50).toBeCloseTo(76900 / 1.21, 6);
+    expect(r.bands[1].invP50).toBeCloseTo(nominal / 1.21, 6);
   });
 
   it('records the age at which money ran out', () => {
@@ -942,28 +945,33 @@ describe('retirement spending rules in the simulation', () => {
     const data = [hy(2000, 0), hy(2001, -0.5), hy(2002, 0)];
     const input = baseInput({ A: { ...baseInput().A, endAge: 42, annualSpending: 5000 }, returnModel: 'historical', historicalData: data });
     const r = runForecastSim({ ...input, withdrawal: guardrails });
-    // Year 1: start rate 5%, spend 5,000 → 95,000. Year 2: halves to 47,500, rate 10.5% > 6% → spend 4,500 → 43,000.
-    // Year 3: 4,500 / 43,000 = 10.5% → spend 4,050 → 38,950.
+    // Mid-year convention: half the year's growth (√0.5 in the crash year), the
+    // spending, then the other half. Year 1: start rate 5%, spend 5,000 → 95,000.
+    // Year 2: 95,000·√0.5 = 67,175 mid-year, rate 7.4% > 6% → spend 4,500, then ×√0.5.
+    // Year 3: 4,500 / 44,318 = 10.2% > 6% → spend 4,050.
+    const h = Math.SQRT1_2;
+    const y2 = (95000 * h - 4500) * h;
     const s = r.historical!.starts[0];
-    expect(s.endInvReal).toBeCloseTo(38950, 6);
+    expect(s.endInvReal).toBeCloseTo(y2 - 4050, 6);
     expect(s.deepestCut).toBeCloseTo(0.19, 12);
     expect(s.lowestSpendReal).toBeCloseTo(4050, 6);
-    // The steady rule spends the plan: 100k → 95k → 42.5k → 37.5k.
+    // The steady rule spends the plan.
     const fixed = runForecastSim(input).historical!.starts[0];
-    expect(fixed.endInvReal).toBeCloseTo(37500, 6);
+    expect(fixed.endInvReal).toBeCloseTo((95000 * h - 5000) * h - 5000, 6);
     expect(fixed.deepestCut).toBe(0);
   });
 
   it('never cuts the cost of kids who are dependent today', () => {
     // 6,000 spending of which 2,000 is one dependent kid → only 4,000 flexes. The rule
-    // reads savings after the year's growth: 1% of 105,000 = 1,050.
+    // reads savings at mid-year, after half the year's growth: 1% of 100,000·√1.05.
     const r = runForecastSim(baseInput({
       A: { ...baseInput().A, endAge: 40, annualSpending: 6000 }, costPerKid: 2000, kidAges: [10], kidIndependentAge: 18,
       withdrawal: share(0.01),
     }));
-    // Volatility 0 and a 5% return: 105,000 − (2,000 + 1,050) = 101,950.
-    expect(r.bands[0].invP50).toBeCloseTo(101950, 6);
-    expect(r.paths?.[0].deepestCut).toBeCloseTo(1 - 1050 / 4000, 12);
+    // Volatility 0 and a 5% return, spending at mid-year.
+    const h = Math.sqrt(1.05), mid = 100000 * h, flex = 0.01 * mid;
+    expect(r.bands[0].invP50).toBeCloseTo((mid - 2000 - flex) * h, 6);
+    expect(r.paths?.[0].deepestCut).toBeCloseTo(1 - flex / 4000, 12);
   });
 
   it('leaves spending alone while anyone is still working', () => {
@@ -971,7 +979,7 @@ describe('retirement spending rules in the simulation', () => {
       A: { ...baseInput().A, endAge: 40, annualSpending: 5000 }, withdrawal: share(0.01),
       earners: [{ ...baseInput().earners[0], retireAge: 65 }],
     }));
-    expect(r.bands[0].invP50).toBeCloseTo(100000, 6); // 105,000 − 5,000 as planned
+    expect(r.bands[0].invP50).toBeCloseTo((100000 * Math.sqrt(1.05) - 5000) * Math.sqrt(1.05), 6); // 5,000 at mid-year, as planned
     expect(r.paths?.[0].lowestSpendReal).toBeNull();
   });
 
@@ -1000,8 +1008,9 @@ describe('retirement spending rules in the simulation', () => {
 // --- Historical replay: inflation neutrality (BT-1 / XR-2, BT-2 / XR-3) ---------
 // Spending, income and Social Security keep their planned buying power, so two
 // replays with the SAME real returns must give the same real outcome whatever
-// inflation they had. Each replayed year's flows are priced at F[i+1] / (1 + infl),
-// which charges a year's real spending exactly as Monte Carlo does.
+// inflation they had. Each replayed year's flows are priced at its own mid-year
+// price level √(F[i]·F[i+1]), which charges a year's real spending exactly as
+// Monte Carlo does.
 describe('historical replay is neutral to the replayed inflation', () => {
   const flat = (over: Partial<SimInput> = {}) => baseInput({
     A: { ...baseInput().A, endAge: 49, annualSpending: 10000 },
@@ -1015,7 +1024,7 @@ describe('historical replay is neutral to the replayed inflation', () => {
   });
 
   it('a zero-real-return, constant-inflation history: real savings fall by exactly real spending each year', () => {
-    // Plan inflation 0, so a year's real spending is 10,000 in end-of-year dollars.
+    // A zero real return, so spending at mid-year loses no growth in real terms.
     // 6% inflation, 6% nominal return: the real balance is 100k, 90k, 80k, … 0 after 10 years.
     const r = runForecastSim(flat({ historicalData: series(10, 0, 0.06) }));
     expect(r.historical!.starts.length).toBe(1);
@@ -1027,7 +1036,8 @@ describe('historical replay is neutral to the replayed inflation', () => {
   });
 
   it('one hand-worked year: 100k, +10% stocks, 10% inflation, 10k spending → 90k real', () => {
-    // 110,000 − 11,000 (10k at end-of-year prices) = 99,000 nominal = 90,000 real.
+    // Mid-year: 100,000 grows by √1.1, pays 10,000 at the mid-year price level √1.1,
+    // then grows by √1.1 again: (100,000 − 10,000) × 1.1 = 99,000 nominal = 90,000 real.
     // The old start-of-year pricing gave (110,000 − 10,000) / 1.1 = 90,909.09.
     const r = runForecastSim(flat({ A: { ...flat().A, endAge: 40 }, historicalData: [{ year: 2000, stocks: 0.10, bonds: 0, bills: 0, inflation: 0.10 }] }));
     expect(r.historical!.starts[0].endInvReal).toBeCloseTo(90000, 6);
@@ -1036,9 +1046,10 @@ describe('historical replay is neutral to the replayed inflation', () => {
   it('gives the same real outcome at 2% and 10% replayed inflation (plan at 3%)', () => {
     const lo = runForecastSim(flat({ infl: 0.03, historicalData: series(10, 0.01, 0.02) }));
     const hi = runForecastSim(flat({ infl: 0.03, historicalData: series(10, 0.01, 0.10) }));
-    // Hand-worked: B ← B × 1.01 − 10,000 / 1.03 (the plan's own timing), ten times.
+    // Hand-worked: B ← B × 1.01 − 10,000 × √1.01 (spent at mid-year, before the
+    // second half of the year's real growth), ten times.
     let B = 100000;
-    for (let k = 0; k < 10; k++) B = B * 1.01 - 10000 / 1.03;
+    for (let k = 0; k < 10; k++) B = B * 1.01 - 10000 * Math.sqrt(1.01);
     expect(lo.historical!.starts[0].endInvReal).toBeCloseTo(B, 4);
     expect(hi.historical!.starts[0].endInvReal).toBeCloseTo(B, 4);
     // Bands (restated at the plan's inflation) match too.
@@ -1135,8 +1146,8 @@ describe('historical replay is neutral to the replayed inflation', () => {
 
 describe('spending-rule cut bookkeeping', () => {
   it('counts one default 10% guardrail trim as exactly a 10% cut', () => {
-    // 50k on 1M (5% start, upper rail 6%). Year 1: 0% → 950k. Year 2: −30% → 665k;
-    // 50k / 665k = 7.5% > 6% → spend 45,000, one 10% trim (1 − 0.9 in floating point
+    // 50k on 1M (5% start, upper rail 6%). Year 1: 0% → 950k. Year 2: −30%, half of it
+    // by mid-year: 950k·√0.7 = 795k; 50k / 795k = 6.3% > 6% → spend 45,000, one 10% trim (1 − 0.9 in floating point
     // is 0.09999999999999998, which read as "under 10%").
     const r = runForecastSim(baseInput({
       A: { ...baseInput().A, endAge: 66, annualSpending: 50000 }, currentAge0: 65,
@@ -1149,7 +1160,7 @@ describe('spending-rule cut bookkeeping', () => {
     const s = r.historical!.starts[0];
     expect(s.deepestCut).toBe(0.1);
     expect(s.deepestCut >= 0.1).toBe(true);
-    expect(s.endInvReal).toBeCloseTo(665000 - 45000, 6);
+    expect(s.endInvReal).toBeCloseTo((950000 * Math.sqrt(0.7) - 45000) * Math.sqrt(0.7), 6);
   });
 });
 
@@ -1187,19 +1198,23 @@ describe('fixed-rate manual assets are real balances', () => {
       it('a partial draw leaves exactly the remainder compounding', () => {
         const r = sleeveRun([{ value: 25000, rate: 0.06 }], 10000, tax);
         expect(r.successPct).toBe(100);
-        r.bands.forEach((b, i) => expect(b.invP50).toBeCloseTo(16500 * Math.pow(1.06, i), 6));
+        // Mid-year: half a year's growth, the 10,000 out, then the other half.
+        const left = (25000 * Math.sqrt(1.06) - 10000) * Math.sqrt(1.06);
+        r.bands.forEach((b, i) => expect(b.invP50).toBeCloseTo(left * Math.pow(1.06, i), 6));
       });
 
       it('draws the lowest rate first and keeps each entry at its own rate', () => {
-        // After a year: 10,800 at 8% and 10,200 at 2%. The 5,000 cost comes out of
-        // the 2% entry, leaving 5,200 there; the 8% entry is untouched.
+        // The 5,000 cost comes out of the 2% entry at mid-year; the 8% entry is
+        // untouched and simply compounds.
         const r = sleeveRun([{ value: 10000, rate: 0.08 }, { value: 10000, rate: 0.02 }], 5000, tax);
-        r.bands.forEach((b, i) => expect(b.invP50).toBeCloseTo(10800 * Math.pow(1.08, i) + 5200 * Math.pow(1.02, i), 6));
+        const low = (10000 * Math.sqrt(1.02) - 5000) * Math.sqrt(1.02);
+        r.bands.forEach((b, i) => expect(b.invP50).toBeCloseTo(10800 * Math.pow(1.08, i) + low * Math.pow(1.02, i), 6));
       });
 
       it('never draws against a liability, which keeps its own path', () => {
         const r = sleeveRun([{ value: 20000, rate: 0.03 }, { value: -8000, rate: 0.05 }], 5000, tax);
-        r.bands.forEach((b, i) => expect(b.p50).toBeCloseTo((20600 - 5000) * Math.pow(1.03, i) - 8000 * Math.pow(1.05, i + 1), 6));
+        const left = (20000 * Math.sqrt(1.03) - 5000) * Math.sqrt(1.03);
+        r.bands.forEach((b, i) => expect(b.p50).toBeCloseTo(left * Math.pow(1.03, i) - 8000 * Math.pow(1.05, i + 1), 6));
       });
     });
   }
@@ -1250,9 +1265,10 @@ describe('required withdrawals start by birth year', () => {
     const taxed = run(0.2), untaxed = run(0);
     const band = (r: SimResult, age: number) => r.bands.find(b => b.age === age)!.p50;
     expect(band(taxed, 74)).toBeCloseTo(band(untaxed, 74), 4);
-    // At 75: 20% of last year-end's balance ÷ 24.6 is lost to tax.
+    // At 75: 20% of last year-end's balance ÷ 24.6 is lost to tax at mid-year (so
+    // it also misses the second half of the year's growth).
     const prevEnd = 1_000_000 * Math.pow(1.05, 35);
-    expect(band(untaxed, 75) - band(taxed, 75)).toBeCloseTo(0.2 * prevEnd / 24.6, 2);
+    expect(band(untaxed, 75) - band(taxed, 75)).toBeCloseTo(0.2 * prevEnd / 24.6 * Math.sqrt(1.05), 2);
   });
 });
 
@@ -1281,5 +1297,127 @@ describe('repeat purchases without a saved period', () => {
     const past = (everyYears?: number) => backcastHistory({ ...input(everyYears), events: [{ type: 'recurringEvery', age: 30, amount: 40000, ...(everyYears ? { everyYears } : {}) }] }, 30);
     expect(past()).toEqual(past(5));
     expect(past()[0].spending).toBe(40000);
+  });
+});
+
+// --- Within-year timing: the mid-year convention (sanity round 2, maths F3) ------
+// Balances grow half a year, the year's flows move (priced at the year's middle),
+// then they grow the other half. Before, a year's spending left after a full
+// year of growth, which overstated success by about 2.5 points.
+describe('mid-year convention', () => {
+  const retiree = (over: Partial<SimInput> = {}) => baseInput({
+    A: { ...baseInput().A, endAge: 94, annualSpending: 60000, investReturn: 0.07, volatility: 0 },
+    currentAge0: 65, infl: 0.03,
+    earners: [{ currentAge: 65, income: 0, retireAge: 65, raisePct: 0, ssEnabled: false, ssClaimAge: 67, ssAnnual: 0, enabled: true }],
+    pools0: { taxable: 1_500_000, pretax: 0, roth: 0, hsa: 0, college: 0 },
+    runs: 1, ...over,
+  });
+  // The hand-rolled loop: B ← (B·√1.07 − 60,000·1.03^(i + ½))·√1.07.
+  const handRolled = () => {
+    const out: number[] = [];
+    let B = 1_500_000;
+    for (let i = 0; i < 30; i++) {
+      B = (B * Math.sqrt(1.07) - 60000 * Math.pow(1.03, i + 0.5)) * Math.sqrt(1.07);
+      out.push(B);
+    }
+    return out;
+  };
+
+  it('a year with no flows is unchanged: each run compounds its drawn returns exactly', () => {
+    const input = baseInput({ A: { ...baseInput().A, volatility: 0.15, investReturn: 0.07 }, runs: 25 });
+    const r = runForecastSim(input);
+    const ends: number[] = [];
+    for (let s = 0; s < 25; s++) {
+      const rand = mulberry32(runSeed(s));
+      let B = 100000;
+      for (let i = 0; i < 6; i++) B *= 1 + (0.07 + 0.15 * randn(rand));
+      ends.push(B);
+    }
+    ends.sort((a, b) => a - b);
+    expect(r.bands[5].p50).toBeCloseTo(ends[Math.floor(0.5 * 24)], 6);
+    expect(r.bands[5].p10).toBeCloseTo(ends[Math.floor(0.1 * 24)], 6);
+  });
+
+  it('a deterministic retiree equals a hand-rolled mid-year loop to the cent, in both tax branches', () => {
+    const want = handRolled();
+    const flat = runForecastSim(retiree());
+    // Bracket model: half of each taxable withdrawal is gain, all inside the 0% zone,
+    // so no tax is due and the path is the same.
+    const brackets = runForecastSim(retiree({ tax: { mode: 'brackets', filing: 'single', stateRate: 0, conversions: null } }));
+    want.forEach((B, i) => {
+      expect(flat.bands[i].p50).toBeCloseTo(B, 2);
+      expect(brackets.bands[i].p50).toBeCloseTo(B, 2);
+    });
+    expect(brackets.tax!.medianPath.every(y => y.fedTax === 0)).toBe(true);
+  });
+
+  it('the historical replay follows the same mid-year loop when history matches the plan', () => {
+    const data: HistoricalYear[] = Array.from({ length: 30 }, (_, k) => ({ year: 1950 + k, stocks: 0.07, bonds: 0.07, bills: 0, inflation: 0.03 }));
+    const r = runForecastSim(retiree({ returnModel: 'historical', historicalData: data }));
+    handRolled().forEach((B, i) => expect(r.bands[i].p50).toBeCloseTo(B, 2));
+  });
+
+  it('the sanity tester\'s case lands on its mid-year figures (65, $1.5M, $60k a year, 30 years, 10,000 runs)', () => {
+    // The tester's own mid-year variant (sanity fc-maths/s3-timing.mts) on the same
+    // seeds: 67.26% and a median end of $552,994 in today's dollars. The old timing
+    // gave 69.79% and $668,977.
+    const r = runForecastSim(retiree({ A: { ...retiree().A, volatility: 0.15 }, runs: 10000, exactSuccess: true }));
+    expect(r.successRate!).toBeCloseTo(0.6726, 3);
+    expect(r.bands[29].p50 / Math.pow(1.03, 30)).toBeCloseTo(552994, -1);
+  });
+});
+
+// --- Returns never below −100% (sanity round 2, maths F7) ----------------------
+describe('yearly returns are floored at a total loss', () => {
+  const highVol = (over: Partial<SimInput> = {}) => baseInput({
+    A: { ...baseInput().A, endAge: 69, investReturn: 0.07, volatility: 0.6 },
+    pools0: { taxable: 400000, pretax: 300000, roth: 200000, hsa: 50000, college: 0 },
+    runs: 2000, ...over,
+  });
+
+  it('no balance goes negative at 60% volatility, in either tax branch', () => {
+    for (const tax of [undefined, { mode: 'brackets', filing: 'single', stateRate: 0, conversions: null } as const]) {
+      const r = runForecastSim(highVol({ ...(tax ? { tax } : {}), A: { ...highVol().A, annualSpending: 20000 } }));
+      for (const b of r.bands) {
+        expect(b.invP10).toBeGreaterThanOrEqual(0);
+        expect(b.p10).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  it('a year worse than −100% leaves the account empty, not in debt that eats later money', () => {
+    // 100k, then a −150% year (a total loss is the worst case), then a 100k sale.
+    // Before: the account went to −50,000 and the sale only brought it back to 50,000.
+    const r = runForecastSim(baseInput({
+      A: { ...baseInput().A, endAge: 41 },
+      events: [{ type: 'oneTime', age: 41, amount: 100000, isSale: true }],
+      returnModel: 'historical',
+      historicalData: [{ year: 2000, stocks: -1.5, bonds: 0, bills: 0, inflation: 0 }, { year: 2001, stocks: 0, bonds: 0, bills: 0, inflation: 0 }],
+    }));
+    expect(r.bands[0].invP50).toBe(0);
+    expect(r.bands[1].invP50).toBeCloseTo(100000, 6);
+  });
+
+  it('a run wiped out by a total loss, with spending still to pay, counts as a failure', () => {
+    // One replayed year of −100% and spending to pay: everything is gone at mid-year.
+    const r = runForecastSim(baseInput({
+      A: { ...baseInput().A, endAge: 41, annualSpending: 10000 },
+      returnModel: 'historical',
+      historicalData: [{ year: 2000, stocks: -1.5, bonds: 0, bills: 0, inflation: 0 }, { year: 2001, stocks: 0.1, bonds: 0, bills: 0, inflation: 0 }],
+    }));
+    expect(r.successPct).toBe(0);
+    expect(r.historical!.starts[0].ranOutAge).toBe(40);
+    r.bands.forEach(b => expect(b.invP50).toBe(0));
+    // Monte Carlo at 60%: some runs are wiped out, and every one that is counts as failed.
+    const mc = runForecastSim(highVol({ A: { ...highVol().A, annualSpending: 30000 }, exactSuccess: true }));
+    expect(mc.successRate!).toBeLessThan(1);
+    expect(mc.paths).toBeUndefined();
+  });
+
+  it('uses at most MAX_VOLATILITY: a higher setting gives the same result as 60%', () => {
+    expect(MAX_VOLATILITY).toBe(0.6);
+    const at = (volatility: number) => runForecastSim(highVol({ A: { ...highVol().A, volatility, annualSpending: 30000 }, runs: 200 }));
+    expect(at(1.5)).toEqual(at(0.6));
+    expect(at(-0.2)).toEqual(at(0));
   });
 });

@@ -56,7 +56,8 @@ describe('TaxControls', () => {
 describe('TaxPicture', () => {
   it('deflates a replayed historical year by its own inflation and names the starting year', () => {
     // 10% replayed inflation vs a 2% plan; 100,000 wage, no raise. Age 50 (year 10):
-    // today's-dollar wages = 100,000 / 1.02^10 = 82,034.83 → "$82,035" (was $174,551).
+    // today's-dollar wages, priced at mid-year = 100,000 / 1.02^10.5 = 81,226.59 →
+    // "$81,227" (was $174,551 before the replay was restated to plan dollars).
     const sim = runForecastSim(input({
       currentAge0: 40, infl: 0.02,
       earners: [{ currentAge: 40, income: 100000, retireAge: 65, raisePct: 0, ssEnabled: false, ssClaimAge: 67, ssAnnual: 0, enabled: true }],
@@ -66,7 +67,7 @@ describe('TaxPicture', () => {
       historicalData: Array.from({ length: 30 }, (_, k) => ({ year: 1960 + k, stocks: 0, bonds: 0, bills: 0, inflation: 0.10 })),
     }));
     const t = render(sim, { infl: 0.02, currentAge0: 40, retireAge: 50 }); // retireAge picks the age-50 year
-    expect(t).toContain('wages $82,035');
+    expect(t).toContain('wages $81,227');
     expect(t).toContain('markets repeat what they did from 1960 onward');
     expect(t).toContain('not the replayed inflation');
   });
@@ -115,7 +116,8 @@ describe('TaxPicture', () => {
     // From 71 in 2026 at 3% inflation with 8M pre-tax: at 75 (2030) the RMD is
     // 8M × (1 − 1/26.5) × (1 − 1/25.5) / 24.6 ≈ 300,659 of MAGI — tier 4 of the 2032
     // premiums (over 212,000 × 1.03^5 = 245,767). Its surcharge, (460.60 + 88.30) × 12 ×
-    // 1.03^5 in 2032, is 6,586.80 × 1.03^5 / 1.03^6 = 6,394.95 in today's dollars.
+    // 1.03^5 in 2032, paid through that year (mid-year, 6.5 years out), is
+    // 6,586.80 × 1.03^5 / 1.03^6.5 = 6,301.13 in today's dollars.
     const sim = runForecastSim(input({
       currentAge0: 71, infl: 0.03,
       earners: [{ currentAge: 71, income: 0, retireAge: 65, raisePct: 0, ssEnabled: false, ssClaimAge: 67, ssAnnual: 0, enabled: true }],
@@ -123,7 +125,7 @@ describe('TaxPicture', () => {
       pools0: { taxable: 0, pretax: 8_000_000, roth: 0, hsa: 0, college: 0 },
     }));
     const t = render(sim, { infl: 0.03, currentAge0: 71, retireAge: 75 }); // picks the age-75 year
-    expect(t).toContain('2032 premiums · now +$6,395/yr each');
+    expect(t).toContain('2032 premiums · now +$6,301/yr each');
   });
 
   it('flags Single with two earners on the tax tile', () => {

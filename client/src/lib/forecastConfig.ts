@@ -3,6 +3,11 @@
 // stated run count can never drift from the actual one — change it once, here.
 export const MONTE_CARLO_RUNS = 400;
 
+// The largest yearly volatility (standard deviation of returns) the model will
+// use. A higher setting is treated as this one. 60% is also the most the
+// assistant may propose; the Forecast's volatility box clamps to the same value.
+export const MAX_VOLATILITY = 0.6;
+
 // --- The saved plan's inputs ---------------------------------------------------
 // The shapes and defaults of the Forecast inputs, persisted in the browser under
 // `mon.fcAssumptions` and `mon.fcEarners`. They live here rather than in the
@@ -15,7 +20,7 @@ export interface Earner {
   enabled: boolean;          // earner 0 is always on; this gates earner 1
   currentAge: number;        // earner 1's age (earner 0 uses Assumptions.currentAge)
   income: number;            // gross, today's $
-  raisePct: number;          // annual real raise (above inflation), e.g. 0.02 = +2%/yr
+  raisePct: number;          // yearly pay increase, e.g. 0.02 = +2%/yr (a plain increase, not on top of inflation)
   retireAge: number;
   // Employer match/profit-sharing, today's $/yr — added straight to the pre-tax
   // pool while this earner works (not their cash, not their deduction). The

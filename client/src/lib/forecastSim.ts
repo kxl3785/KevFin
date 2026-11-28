@@ -1,4 +1,4 @@
-import { MONTE_CARLO_RUNS } from './forecastConfig.ts';
+import { MONTE_CARLO_RUNS, MAX_VOLATILITY } from './forecastConfig.ts';
 import { amortizeYear } from './mortgage.ts';
 import { federalTax, irmaaTier, payrollTax, bracketTop, type TaxIncome, type TaxHousehold } from './taxCalc.ts';
 import { taxParamsFor, irmaaTiersFor, IRMAA_LOOKBACK_YEARS, type FilingStatus, type YearTaxParams, type IrmaaTier } from './taxTables.ts';
@@ -82,9 +82,23 @@ export function runSeed(s: number) {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
+// --- Within-year timing: the mid-year convention --------------------------------
+// Money that moves during a plan year (pay, contributions, spending, taxes,
+// withdrawals, one-off events, required withdrawals) is treated as moving at the
+// middle of it: balances grow half a year, the year's flows apply, then they grow
+// the other half. The two half-steps are each √(1 + r), so together they compound
+// to exactly the year's return r and a year with no flows is unchanged. A flow is
+// priced at the middle of its year too: `MID_YEAR` years past the year's start, so
+// year i's spending in today's dollars costs (1 + infl)^(i + ½) nominal, and pay
+// grows (1 + raise)^(i + ½). (The usual convention in planning tools; paying a
+// year's spending after a full year of growth, as this model used to, overstated
+// success by a couple of points.)
+export const MID_YEAR = 0.5;
+
 // One year's wage, employer-match and Social Security flows, shared by the forward
 // projection and the back-projection so they can't drift. `i` is the year offset from
-// today (negative in the past) and `f` the inflation factor for it.
+// today (negative in the past) and `f` the inflation factor for its middle (the
+// flows' price level, see MID_YEAR).
 //   - % income events compound on earner 0's base; $ events adjust earner 0's wage by a
 //     dollar amount that grows with earner 0's own raise (so a "−60k part time" stays
 //     proportional to the wage it adjusts). Earner 0's wage floors at 0.
@@ -110,7 +124,7 @@ function earnerFlowsAt(earners: SimEarner[], events: SimEvent[], age0: number, i
     // Income grows at its OWN raise rate, independent of inflation — for
     // fields without cost-of-living adjustments, wages can lag prices. (Spending
     // still inflates, so real take-home erodes unless the raise keeps up.)
-    const raise = Math.pow(1 + (e.raisePct ?? 0.02), i);
+    const raise = Math.pow(1 + (e.raisePct ?? 0.02), i + MID_YEAR); // mid-year pay (see MID_YEAR)
     totalBase += e.income * raise;
     if (eAge < e.retireAge) {
       const w = (idx === 0 ? Math.max(0, e.income * raise * pctMult + dollarRaises * raise) : e.income * raise) * wageScale;
@@ -230,7 +244,12 @@ export interface SimInput {
   seedOffset?: number;
   exactSuccess?: boolean;
   runs?: number;       // defaults to MONTE_CARLO_RUNS
-  yearNow?: number;    // defaults to the current calendar year (only labels the bands)
+  yearNow?: number;    // defaults to the current calendar year (labels the bands; sets birth years)
+  // The calendar year whose tax tables apply to plan year 0: the one in which most
+  // of the twelve months from today fall (planTaxYear in forecastDisplay.ts). A
+  // plan started on Nov 28, 2026 runs mostly through 2027, so it uses 2027's
+  // tables. Defaults to yearNow.
+  taxYearNow?: number;
   startAge?: number;   // first age plotted; < currentAge0 adds a modeled back-projection (see backcastHistory)
 }
 
@@ -266,9 +285,10 @@ export interface SimTaxSettings {
 }
 // One year of the bracket model on one simulated path (nominal dollars).
 export interface SimTaxYear {
+  // `year` is the tax year whose tables apply (SimInput.taxYearNow + the plan year).
   age: number; year: number; status: FilingStatus;
   // The price level this record's amounts are stated at (what turns them into
-  // today's dollars; see restateFlow). Always the plan's (1 + infl)^(age − currentAge0):
+  // today's dollars; see restateFlow). Always the plan's (1 + infl)^(age − currentAge0 + ½):
   // a replayed historical year is the plan's tax year scaled by that path's price
   // ratio (see makeYears), so its record is restated to plan dollars, where the
   // published tables (taxYearDetail) apply exactly.
@@ -328,9 +348,9 @@ export interface SimBand {
 // all inside the data). Plan year i earns year S + i's actual returns, mixed
 // through the glide path (equity share in S&P 500 total return, the rest in
 // 10-year Treasuries; with the glide path off, `historicalStockShare` in stocks),
-// and prices that year's flows with the actual inflation through the END of that
-// year, less one year of plan inflation (see makeYears), so real spending keeps
-// the Monte Carlo timing whatever the replayed inflation was. The tax tables follow
+// and prices that year's flows at that year's actual mid-year price level (see
+// makeYears), so real spending keeps the Monte Carlo timing whatever the replayed
+// inflation was. The tax tables follow
 // the same price level. Each path's balances are then restated at the PLAN's inflation, so its bands
 // deflate to today's dollars exactly as Monte Carlo bands do. If no starting year
 // fits, the Monte Carlo runs instead and `historical.fallback` is set; nothing
@@ -403,7 +423,11 @@ export function runForecastSim(input: SimInput): SimResult {
   const glidePath = input.glidePath ?? false;
   const RUNS = input.runs ?? MONTE_CARLO_RUNS;
   const yearNow = input.yearNow ?? new Date().getFullYear();
+  // Calendar year whose tax tables apply to plan year 0 (see SimInput.taxYearNow).
+  const taxYear0 = Number.isFinite(input.taxYearNow) ? Math.round(input.taxYearNow as number) : yearNow;
   const coast = input.coast ?? false;
+  // Volatility the model will use: never negative, never above MAX_VOLATILITY.
+  const vol = Math.min(MAX_VOLATILITY, Math.max(0, Number.isFinite(A.volatility) ? A.volatility : 0));
   const seedOffset = Number.isFinite(input.seedOffset) ? Math.floor(input.seedOffset as number) : 0;
 
   const years = Math.max(1, A.endAge - currentAge0 + 1);
@@ -464,10 +488,12 @@ export function runForecastSim(input: SimInput): SimResult {
         if (p.sellable) sellableEquity += eq; // only opted-in properties can cover shortfalls
         return r.endBalance;
       });
-      const carry = reIn.propertyTaxAnnual * Math.pow(1 + reIn.taxGrowth, i)
-        + reIn.insuranceAnnual * Math.pow(1 + reIn.insuranceGrowth, i)
-        + reIn.hoaAnnual * Math.pow(1 + reIn.hoaGrowth, i);
-      const rentalIncome = reIn.rentalIncomeAnnual * Math.pow(1 + reIn.rentalGrowth, i);
+      // Carrying costs and rent are paid through the year: priced at its middle.
+      const t = i + MID_YEAR;
+      const carry = reIn.propertyTaxAnnual * Math.pow(1 + reIn.taxGrowth, t)
+        + reIn.insuranceAnnual * Math.pow(1 + reIn.insuranceGrowth, t)
+        + reIn.hoaAnnual * Math.pow(1 + reIn.hoaGrowth, t);
+      const rentalIncome = reIn.rentalIncomeAnnual * Math.pow(1 + reIn.rentalGrowth, t);
       return { equity, sellableEquity, outflow: pAndI + carry, rentalIncome };
     });
   })() : null;
@@ -488,7 +514,8 @@ export function runForecastSim(input: SimInput): SimResult {
     .map((m, k) => ({ ...m, k })).sort((a, b) => a.rate - b.rate || a.k - b.k);
   const sleeveN = sleeve.length;
   const sleeveStart = Float64Array.from(sleeve, m => m.value);
-  const sleeveGrowth = Float64Array.from(sleeve, m => 1 + m.rate);
+  // Half a year's growth at each entry's own rate (mid-year convention, MID_YEAR).
+  const sleeveHalf = Float64Array.from(sleeve, m => Math.sqrt(Math.max(0, 1 + m.rate)));
   // One buffer reused by every run (runs are sequential), reset at each run's start,
   // so the Monte Carlo loop allocates nothing for it.
   const sleeveBal = new Float64Array(sleeveN);
@@ -502,21 +529,21 @@ export function runForecastSim(input: SimInput): SimResult {
   // --- Deterministic per-year flows (today's $ → nominal via inflation) ------
   // Income, contributions, taxes, spending and education are all deterministic;
   // only investment growth (and thus solvency) is random. Precompute once.
+  // Flows are priced at the middle of their year (MID_YEAR): f = (1 + infl)^(i + ½).
   // `hist` (historical backtest only): F[i] = the replayed years' cumulative
-  // inflation before plan year i. A year's flows are paid after its growth, and
-  // its end balance is deflated by F[i + 1], so a flow priced at f costs f / F[i + 1]
-  // in real terms. Monte Carlo prices at (1 + infl)^i and so charges
-  // 1 / (1 + infl) of a year's real spending; pricing a replayed year at
-  // F[i + 1] / (1 + infl) charges the same, whatever that year's actual inflation
-  // (pricing at F[i] made spending cheaper in exactly the high-inflation years).
-  // Equal to (1 + infl)^i when every replayed year had the plan's inflation.
-  // Wages are scaled by f / (1 + infl)^i so they keep the plan's buying-power path,
+  // inflation before plan year i. A replayed year's flows are priced at its own
+  // mid-year price level, √(F[i] · F[i + 1]). Then, as in Monte Carlo, a year with
+  // real return ρ turns real savings R into R(1 + ρ) − S·√(1 + ρ) for real spending
+  // S, whatever that year's actual inflation was (pricing at F[i] made spending
+  // cheaper in exactly the high-inflation years). Equal to (1 + infl)^(i + ½) when
+  // every replayed year had the plan's inflation.
+  // Wages are scaled by f / (1 + infl)^(i + ½) so they keep the plan's buying-power path,
   // college keeps its premium over general inflation, and the tax tables are scaled
   // by the same ratio (scaleTaxParams). Home values, carrying costs and fixed-rate
   // assets still follow the plan's own rates.
   const makeYears = (hist: { F: number[] } | null) => Array.from({ length: years }, (_, i) => {
-    const planF = Math.pow(1 + infl, i);
-    const f = hist ? hist.F[i + 1] / Math.max(1e-9, 1 + infl) : planF; // general inflation
+    const planF = Math.pow(1 + infl, i + MID_YEAR);
+    const f = hist ? Math.sqrt(hist.F[i] * hist.F[i + 1]) : planF; // general inflation, mid-year
     const k = hist && planF > 0 ? f / planF : 1; // this path's price level over the plan's
     const age0 = currentAge0 + i;
     const flows = hist
@@ -557,8 +584,8 @@ export function runForecastSim(input: SimInput): SimResult {
       if (gradOn && a >= A.gradStartAge && a < A.gradStartAge + A.gradYears) eduReal += A.gradCostPerYear * A.gradCoverage;
     }
     const collegeNom = hist
-      ? eduReal * f * Math.pow((1 + A.eduInflation) / Math.max(1e-9, 1 + infl), i)
-      : eduReal * Math.pow(1 + A.eduInflation, i);
+      ? eduReal * f * Math.pow((1 + A.eduInflation) / Math.max(1e-9, 1 + infl), i + MID_YEAR)
+      : eduReal * Math.pow(1 + A.eduInflation, i + MID_YEAR);
     // This year's planned flexible spending (nominal), ≤ the base spending line.
     const flexN = Math.min(Math.max(0, A.annualSpending * spendingAdjust - kidDrop(i)), flexBase) * f;
 
@@ -580,7 +607,7 @@ export function runForecastSim(input: SimInput): SimResult {
     // depends only on wages, so it is taken here.
     let bx: BracketYear | null = null;
     if (taxIn) {
-      const year = yearNow + i;
+      const year = taxYear0 + i;
       const tp = scaleTaxParams(taxParamsFor(year, taxIn.filing, infl), k);
       // Household members (earner 0 always, earner 1 when enabled) and their ages this year.
       const ages = earners.filter((e, idx) => idx === 0 || e.enabled).map(e => e.currentAge + i);
@@ -607,13 +634,14 @@ export function runForecastSim(input: SimInput): SimResult {
         penaltyRate: age0 < 60 ? 0.10 : 0,
       };
     }
-    // A required withdrawal divides LAST year-end's balance, which sits one year of
-    // inflation behind this year's prices. Monte Carlo: that year is the plan's, so
-    // the factor is 1. Replayed history: the year's actual inflation differs from the
-    // plan's, so last year-end's balance is restated by the ratio, keeping the real
+    // A required withdrawal divides LAST year-end's balance, which sits half a year
+    // of inflation behind this year's (mid-year) prices. Monte Carlo: that half year
+    // is the plan's, so the factor is 1. Replayed history: the half year's actual
+    // inflation differs from the plan's, so last year-end's balance is restated by
+    // the ratio (the square root of the full year's ratio), keeping the real
     // withdrawal (and its real tax) independent of the replayed inflation, the same
     // rule the flows and tax tables follow above.
-    const rmdScale = hist ? hist.F[i + 1] / Math.max(1e-9, hist.F[i] * (1 + infl)) : 1;
+    const rmdScale = hist ? Math.sqrt(hist.F[i + 1] / Math.max(1e-9, hist.F[i] * (1 + infl))) : 1;
     return { bx, f, age0, net, anyWorking, rmdScale, pretaxAdd: preN, employerAdd: employerN, rothAdd: rothN, hsaAdd: hsaN, c529Add: c529N, taxableAdd: taxN, collegeNom, oneTimeN, windfallN, grossN, ssN, spendN, livingN, flexN, housingOutflow, housingIncome };
   });
   const yr = makeYears(null);
@@ -660,12 +688,17 @@ export function runForecastSim(input: SimInput): SimResult {
     let ranOutAge: number | null = null, minFactor = 1, lowestSpendReal: number | null = null, endInv = 0, endNW = 0;
     for (let i = 0; i < years; i++) {
       const d = yrs[i];
-      const g = 1 + nextReturn(d.age0);
+      // The year's growth factor. A yearly return never goes below −100%: losing
+      // everything is the worst case, so no balance can turn negative from growth.
+      const g = Math.max(0, 1 + nextReturn(d.age0));
+      // Mid-year convention (MID_YEAR): half the year's growth before the flows,
+      // half after. √g · √g = g, so a year with no flows is unchanged.
+      const h = Math.sqrt(g);
       // The pre-tax balance at the end of last year, before this year's growth:
       // what a required withdrawal divides (see rmdFactor).
       const pretaxPrevEnd = pretax;
-      taxable *= g; pretax *= g; roth *= g; hsa *= g; c529 *= g;
-      for (let j = 0; j < sleeveN; j++) sleeveBal[j] *= sleeveGrowth[j];
+      taxable *= h; pretax *= h; roth *= h; hsa *= h; c529 *= h;
+      for (let j = 0; j < sleeveN; j++) sleeveBal[j] *= sleeveHalf[j];
       let reEquity: number;
       if (reYears) reEquity = Math.max(0, reYears[i].equity - tappedCum);
       else { re *= (1 + A.realEstateGrowth); reEquity = re; }
@@ -688,7 +721,7 @@ export function runForecastSim(input: SimInput): SimResult {
         }
         if (solvent) {
           if (d.flexN > 0) minFactor = Math.min(minFactor, spend / d.flexN);
-          const real = spend / d.f; // flows are priced at the start of the year
+          const real = spend / d.f; // flows are priced at the middle of the year
           lowestSpendReal = lowestSpendReal == null ? real : Math.min(lowestSpendReal, real);
         }
       }
@@ -849,9 +882,10 @@ export function runForecastSim(input: SimInput): SimResult {
         const fin = owe(inc, pretaxDrawn);
         const k = bxy.k;
         magiHist[i] = fin.magi / k;
-        // Flows are priced at the start of the year (f = (1+infl)^i, or F[i+1]/(1+infl)
-        // in the backtest, whose nominal sum is restated at the plan's inflation).
-        lifeN += toPlan ? fin.fed * Math.pow(1 + infl, i) / d.f : fin.fed;
+        // Flows are priced at the middle of the year (f = (1+infl)^(i+½), or
+        // √(F[i]·F[i+1]) in the backtest, whose nominal sum is restated at the
+        // plan's inflation).
+        lifeN += toPlan ? fin.fed * bxy.planF / d.f : fin.fed;
         lifeR += fin.fed / d.f;
         // Stored in plan dollars (÷ k; exact no-op in Monte Carlo), see SimTaxYear.priceLevel.
         recs.push({
@@ -861,6 +895,10 @@ export function runForecastSim(input: SimInput): SimResult {
           fedTax: fin.fed / k, stateTax: fin.state / k, payroll: bxy.payroll / k, penalty: fin.pen / k, irmaaCost: irmaaCost / k, magi: fin.magi / k,
         });
       }
+
+      // Second half of the year's growth, on what is left after the flows.
+      taxable *= h; pretax *= h; roth *= h; hsa *= h; c529 *= h;
+      for (let j = 0; j < sleeveN; j++) sleeveBal[j] *= sleeveHalf[j];
 
       // Manual sleeve: what is left in its assets less its liabilities. Added raw:
       // a net-liability position legitimately drags net worth negative.
@@ -936,7 +974,7 @@ export function runForecastSim(input: SimInput): SimResult {
       // Glide path (when off, eq = 1 → mean = investReturn, vol = volatility).
       const nextReturn = (age0: number) => {
         const eq = equityFracAt(age0);
-        return (bondReturn + eq * (A.investReturn - bondReturn)) + (eq * A.volatility) * randn(rand);
+        return (bondReturn + eq * (A.investReturn - bondReturn)) + (eq * vol) * randn(rand);
       };
       collect(runPath(yr, nextReturn, k => Math.pow(1 + infl, k + 1), null));
     }
@@ -987,17 +1025,18 @@ export function runForecastSim(input: SimInput): SimResult {
 // A band labeled age X holds the balance at the END of the year spent at age X
 // (after that year's growth and flows). That is `X − currentAge0 + 1` years from
 // today; today's own balances are the end of age currentAge0 − 1 (0 years out).
-// Flows (income / spending) are the year's cash flows, priced at the START of the
-// year (inflation factor (1+infl)^(X − currentAge0)), so they sit one year less out.
+// Flows (income / spending) are the year's cash flows, priced at the MIDDLE of the
+// year (inflation factor (1+infl)^(X − currentAge0 + ½), see MID_YEAR), so they sit
+// half a year less out.
 export const balanceYearsOut = (bandAge: number, currentAge0: number) => bandAge - currentAge0 + 1;
-export const flowYearsOut = (bandAge: number, currentAge0: number) => bandAge - currentAge0;
+export const flowYearsOut = (bandAge: number, currentAge0: number) => bandAge - currentAge0 + MID_YEAR;
 
 // Deflate a nominal value `yearsOut` years from today back to today's purchasing
 // power at `infl` inflation. Pair with balanceYearsOut / flowYearsOut.
 export const deflateReal = (v: number, yearsOut: number, infl: number) => v / Math.pow(1 + infl, yearsOut);
 
 // A flow priced at a simulated path's own price level (e.g. SimTaxYear.priceLevel,
-// `yearsOut` years from today, start of year) in the page's units: today's dollars
+// `yearsOut` years from today, mid-year) in the page's units: today's dollars
 // divide by that price level; future dollars are restated at the PLAN's inflation
 // (× (1 + infl)^yearsOut / priceLevel), the basis the bands use. In Monte Carlo the
 // price level IS (1 + infl)^yearsOut, so this equals deflateReal (today's dollars)
@@ -1047,6 +1086,7 @@ export function backcastHistory(input: SimInput, startAge: number): SimBand[] {
   const manual = input.manualAssets ?? [];
   const reIn = input.realEstate;
   const r = A.investReturn;
+  const h = Math.sqrt(Math.max(1e-9, 1 + r)); // half a year's growth
 
   const recurringAt = (age0: number) => events.filter(e => e.type === 'recurring' && age0 >= e.age && age0 <= (e.untilAge ?? A.endAge)).reduce((t, e) => t + e.amount, 0);
   const repeatAt = (age0: number) => events.filter(e => repeatHitsAt(e, age0, A.endAge)).reduce((t, e) => t + e.amount, 0);
@@ -1059,7 +1099,8 @@ export function backcastHistory(input: SimInput, startAge: number): SimBand[] {
   // forward flow's terms, evaluated at a negative year offset.
   const flowAt = (age0: number) => {
     const i = age0 - currentAge0; // negative in the past
-    const f = Math.pow(1 + infl, i);
+    const f = Math.pow(1 + infl, i + MID_YEAR); // mid-year prices, as forward
+    const t = i + MID_YEAR;
     const { grossN, ssN, employerN, anyWorking, contribShare } = earnerFlowsAt(earners, events, age0, i, f);
     const cf = f * contribShare;
     let preN = contribByBucket.pretax * cf, hsaN = contribByBucket.hsa * cf;
@@ -1072,11 +1113,11 @@ export function backcastHistory(input: SimInput, startAge: number): SimBand[] {
     // carrying costs scale back at their growth rates.
     const housingOutflow = reIn
       ? reIn.properties.reduce((t, p) => t + p.monthlyPI * 12, 0)
-        + reIn.propertyTaxAnnual * Math.pow(1 + reIn.taxGrowth, i)
-        + reIn.insuranceAnnual * Math.pow(1 + reIn.insuranceGrowth, i)
-        + reIn.hoaAnnual * Math.pow(1 + reIn.hoaGrowth, i)
+        + reIn.propertyTaxAnnual * Math.pow(1 + reIn.taxGrowth, t)
+        + reIn.insuranceAnnual * Math.pow(1 + reIn.insuranceGrowth, t)
+        + reIn.hoaAnnual * Math.pow(1 + reIn.hoaGrowth, t)
       : 0;
-    const housingIncome = reIn ? reIn.rentalIncomeAnnual * Math.pow(1 + reIn.rentalGrowth, i) : 0;
+    const housingIncome = reIn ? reIn.rentalIncomeAnnual * Math.pow(1 + reIn.rentalGrowth, t) : 0;
     // The employer match entered investable without being cash income, so it
     // counts toward `saved` (what the year added to the pools) but is left out
     // of the displayed income line, mirroring the forward model.
@@ -1103,9 +1144,10 @@ export function backcastHistory(input: SimInput, startAge: number): SimBand[] {
       re: Math.round(reEquity),
       income: Math.round(f.income), spending: Math.round(f.spending),
     });
-    // The age0 year grew investments by r and added its savings; reverse both
-    // to get the balance at its start (= the next older point's end-of-year).
-    inv = (inv - f.saved) / (1 + r);
+    // The age0 year grew investments by r, half before and half after adding its
+    // savings at mid-year (MID_YEAR, as forward); reverse both to get the balance
+    // at its start (= the next older point's end-of-year).
+    inv = (inv / h - f.saved) / h;
   }
   return out.reverse(); // oldest → newest
 }
