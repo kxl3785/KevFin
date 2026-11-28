@@ -3,9 +3,10 @@ import { useApi } from '../hooks/useApi.ts';
 import { usePersistentState } from '../hooks/usePersistentState.ts';
 import CategoryPicker, { type PickerGroup } from './CategoryPicker.tsx';
 import InfoTip from './allocation/InfoTip.tsx';
-import { fmtMoney, fmtDate } from '../lib/format.ts';
+import { fmtMoney } from '../lib/format.ts';
+import { fmtTxnAmount, fmtTxnDate } from '../lib/budgetUi.ts';
 import {
-  ruleStatus, ruleTypeTag, CONDITION_LABEL, filterRules, filterAuto, categoryOptions, maskMoney, plural, PRECEDENCE_LINE, SHADOWED_TEXT,
+  ruleStatus, ruleTypeTag, CONDITION_LABEL, filterRules, filterAuto, categoryOptions, maskMoney, plural, PRECEDENCE_LINE, SHADOWED_TEXT, MASK,
   KIND_FILTERS, SORT_OPTIONS, DEFAULT_RULES_VIEW, filterByKind, sortRules, needsAttention, isAttention, groupByCategory, normalizeRulesView,
   type RulesReviewData, type RuleReview, type RuleCondition, type AutoMerchant, type SignRuleReview, type RuleKindFilter, type RuleSort, type RulesView,
 } from '../lib/rulesReview.ts';
@@ -21,8 +22,8 @@ import {
 
 const AUTO_PREVIEW = 50;
 
-const card: React.CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '14px 16px', marginTop: 12 };
-const heading: React.CSSProperties = { fontSize: 14, fontWeight: 600, margin: 0 };
+// Each list sits in the page's one card shell (.db-card, whose h2 is the card title).
+const card: React.CSSProperties = { marginTop: 12 };
 const muted: React.CSSProperties = { color: 'var(--muted)', fontSize: 12 };
 const rowLine: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 12px', padding: '8px 0' };
 const listReset: React.CSSProperties = { listStyle: 'none', margin: 0, padding: 0 };
@@ -143,7 +144,7 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
   if (loading && !data) return <div style={{ ...muted, padding: '24px 0' }} role="status">Loading rules…</div>;
   if (error && !data) {
     return (
-      <div style={{ ...card, color: 'var(--red)', fontSize: 13 }} role="alert">
+      <div className="db-card" style={{ ...card, color: 'var(--red)', fontSize: 13 }} role="alert">
         Could not load rules ({error}).{' '}
         <button className="btn-ghost btn-sm" onClick={() => refetch()}>Retry</button>
       </div>
@@ -155,7 +156,9 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
   const narrowed = searching || kind !== 'all' || attentionShown;
   const tabs: { key: Tab; label: string; count: number; of: number }[] = [
     { key: 'rules', label: 'Your rules', count: searched.length, of: data.rules.length },
-    { key: 'suggestions', label: 'Suggestions', count: autoAll.length, of: data.auto.length },
+    // Merchants the built-in categorizer handles with no rule of their own: not
+    // uncertain (those go to Quick review), just not pinned yet.
+    { key: 'suggestions', label: 'Auto-categorized', count: autoAll.length, of: data.auto.length },
     ...(data.signRules.length ? [{ key: 'sign' as Tab, label: 'Sign reversals', count: data.signRules.length, of: data.signRules.length }] : []),
   ];
   const activeTab: Tab = tabs.some(t => t.key === tab) ? tab : 'rules';
@@ -199,12 +202,12 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
         </div>
       )}
 
-      {/* Search + category: apply to every list */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-        <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search merchants or rules…"
-          aria-label="Search rules" style={{ flex: '1 1 200px', width: 'auto', minWidth: 0 }} />
-        <select value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter by category"
-          style={{ flex: '0 1 200px', minWidth: 0, fontSize: 14, padding: '8px 12px' }}>
+      {/* Search + category: apply to every list. The page's one search box and
+          filter-chip style (as on Transactions and Recurring). */}
+      <div className="bud-filters" style={{ marginTop: 12, marginBottom: 0 }}>
+        <input type="search" className={`bud-fchip bud-search${query.trim() ? ' on' : ''}`} value={query} onChange={e => setQuery(e.target.value)} placeholder="Search…"
+          aria-label="Search merchants or rules" />
+        <select className={`bud-fchip${category ? ' on' : ''}`} value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter by category">
           <option value="">All categories</option>
           {catOptions.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
@@ -216,7 +219,7 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
           {tabs.map(t => (
             <button key={t.key} id={`rules-tab-${t.key}`} role="tab" type="button" aria-selected={activeTab === t.key}
               aria-controls={`rules-panel-${t.key}`} tabIndex={activeTab === t.key ? 0 : -1}
-              className={`seg-btn${activeTab === t.key ? ' active' : ''}`} onClick={() => setTab(t.key)} style={{ minHeight: 30 }}>
+              className={`seg-btn${activeTab === t.key ? ' active' : ''}`} onClick={() => setTab(t.key)}>
               {t.label} <span style={{ opacity: 0.75 }}>{searching && t.count !== t.of ? `${t.count} of ${t.of}` : t.count}</span>
             </button>
           ))}
@@ -230,7 +233,7 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
       </div>
 
       {activeTab === 'rules' && (
-        <section id="rules-panel-rules" role="tabpanel" aria-labelledby="rules-tab-rules" style={card}>
+        <section id="rules-panel-rules" role="tabpanel" aria-labelledby="rules-tab-rules" className="db-card" style={card}>
           {/* Rules that decide nothing: a clean-up queue */}
           {attentionCount > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', padding: '10px 12px', marginBottom: 12, borderRadius: 8, border: `1px solid ${attentionShown ? 'var(--accent)' : 'var(--amber)'}`, background: attentionShown ? 'var(--accent-dim)' : 'transparent' }}>
@@ -258,7 +261,7 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
             <div className="seg scroll-row" role="group" aria-label="Rule type" style={{ flexWrap: 'wrap', maxWidth: '100%' }}>
               {KIND_FILTERS.map(k => (
                 <button key={k.key} type="button" aria-pressed={kind === k.key} className={`seg-btn${kind === k.key ? ' active' : ''}`}
-                  onClick={() => setKind(k.key)} style={{ minHeight: 28 }}>
+                  onClick={() => setKind(k.key)}>
                   {k.label} <span style={{ opacity: 0.75 }}>{kindCounts[k.key]}</span>
                 </button>
               ))}
@@ -322,14 +325,14 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
 
           {visible.length === 0 ? (
             <p style={{ ...muted, padding: '12px 0 4px', fontSize: 13 }}>
-              {data.rules.length === 0 ? 'No rules yet — categorize a transaction to create one.' : 'No rules match these filters.'}
+              {data.rules.length === 0 ? 'No rules yet. Categorize a transaction to create one.' : 'No rules match these filters.'}
               {/* With no rules of their own yet, point at the suggestions beside them. */}
               {data.rules.length === 0 && data.auto.length > 0 && (
                 <>
-                  {' '}Or start from the {data.auto.length} the app has already worked out.
+                  {' '}Or start from the {plural(data.auto.length, 'merchant')} the app already categorizes on its own.
                   <span style={{ display: 'block', marginTop: 10 }}>
                     <button className="btn-primary btn-sm" onClick={() => { setTab('suggestions'); document.getElementById('rules-tab-suggestions')?.focus(); }}>
-                      Review {data.auto.length} suggestion{data.auto.length === 1 ? '' : 's'}
+                      See {data.auto.length} auto-categorized merchant{data.auto.length === 1 ? '' : 's'}
                     </button>
                   </span>
                 </>
@@ -368,8 +371,8 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
       )}
 
       {activeTab === 'suggestions' && (
-        <section id="rules-panel-suggestions" role="tabpanel" aria-labelledby="rules-tab-suggestions" style={card}>
-          <h3 style={heading}>Auto-categorized merchants</h3>
+        <section id="rules-panel-suggestions" role="tabpanel" aria-labelledby="rules-tab-suggestions" className="db-card" style={card}>
+          <h2>Auto-categorized merchants</h2>
           <p style={{ ...muted, margin: '4px 0 0' }}>Guessed by the built-in categorizer, busiest first. Confirm a guess to pin it as a rule, or change it.</p>
           {autoAll.length === 0 ? (
             <p style={{ ...muted, padding: '12px 0 4px', fontSize: 13 }}>
@@ -381,7 +384,7 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
                 <li key={a.merchant} style={{ ...rowLine, borderTop: i ? '1px solid var(--border)' : 'none' }}>
                   <span style={{ flex: '1 1 160px', minWidth: 0, fontSize: 13, overflowWrap: 'anywhere' }}>{a.payee}</span>
                   <span style={{ fontSize: 13 }}><span aria-hidden="true" style={{ color: 'var(--muted)' }}>→ </span>{a.category}</span>
-                  <span style={muted}>{plural(a.count, 'transaction')} · {money(a.total)} · last {fmtDate(a.lastDate)}</span>
+                  <span style={muted}>{plural(a.count, 'transaction')} · {money(a.total)} · last {fmtTxnDate(a.lastDate)}</span>
                   <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <button className="btn-ghost btn-sm" style={{ whiteSpace: 'nowrap' }} disabled={busy === `auto-${a.merchant}`}
                       aria-label={`Confirm ${a.payee} as ${a.category}`} onClick={() => pinMerchant(a, a.category)}>Confirm</button>
@@ -401,8 +404,8 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
       )}
 
       {activeTab === 'sign' && (
-        <section id="rules-panel-sign" role="tabpanel" aria-labelledby="rules-tab-sign" style={card}>
-          <h3 style={heading}>Sign reversals</h3>
+        <section id="rules-panel-sign" role="tabpanel" aria-labelledby="rules-tab-sign" className="db-card" style={card}>
+          <h2>Sign reversals</h2>
           <p style={{ ...muted, margin: '4px 0 0' }}>Merchants whose amounts are flipped (money in shown as money out, or the reverse).</p>
           <ul style={listReset}>
             {data.signRules.map((s: SignRuleReview, i) => (
@@ -481,7 +484,7 @@ function RuleItem({ rule: r, first, open, confirming, busy, money, cats, groups,
           </div>
           <div className="rule-stats" style={{ fontSize: 12 }}>
             <div style={cell26}>{r.matched ? `${plural(r.matched, 'transaction')} · ${money(r.total)}` : 'No transactions'}</div>
-            {r.lastMatched && <div style={{ ...muted, marginTop: -2, whiteSpace: 'nowrap' }}>last {fmtDate(r.lastMatched)}</div>}
+            {r.lastMatched && <div style={{ ...muted, marginTop: -2, whiteSpace: 'nowrap' }}>last {fmtTxnDate(r.lastMatched)}</div>}
           </div>
           <div style={cell26}>
             <button className="btn-ghost btn-sm" onClick={onAskDelete} disabled={busy || confirming} aria-label={`Delete rule: ${r.description}`} title="Delete rule"
@@ -506,10 +509,10 @@ function RuleItem({ rule: r, first, open, confirming, busy, money, cats, groups,
             <ul style={listReset}>
               {r.samples.map((s, i) => (
                 <li key={i} style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', padding: '3px 0' }}>
-                  <span style={{ ...muted, minWidth: 84 }}>{fmtDate(s.date)}</span>
+                  <span style={{ ...muted, width: 84, flexShrink: 0 }}>{fmtTxnDate(s.date)}</span>
                   <span style={{ flex: '1 1 140px', minWidth: 0, overflowWrap: 'anywhere' }}>{s.payee}</span>
                   <span style={muted}>{s.account}</span>
-                  <span style={{ color: s.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{money(s.amount, true)}</span>
+                  <span style={{ color: s.amount > 0 ? 'var(--green)' : 'var(--text)', whiteSpace: 'nowrap' }}>{money(1) === MASK ? MASK : fmtTxnAmount(s.amount)}</span>
                 </li>
               ))}
             </ul>
@@ -517,7 +520,7 @@ function RuleItem({ rule: r, first, open, confirming, busy, money, cats, groups,
           {r.matched > 0 && r.shadowed > 0 && (
             <p style={{ ...muted, marginTop: 4 }}>Also matches {plural(r.shadowed, 'transaction')} that a higher-priority rule decides.</p>
           )}
-          <p style={{ ...muted, marginTop: 4 }}>Created {fmtDate(r.createdAt.slice(0, 10))}</p>
+          <p style={{ ...muted, marginTop: 4 }}>Created {fmtTxnDate(r.createdAt.slice(0, 10))}</p>
         </div>
       )}
     </li>

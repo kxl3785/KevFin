@@ -14,8 +14,8 @@ const blankRow = (name: string): CatRow => ({ category: name, spent: 0, count: 0
 // The Overview's Categories card. The month's top categories by spend (minus any
 // the user hid, plus any they added) split into two groups:
 //   Flexible spending — read against a budget: what's left, a pace tick mid-month.
-//   Bills             — categories fed mostly by recurring charges (see the
-//                       server's util/bills.ts), read as paid / due.
+//   Recurring         — categories fed mostly by recurring charges (the
+//                       server's "bills", util/bills.ts), read as paid / due.
 // The mortgage stays as a greyed reference row at the end, never counted, never
 // hideable and never offered under "Add category" (see categoryGroups).
 const CategoryList = forwardRef<HTMLDivElement, {
@@ -99,8 +99,8 @@ const CategoryList = forwardRef<HTMLDivElement, {
       {billRows.length > 0 && (
         <>
           <div className="bud-group-head" title={data.bills?.rule} style={{ marginTop: flexible.length ? 12 : 0 }}>
-            <span>Bills <span aria-label={data.bills?.rule} style={{ cursor: 'help' }}>ⓘ</span></span>
-            <span>{money(billSpent)} of ~{money(billExpected)} · {paidCount} of {billRows.length} paid</span>
+            <span>Recurring <span aria-label={data.bills?.rule} style={{ cursor: 'help' }}>ⓘ</span></span>
+            <span>{money(billSpent)} of ~{money(billExpected)} expected · {paidCount} of {billRows.length} paid</span>
           </div>
           {billRows.map(c => row(c, bills.get(c.category)))}
         </>
@@ -116,13 +116,13 @@ const CategoryList = forwardRef<HTMLDivElement, {
         <p className="bud-hidden-note">
           {g.hidden.names.length} hidden categor{g.hidden.names.length === 1 ? 'y' : 'ies'} · {money(g.hidden.spent)} not shown
           {' '}({g.hidden.names.join(', ')})
-          {' '}<button type="button" className="bud-link" onClick={showHidden}>Show {g.hidden.names.length === 1 ? 'it' : 'them'}</button>
+          {' '}<button type="button" className="link-btn" onClick={showHidden}>Show {g.hidden.names.length === 1 ? 'it' : 'them'}</button>
         </p>
       )}
 
       <div className="bud-cat-foot">
         {g.ranked > TOP_N && <span>Top {TOP_N} of {g.ranked} other categories by spend{g.rest.spent > 0.005 ? ` · ${money(g.rest.spent)} in the rest` : ''}.</span>}
-        <button type="button" className="bud-link" onClick={onManage}>⚙ Manage categories</button>
+        <button type="button" className="link-btn" onClick={onManage}>⚙ Manage categories</button>
       </div>
       {/* Insert a category to budget (hidden ones, or any with no spend yet). */}
       {insertable.length > 0 && (
@@ -186,7 +186,7 @@ function CategoryRow({ cat, bill, expected, open, onToggle, txns, cats, groups, 
       <div {...rowProps(onToggle)} aria-expanded={open} style={{ cursor: 'pointer' }} title={billTitle || undefined}>
         <div className="bud-cat-line">
           <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            <span style={{ display: 'inline-block', width: 12, opacity: 0.6 }}>{open ? '▾' : '▸'}</span>
+            <span aria-hidden="true" style={{ display: 'inline-block', width: 14, fontSize: 12, opacity: 0.6 }}>{open ? '▾' : '▸'}</span>
             {cat.category} <span style={{ color: 'var(--muted)', fontSize: 11 }}>({cat.count})</span>
             {isAnnual && <span className="bud-tag" style={{ color: 'var(--accent)', borderColor: 'var(--accent)' }}>annual</span>}
             {excluded && <span className="bud-tag">not in spending</span>}
@@ -205,8 +205,7 @@ function CategoryRow({ cat, bill, expected, open, onToggle, txns, cats, groups, 
               : <><b style={{ color: left.state === 'near' ? 'var(--amber)' : undefined }}>{money(left.left)} left</b> <small>of {money(cat.target)}{isAnnual ? '/yr' : ''}</small></>}
             </span>
             {onHide && (
-              <button type="button" onClick={e => { e.stopPropagation(); onHide(); }} title="Hide from budget list" aria-label={`Hide ${cat.category} from the budget list`} className="cat-hide"
-                style={{ background: 'transparent', cursor: 'pointer', fontSize: 12, lineHeight: 1, padding: '0 2px', marginLeft: 6 }}>🚫</button>
+              <button type="button" onClick={e => { e.stopPropagation(); onHide(); }} title="Hide from budget list" aria-label={`Hide ${cat.category} from the budget list`} className="cat-hide">🚫</button>
             )}
           </span>
         </div>
@@ -233,14 +232,14 @@ function CategoryRow({ cat, bill, expected, open, onToggle, txns, cats, groups, 
                 <option value="monthly">/ month</option>
                 <option value="annual">/ year</option>
               </select>
-              <button className="btn-primary" style={{ fontSize: 11, padding: '3px 8px' }}
+              <button className="btn-primary btn-sm"
                 onClick={commitTarget}>Save</button>
               {targetErr && <span id={`bud-err-${cat.category}`} role="alert" style={{ color: 'var(--red)', flexBasis: '100%' }}>Enter an amount, like 300, $1,250 or 1.5k.</span>}
             </div>
           )}
           {bill && (
             <p style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>
-              Counted as a bill: recurring charges here come to ~{money(bill.recurringMonthly)} a month
+              Counted as recurring: its regular charges come to ~{money(bill.recurringMonthly)} a month
               {bill.typicalMonthly > 0 ? `, of a typical ${money(bill.typicalMonthly)}` : ''}. {billTitle}.
             </p>
           )}
@@ -259,14 +258,14 @@ function CategoryRow({ cat, bill, expected, open, onToggle, txns, cats, groups, 
             <div key={t.id} {...rowProps(() => openTxnDetail(txnToDetail(t)))} title="Click for details" aria-label={txnRowLabel(t, moneyCents)} className="bud-sub-row">
               <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{fmtTxnDate(t.date)}</span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }} title={t.account}>
-                <MerchantIcon merchant={t.merchant} label={t.payee} size={20} />
+                <MerchantIcon merchant={t.merchant} label={t.payee} size={24} />
                 <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.payee}</span>
               </span>
               <span onClick={stop} style={{ minWidth: 0 }}>
                 <CategoryPicker chip value={needsCategory(t) ? '' : t.category} options={cats} groups={groups} suggested={t.suggested} applyHint={`Applies to every ${t.payee} transaction`}
                   onChange={c => onRecategorize(t.merchant, c, { payee: t.payee, description: t.description, amount: t.amount })} onCreate={n => onCreateCategory(t.merchant, n, { payee: t.payee, description: t.description, amount: t.amount })} />
               </span>
-              <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{moneyCents(t.amount)}</span>
+              <span style={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{moneyCents(t.amount)}</span>
             </div>
           ))}
         </div>
