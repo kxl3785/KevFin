@@ -33,7 +33,8 @@ interface Txn {
   amountEdited?: boolean;
 }
 
-// Income (green, up) vs spending (red, down) per month, with a net cash-flow line
+// Income (green, up) vs spending (the Budget page's spending-series colour,
+// --spend, down: red is kept for losses and over-budget) per month, with a net cash-flow line
 // threading through, a divider at each year boundary, and a faded, dashed-outline
 // forecast for next month derived from the trailing averages. The in-progress month
 // is hatched and labelled "(to date)" so a partial month doesn't read as a complete
@@ -42,7 +43,7 @@ interface Txn {
 // tooltip and the month's list show the mortgage as its own figure. On the
 // Budget page the selected month IS the page's month picker: `month` comes in
 // from the header and clicking a bar sets it (via onSelectMonth).
-const GREEN = 'var(--green)', RED = 'var(--red)', NET = 'var(--text)', MUTED = 'var(--muted)';
+const GREEN = 'var(--green)', SPEND = 'var(--spend)', NET = 'var(--text)', MUTED = 'var(--muted)';
 const WINDOW = 10;        // historical months shown at once
 const STEP = 6;           // months paged per arrow click
 
@@ -144,7 +145,7 @@ export default function CashFlowTrend({ privacy, version = 0, cats, groups, onRe
         {/* May shrink so the items wrap: fixed-width, it pushed the page sideways on a phone. */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px 14px', fontSize: 11, color: 'var(--muted)', flex: '0 1 auto', minWidth: 0, flexWrap: 'wrap' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 2, background: GREEN }} /> Income</span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 2, background: RED }} /> Spent</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 2, background: SPEND }} /> Spent</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 14, height: 2, background: NET }} /> Net, after mortgage</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 2, border: `1px dashed ${MUTED}`, background: `repeating-linear-gradient(45deg, color-mix(in srgb, ${MUTED} 40%, transparent) 0 2px, transparent 2px 5px)` }} /> Month to date</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 2, border: `1px dashed ${MUTED}`, background: `color-mix(in srgb, ${MUTED} 20%, transparent)` }} /> Forecast</span>
@@ -173,7 +174,7 @@ export default function CashFlowTrend({ privacy, version = 0, cats, groups, onRe
                 onClick={s => { const ym = s?.activeLabel as string | undefined; if (ym && ym !== view.forecastMonth) setSelMonth(ym); }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                 <defs>
-                  {[['g', GREEN], ['r', RED]].map(([k, c]) => (
+                  {[['g', GREEN], ['s', SPEND]].map(([k, c]) => (
                     <pattern key={k} id={`cf-hatch-${k}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                       <rect width="6" height="6" fill={c} fillOpacity={0.12} />
                       <line x1="0" y1="0" x2="0" y2="6" stroke={c} strokeWidth="2.5" strokeOpacity={0.55} />
@@ -223,14 +224,14 @@ export default function CashFlowTrend({ privacy, version = 0, cats, groups, onRe
                     ? <Cell key={String(r.month)} fill="url(#cf-hatch-g)" stroke={GREEN} strokeDasharray="4 3" strokeOpacity={r.month === effMonth ? 1 : 0.6} />
                     : <Cell key={String(r.month)} fillOpacity={r.month === effMonth ? 0.9 : 0.4} />)}
                 </Bar>
-                <Bar dataKey="spending" stackId="a" fill={RED} radius={[0, 0, 3, 3]} maxBarSize={46} isAnimationActive={false}>
+                <Bar dataKey="spending" stackId="a" fill={SPEND} radius={[0, 0, 3, 3]} maxBarSize={46} isAnimationActive={false}>
                   {view.rows.map(r => r.month === thisMonth
-                    ? <Cell key={String(r.month)} fill="url(#cf-hatch-r)" stroke={RED} strokeDasharray="4 3" strokeOpacity={r.month === effMonth ? 1 : 0.6} />
+                    ? <Cell key={String(r.month)} fill="url(#cf-hatch-s)" stroke={SPEND} strokeDasharray="4 3" strokeOpacity={r.month === effMonth ? 1 : 0.6} />
                     : <Cell key={String(r.month)} fillOpacity={r.month === effMonth ? 0.9 : 0.4} />)}
                 </Bar>
                 {/* Forecast month: faded fill with a dashed outline */}
                 <Bar dataKey="incomeF" stackId="a" fill={GREEN} fillOpacity={0.3} stroke={GREEN} strokeDasharray="4 3" radius={[3, 3, 0, 0]} maxBarSize={46} isAnimationActive={false} />
-                <Bar dataKey="spendingF" stackId="a" fill={RED} fillOpacity={0.3} stroke={RED} strokeDasharray="4 3" radius={[0, 0, 3, 3]} maxBarSize={46} isAnimationActive={false} />
+                <Bar dataKey="spendingF" stackId="a" fill={SPEND} fillOpacity={0.3} stroke={SPEND} strokeDasharray="4 3" radius={[0, 0, 3, 3]} maxBarSize={46} isAnimationActive={false} />
                 {/* Net line, plus a dashed segment into the forecast */}
                 {/* Not drawn: carries the month's mortgage into the tooltip, beside spending. */}
                 <Line dataKey="mortgage" stroke={MUTED} strokeWidth={0} strokeOpacity={0} dot={false} activeDot={false} legendType="none" isAnimationActive={false} />

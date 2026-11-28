@@ -414,6 +414,15 @@ a.link-btn:hover { text-decoration: underline; }
 @media (max-width: 680px) {
   .seg-btn, .btn-sm { min-height: 32px; }
   .link-btn, .inv-link { display: inline-flex; align-items: center; min-height: 32px; margin-block: -7px; }
+  /* Form fields and group headers get the same floor. */
+  select, input:not([type='checkbox']):not([type='radio']):not([type='range']) { min-height: 32px; }
+  .acct-group-head, .acct-inst-head { min-height: 32px; }
+  /* A checkbox or radio is tapped through its label. */
+  label:has(> input[type='checkbox']), label:has(> input[type='radio']) { min-height: 32px; }
+  /* An editable figure sits inside a line of text: it keeps its size and its
+     tap area grows around it, as the Investments cell editors' do. */
+  .edit-figure { position: relative; }
+  .edit-figure::before { content: ''; position: absolute; inset: -8px -4px; }
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -766,6 +775,31 @@ a.link-btn:hover { text-decoration: underline; }
 .txn-sort { background: transparent; padding: 0; font: inherit; text-transform: inherit; letter-spacing: inherit; font-weight: inherit; color: var(--muted); cursor: pointer; user-select: none; }
 .txn-sort.on { color: var(--text); }
 .txn-amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The imported-transactions list (Budget, Transactions tab): the same two-line
+   reflow on a phone, merchant + amount, then date · account · category and the
+   row's Accept / × buttons. */
+.imp-grid { display: grid; grid-template-columns: 84px minmax(0, 1fr) 110px 84px 150px 70px 28px; column-gap: 8px; align-items: center; font-size: 12px; }
+.imp-head { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.imp-row { padding: 5px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.imp-date { color: var(--muted); white-space: nowrap; }
+.imp-merchant, .imp-acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-acct { color: var(--muted); }
+.imp-amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.imp-remove { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: transparent; color: var(--red); font-size: 16px; }
+@media (max-width: 680px) {
+  .imp-grid {
+    grid-template-columns: auto minmax(0, 1fr) auto auto 32px; row-gap: 3px;
+    grid-template-areas: "merchant merchant merchant amount amount" "date acct cat accept remove";
+  }
+  .imp-head { display: none; }
+  .imp-date { grid-area: date; }
+  .imp-merchant { grid-area: merchant; font-size: 13px; }
+  .imp-acct { grid-area: acct; }
+  .imp-amt { grid-area: amount; font-size: 13px; }
+  .imp-cat { grid-area: cat; }
+  .imp-accept { grid-area: accept; }
+  .imp-remove { grid-area: remove; width: 32px; height: 32px; }
+}
 /* ⇄ reverses a merchant's sign and saves at once, so it is drawn as its own
    bordered button (not a bare glyph against the amount): easy to aim for, hard
    to catch by accident. On a phone it moves to the second line, away from the
@@ -972,6 +1006,9 @@ button.cat-chip { cursor: pointer; }
   .bud-fchip, .bud-fchip-x, .cat-trigger, button.cat-chip, .bud-expander { min-height: 32px; }
   .cat-hide { width: 32px; height: 32px; margin-block: -8px; }
   .bud-kpi-select { min-height: 32px; margin-block: -7px; }
+  .bud-tabs button { min-height: 32px; }
+  /* A category's row toggles its transactions: its first line is the tap target. */
+  .cat-row > [role='button'] > .bud-cat-line { min-height: 32px; margin-bottom: 0; }
 }
 
 /* Budget → Rules: one grid per rule so the select box, category picker, stats

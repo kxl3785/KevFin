@@ -447,32 +447,32 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
                   <p style={{ color: 'var(--muted)', fontSize: 12, margin: '10px 0 6px' }}>
                     Review the category on each row (fix it if needed), then accept to mark it reviewed.
                   </p>
-                  <div className="scroll-x"><div className="tbl-scroll" style={{ ['--tbl-min']: '700px' } as React.CSSProperties}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '84px 1fr 110px 84px 150px 70px 22px', gap: 8, fontSize: 11, color: 'var(--muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
+                  {/* Rows reflow to two lines on a phone, like the Transactions list (.imp-grid). */}
+                  <div>
+                  <div className="imp-grid imp-head">
                     <span>Date</span><span>Merchant</span><span>Account</span><span style={{ textAlign: 'right' }}>Amount</span><span>Category</span><span /><span />
                   </div>
                   <div style={{ maxHeight: 360, overflowY: 'auto' }}>
                     {importedList.map(t => (
                       <div key={t.id} {...rowProps(() => openTxnDetail({ payee: t.payee, amount: t.amount, category: t.category ?? undefined, importedCategory: t.category ?? undefined, account: t.account, date: t.date }))} title="Click for details" aria-label={txnRowLabel(t, moneyCents)}
-                        style={{ display: 'grid', gridTemplateColumns: '84px 1fr 110px 84px 150px 70px 22px', gap: 8, alignItems: 'center', fontSize: 12, padding: '5px 0', borderBottom: '1px solid var(--border)', cursor: 'pointer', opacity: t.accepted ? 0.5 : 1 }}>
-                        <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{fmtTxnDate(t.date)}</span>
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.payee}</span>
-                        <span style={{ color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.account}</span>
-                        <span style={{ textAlign: 'right', whiteSpace: 'nowrap', color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{moneyCents(t.amount)}</span>
-                        <span onClick={stop}>
+                        className="imp-grid imp-row" style={{ opacity: t.accepted ? 0.5 : 1 }}>
+                        <span className="imp-date">{fmtTxnDate(t.date)}</span>
+                        <span className="imp-merchant">{t.payee}</span>
+                        <span className="imp-acct">{t.account}</span>
+                        <span className="imp-amt" style={{ color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{moneyCents(t.amount)}</span>
+                        <span className="imp-cat" onClick={stop}>
                           <CategoryPicker value={t.category ?? ''} placeholder="Categorize…" options={cats} groups={groups} compact
                             onChange={c => recatImported(t.id, c)}
                             onCreate={async n => { const res = await fetch('/api/budget/category', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: n }) }); const d = await res.json().catch(() => ({} as { created?: string })); await recatImported(t.id, d?.created || n.trim()); }} />
                         </span>
                         {t.accepted
-                          ? <span style={{ color: 'var(--green)', textAlign: 'center', fontSize: 11 }}>✓ Accepted</span>
-                          : <button className="btn-ghost btn-sm" onClick={e => { stop(e); acceptImported(t.id); }} title="Mark reviewed">Accept</button>}
-                        <button type="button" onClick={e => { stop(e); removeImported(t.id); }} title="Remove" aria-label={`Remove imported ${t.payee}`}
-                          style={{ background: 'transparent', padding: 0, cursor: 'pointer', color: 'var(--red)', textAlign: 'center' }}>×</button>
+                          ? <span className="imp-accept" style={{ color: 'var(--green)', textAlign: 'center', fontSize: 11 }}>✓ Accepted</span>
+                          : <button className="btn-ghost btn-sm imp-accept" onClick={e => { stop(e); acceptImported(t.id); }} title="Mark reviewed">Accept</button>}
+                        <button type="button" className="imp-remove" onClick={e => { stop(e); removeImported(t.id); }} title="Remove" aria-label={`Remove imported ${t.payee}`}>×</button>
                       </div>
                     ))}
                   </div>
-                  </div></div>
+                  </div>
                 </>
               )}
             </div>
