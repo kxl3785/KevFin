@@ -1092,7 +1092,8 @@ button.cat-chip { cursor: pointer; }
   .fc-tile-value { font-size: 19px; }
 }
 
-/* "i" tips (FitTip.tsx): a 15px circle, with an invisible larger hit area for touch. */
+/* "i" tips (FitTip.tsx, and InfoTip.tsx through it), on every page: a 15px circle,
+   with an invisible 33px hit area for touch. */
 .fc-tip {
   position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 15px; height: 15px; padding: 0; border: 1px solid var(--border); border-radius: 50%;
@@ -1811,9 +1812,6 @@ body.chart-page-open { overflow: hidden; }
   .inv-rank-row, .inv-held-toggle, .bq-grade { min-height: 32px; }
   .inv-chip > button:first-child, .inv-chip-x { min-height: 32px; }
   .inv-page .bud-fchip { min-height: 32px; }
-  /* The info tip keeps its small circle; its tap area grows around it. */
-  .inv-tip { position: relative; }
-  .inv-tip::before { content: ''; position: absolute; inset: -8px; }
 }
 
 /* Arrange mode: the drag / resize handles only show after "Arrange". */

@@ -9,7 +9,9 @@ import { DEFAULT_TAX_PLAN, type TaxPlan } from '../../lib/taxPlan.ts';
 // formatter (whole dollars), so the expected strings below are worked by hand.
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
-const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, ' ');
+// The info tips' text sits in the markup (hidden until opened); leave it out so
+// the visible text reads as it does on screen.
+const text = (html: string) => html.replace(/<span[^>]*role="tooltip"[^>]*>[^<]*<\/span>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, ' ');
 const plan: TaxPlan = { ...DEFAULT_TAX_PLAN, mode: 'brackets' };
 
 function input(over: Partial<SimInput>): SimInput {
