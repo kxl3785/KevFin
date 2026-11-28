@@ -12,14 +12,15 @@ export type AssetClassKey =
   | 'Domestic Stock' | 'Foreign Stock' | 'Bonds' | 'Short Term' | 'Commodities' | 'Crypto';
 
 // Canonical display labels + colors for the comparison chart. Order here is the
-// order rows render in.
+// order rows render in. Colours are the theme's asset-class tokens (--cls-1 …
+// --cls-6 in index.css), so they follow Midnight, Mist and Ember.
 export const ASSET_CLASS_META: { key: AssetClassKey; label: string; color: string }[] = [
-  { key: 'Domestic Stock', label: 'U.S. Stocks', color: '#6c8fff' },
-  { key: 'Foreign Stock', label: 'Intl. Stocks', color: '#4ade80' },
-  { key: 'Bonds', label: 'Bonds', color: '#f472b6' },
-  { key: 'Short Term', label: 'Cash & Short-Term', color: '#38bdf8' },
-  { key: 'Commodities', label: 'Commodities', color: '#fbbf24' },
-  { key: 'Crypto', label: 'Crypto', color: '#a78bfa' },
+  { key: 'Domestic Stock', label: 'U.S. Stocks', color: 'var(--cls-1)' },
+  { key: 'Foreign Stock', label: 'Intl. Stocks', color: 'var(--cls-2)' },
+  { key: 'Bonds', label: 'Bonds', color: 'var(--cls-3)' },
+  { key: 'Short Term', label: 'Cash & Short-Term', color: 'var(--cls-4)' },
+  { key: 'Commodities', label: 'Commodities', color: 'var(--cls-5)' },
+  { key: 'Crypto', label: 'Crypto', color: 'var(--cls-6)' },
 ];
 
 export type ProfileId = 'conservative' | 'moderately-conservative' | 'moderate' | 'growth' | 'aggressive';

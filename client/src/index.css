@@ -64,6 +64,19 @@
   --scn-2: #fdba74;
   --scn-3: #f9a8d4;
   --scn-4: #bef264;
+  /* Asset classes drawn side by side on the Investments page (the rebalance
+     worksheet's bars, the targets editor's swatches, the risk questionnaire's
+     result), in ASSET_CLASS_META order (lib/riskProfiles.ts): U.S. stocks, intl.
+     stocks, bonds, cash & short-term, commodities, crypto. Each stays 3:1 off
+     the card and the ground and away from the gain, loss and warning colours;
+     every bar is also named, so colour is never the only cue. Restated for each
+     theme below. */
+  --cls-1: #6c8fff;
+  --cls-2: #22d3ee;
+  --cls-3: #c084fc;
+  --cls-4: #cbd5e1;
+  --cls-5: #f472b6;
+  --cls-6: #bef264;
   /* Behind and around a modal dialog: the dimmed page and the dialog's shadow.
      Black on the dark theme; the light themes use a tint of their own text
      colour, lighter, so the page behind doesn't go muddy. Every dialog uses
@@ -134,6 +147,12 @@
   --scn-2: #c2410c;
   --scn-3: #be185d;
   --scn-4: #4d7c0f;
+  --cls-1: #2563eb;
+  --cls-2: #0891b2;
+  --cls-3: #9333ea;
+  --cls-4: #64748b;
+  --cls-5: #db2777;
+  --cls-6: #4d7c0f;
   --scrim: rgba(20, 32, 43, 0.32);
   --shadow-modal: 0 12px 32px rgba(20, 32, 43, 0.16);
   --shadow-pop: 0 1px 2px rgba(20, 32, 43, 0.06), 0 6px 16px rgba(20, 32, 43, 0.12);
@@ -185,6 +204,16 @@
   --scn-2: #0284c7;
   --scn-3: #db2777;
   --scn-4: #1e3a8a;
+  /* Mist's steps, apart from two that would sit too near a warm semantic here:
+     commodities moves off pink (beside the crimson loss colour) to fuchsia, so
+     bonds take a deeper violet to stay clear of it, and crypto moves off olive
+     (beside the dark-gold warning) to indigo. */
+  --cls-1: #2563eb;
+  --cls-2: #0891b2;
+  --cls-3: #6d28d9;
+  --cls-4: #64748b;
+  --cls-5: #c026d3;
+  --cls-6: #3730a3;
   --scrim: rgba(35, 32, 28, 0.3);
   --shadow-modal: 0 12px 32px rgba(35, 32, 28, 0.14);
   --shadow-pop: 0 1px 2px rgba(35, 32, 28, 0.06), 0 6px 16px rgba(35, 32, 28, 0.11);

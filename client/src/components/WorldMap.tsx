@@ -4,7 +4,7 @@ import { ComposableMap, Geographies, Geography, Marker } from 'react-simple-maps
 // external. world-atlas 2.x (ISC) is Natural Earth data, which is public domain.
 import atlas from 'world-atlas/countries-110m.json';
 import { ChartTip } from './ChartTooltip.tsx';
-import { isGeographic, placeSlices, geoKey, maxGeographicPct, shadeColor, MIN_SHADE_PCT, LOW_RGB, HIGH_RGB, type AtlasGeo } from '../lib/countryExposure.ts';
+import { isGeographic, placeSlices, geoKey, maxGeographicPct, shadeColor, MIN_SHADE_PCT, NO_EXPOSURE, SCALE_GRADIENT, type AtlasGeo } from '../lib/countryExposure.ts';
 
 interface Slice { name: string; value: number; pct: number; code?: string }
 
@@ -18,7 +18,6 @@ const VIEW_W = 900;
 // and a fixed SVG radius shrinks to an invisible, unhoverable dot in a narrow one.
 const MARKER_PX = 4.5;
 
-const rgb = (c: number[]) => `rgb(${c.join(',')})`;
 const pctLabel = (p: number) => (p >= 0.1 ? `${(p * 100).toFixed(0)}%` : `${(p * 100).toFixed(p < 0.01 ? 1 : 0)}%`);
 
 export default function WorldMap({ data, money }: { data: Slice[]; money: (n: number) => string }) {
@@ -66,7 +65,7 @@ export default function WorldMap({ data, money }: { data: Slice[]; money: (n: nu
                   <Geography
                     key={g.rsmKey}
                     geography={g}
-                    fill={e ? shadeColor(e.pct, maxPct) : 'var(--surface-2)'}
+                    fill={e ? shadeColor(e.pct, maxPct) : NO_EXPOSURE}
                     stroke="var(--surface)"
                     strokeWidth={0.4}
                     onMouseEnter={() => setTip(e ? { name: e.name, pct: e.pct, value: e.value } : null)}
@@ -126,7 +125,7 @@ export default function WorldMap({ data, money }: { data: Slice[]; money: (n: nu
       {top && (
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
           <span>{pctLabel(MIN_SHADE_PCT)}</span>
-          <div style={{ flex: '0 1 160px', height: 8, borderRadius: 4, background: `linear-gradient(90deg, ${rgb(LOW_RGB)}, ${rgb(HIGH_RGB)})` }} />
+          <div style={{ flex: '0 1 160px', height: 8, borderRadius: 4, background: SCALE_GRADIENT }} />
           <span>{pctLabel(top.pct)} ({top.name})</span>
           <span style={{ marginLeft: 'auto', textAlign: 'right' }}>log scale · % of invested portfolio · grey = none</span>
         </div>

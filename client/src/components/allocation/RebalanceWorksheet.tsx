@@ -272,7 +272,7 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
             style={{ listStyle: 'none', padding: 0, margin: 0, borderTop: '1px solid var(--border)' }}>
             {result.rows.map(r => {
               const meta = metaOf(r.key);
-              const color = meta?.color ?? '#7b7f95';
+              const color = meta?.color ?? 'var(--muted)';
               const s = split?.rows.find(x => x.key === r.key);
               // Two decimals for a row just past the band edge, so "5 points
               // above" never sits next to "Outside band" on a ±5 band.
