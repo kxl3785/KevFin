@@ -18,6 +18,7 @@ import MilestoneLane, { type LaneMark } from '../components/forecast/MilestoneLa
 import BaselineMenu from '../components/forecast/BaselineMenu.tsx';
 import YearTable from '../components/forecast/YearTable.tsx';
 import { FitTip } from '../components/forecast/FitTip.tsx';
+import { CardHead } from '../components/forecast/ui.tsx';
 import { capYAxis, fmtAxisMoneyAt } from '../lib/forecastDisplay.ts';
 import { ChartTip, tipProps } from '../components/ChartTooltip.tsx';
 import { earnerSummary, ssSummary, spendingSummary, savingsSummary, homeSummary, familySummary, assumptionsSummary, leverPhrases, whatIfSentence,
@@ -843,7 +844,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // values: the band at age X is (X − currentAge0 + 1) years out. Income/spending are
   // the year's flows, priced at the start of the year, so they are one year less out.
   const deflYears = (v: number, yearsOut: number) => (realDollars ? deflateReal(v, yearsOut, infl) : v);
-  const unitLabel = realDollars ? "in today's dollars" : 'in future dollars';
+  const unitLabel = realDollars ? 'in today’s dollars' : 'in future dollars';
   // The chart renders this: the same band series, optionally deflated per-year,
   // plus the Cash Flow tab's gap fills. The gap is drawn as two stacks on a
   // transparent base of min(income, spending): `cfSave` on top where income is
@@ -1184,7 +1185,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     </div>
   );};
 
-  const card: React.CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20 };
+  const card: React.CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20 };
   // Sub-section heading used inside the controls groups (Earners, Kids, Taxes, …).
   const subHead: React.CSSProperties = { fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.5 };
 
@@ -1305,8 +1306,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // Jump bar: scroll to a card (below the sticky bar via .fc-anchor's
   // scroll-margin) and move focus there, so keyboard users land on it too.
   const JUMPS: [string, string][] = [
-    ['fc-plan', 'Plan'], ['fc-answers', 'What it supports'], ['fc-inputs', 'Inputs'],
-    ['fc-taxes', 'Taxes'], ['fc-past', 'Past markets'], ['fc-table', 'Year by year'],
+    ['fc-plan', 'Chart'], ['fc-answers', 'What your plan supports'], ['fc-inputs', 'Your plan'],
+    ['fc-taxes', 'Tax picture'], ['fc-past', 'Past markets'], ['fc-table', 'Year by year'],
   ];
   const jumpTo = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
     const el = document.getElementById(id);
@@ -1647,7 +1648,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                   {...(yCap ? { domain: yCap.domain, ticks: yCap.ticks, allowDataOverflow: true } : {})} />
                 <Tooltip {...tipProps('line')} content={p => (
                   <ForecastTooltip active={p.active} payload={p.payload} viewBox={p.viewBox} tab={tab} yearNow={yearNow} currentAge0={currentAge0}
-                    money={money} unit={realDollars ? "today's dollars" : 'future dollars'} spendLabel={spendLabel} scenarios={scnLines} currentName={scn.ticked ? scn.currentName : undefined} />
+                    money={money} unit={realDollars ? 'today’s dollars' : 'future dollars'} spendLabel={spendLabel} scenarios={scnLines} currentName={scn.ticked ? scn.currentName : undefined} />
                 )} />
                 {/* Retirement years, lightly shaded from the primary earner's retirement. */}
                 {retireAge0 < A.endAge && retireAge0 >= startAge && (
@@ -1847,7 +1848,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         {/* What-if levers: temporary overrides; nothing changes until "Save to plan". */}
         <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-            <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>What if…</h2>
+            <CardHead title="What if…" />
             <span style={{ fontSize: 13, color: 'var(--muted)' }}>Try changes without touching your plan</span>
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
               <button type="button" className="btn-ghost btn-sm" disabled={!leversDirty} onClick={resetLevers}>Reset</button>
@@ -1889,7 +1890,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           the other tabs; each part of it opens its tab. */}
       <div style={{ ...card, padding: '2px 20px' }}>
         <div className="fc-inputs-head">
-          <h2>Your plan</h2>
+          <CardHead title="Your plan" />
         </div>
         <PlanTabs active={planTab} onSelect={setPlanTab} notes={planNotes}>
         {planTab === 'people' && (<>
@@ -2403,7 +2404,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           <YearTable bands={sim.bands} retireAge={retireAge0} money={n => money(n)} privacy={privacy}
             bal={(v, b) => deflYears(v, balanceYearsOut(b.age, currentAge0))}
             flow={(v, b) => deflYears(v, flowYearsOut(b.age, currentAge0))}
-            spendLabel={spendLabel} unitLabel={unitLabel}
+            spendLabel={spendLabel} unitLabel={realDollars ? 'today’s dollars' : 'future dollars'}
             footnote={<>Income and spending are single projections; the median and 10th–90th figures come from {histOn ? `the ${histSpanText}, replayed with actual returns and inflation` : `the ${RUNS} simulated market paths`}.{ruleOn ? ' Spending is your plan before the spending rule; in retirement the rule may spend less or more.' : ''} Spending includes housing costs (mortgage until payoff, plus property tax, insurance and HOA).</>} />
         </div>
       </div>{/* /fc-stack */}

@@ -214,7 +214,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
           a: 'State tax brackets (one flat state rate stands in), the alternative minimum tax, tax credits, itemised deductions, health-insurance (ACA) subsidies and estate tax. Interest and dividends earned inside the taxable account aren’t taxed year by year, and the filing status is single or married filing jointly only.',
         },
         {
-          q: 'What does “How would this plan have done?” show?',
+          q: 'What does the “Past markets” card show?',
           a: 'It replays your plan through past US markets: one run for each starting year since 1928 that has enough history to cover your whole plan, using that year’s and the following years’ actual stock returns (S&P 500 with dividends), 10-year Treasury bond returns and inflation. It counts how many starting years lasted, names the toughest one, and shows the money left at the end in today’s dollars. Past stretches overlap, so treat it as a stress test, not a probability. If fewer than 20 starting years fit, it says so instead of reusing the data. Estimates for planning, not advice.',
         },
         {

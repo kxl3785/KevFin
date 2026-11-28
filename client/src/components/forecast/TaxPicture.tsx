@@ -132,7 +132,7 @@ export default function TaxPicture({
   const [pickedYear, setPickedYear] = useState<number | null>(null);
   const path = sim.tax?.medianPath ?? [];
   const brackets = plan.mode === 'brackets' && path.length > 0;
-  const unit = realDollars ? "today's dollars" : 'future dollars';
+  const unit = realDollars ? 'today’s dollars' : 'future dollars';
   // Flows (tax, income) sit at the START of their year: (age − currentAge0) years
   // out, at the record's price level (restateFlow). The sim hands back records
   // in plan dollars — a replayed historical path is restated to the plan's

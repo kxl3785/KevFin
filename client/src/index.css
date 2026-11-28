@@ -826,7 +826,7 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-anchor { scroll-margin-top: calc(var(--fc-jump-h, 60px) + 8px); }
 
 .fc-card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
   min-width: 0; container-type: inline-size;
 }
 .fc-stack { display: grid; gap: 20px; margin-top: 20px; }
@@ -1150,8 +1150,7 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 
 /* "Your plan" (PlanTabs.tsx): the header names the column; under it five tabs,
    one topic at a time, and a footer that sums up the other tabs. */
-.fc-inputs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0 0; }
-.fc-inputs-head h2 { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.fc-inputs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 18px 0 0; }
 /* The tab strip: one row always. Where the five labels don't fit (a phone) it
    scrolls sideways instead of wrapping into a second row of pills. */
 .fc-plan-tabs { position: relative; display: flex; gap: 2px; margin: 10px 0 14px; padding: 3px; border-radius: 9px; background: var(--surface-2);
