@@ -218,6 +218,8 @@ button {
   border: none;
   border-radius: 8px;
   padding: 8px 16px;
+  /* Browsers give buttons their own font (Arial); use the app's. */
+  font-family: inherit;
   font-size: 14px;
   font-weight: 500;
   transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
@@ -259,13 +261,15 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
 input[type='number']::-webkit-outer-spin-button,
 input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
-.btn-primary { background: var(--accent-fill); color: var(--on-accent); }
+/* Filled buttons carry a transparent 1px border so they are the same height as
+   a .btn-ghost beside them. */
+.btn-primary { background: var(--accent-fill); color: var(--on-accent); border: 1px solid transparent; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-fill-hover); }
 
 .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-2); border-color: var(--muted); }
 
-.btn-danger { background: var(--danger-fill); color: #fff; }
+.btn-danger { background: var(--danger-fill); color: #fff; border: 1px solid transparent; }
 .btn-danger:hover:not(:disabled) { opacity: 0.85; }
 
 /* Compact variant — slimmer padding/radius for dense toolbars (e.g. the Forecast
@@ -319,6 +323,40 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 }
 .btn-icon:hover:not(:disabled) { background: var(--surface-2); border-color: var(--muted); }
 .btn-icon svg { width: 18px; height: 18px; display: block; }
+.btn-icon.sm { width: 32px; height: 32px; }
+
+/* --- Shared primitives --------------------------------------------------------
+   The one text-link button, destructive ghost button, small uppercase label and
+   dialog shell. Page-specific styles should use these rather than restyle their
+   own copies. */
+.link-btn, .inv-link { background: transparent; border: none; padding: 2px 0; color: var(--accent); font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.link-btn:hover:not(:disabled), .inv-link:hover:not(:disabled) { text-decoration: underline; }
+
+.btn-danger-text { background: transparent; border: 1px solid var(--border); color: var(--red); }
+.btn-danger-text:hover:not(:disabled) { background: var(--surface-2); border-color: var(--muted); color: var(--red); }
+
+.section-label { margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+
+.modal {
+  width: 100%; max-width: 560px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow-modal); padding: 24px;
+}
+.modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.modal-title { font-size: 18px; font-weight: 700; }
+.modal-close {
+  display: grid; place-items: center; flex: none;
+  width: 32px; height: 32px; margin: -4px -6px 0 0; padding: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); font-size: 22px; line-height: 1;
+}
+
+/* Phone: a 32px floor for the compact buttons and toggles on every page. A text
+   link gets the same tap height, with negative margins giving it back so a link
+   inside a sentence doesn't push the lines apart. */
+@media (max-width: 680px) {
+  .seg-btn, .btn-sm { min-height: 32px; }
+  .link-btn, .inv-link { display: inline-flex; align-items: center; min-height: 32px; margin-block: -7px; }
+}
 
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { animation: spin 0.8s linear infinite; transform-origin: center; }
@@ -1193,8 +1231,6 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
   .fc-jump-row { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
   .fc-jump-row::-webkit-scrollbar { display: none; }
   .fc-card { padding: 16px; }
-  /* Comfortable tap targets for the page's compact buttons and toggles. */
-  .fc-page .seg-btn, .fc-page .btn-sm { min-height: 32px; }
 }
 
 /* --- Assistant chart, "Open as page" ---------------------------------------
@@ -1306,12 +1342,7 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
   .inv-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .inv-kpi { padding: 12px 13px; }
   .inv-kpi-value { font-size: 20px; }
-  .inv-page .seg-btn, .inv-page .btn-sm { min-height: 32px; }
 }
-
-/* Link-style button ("+ Compare a ticker", "Show them", "See the full worksheet"). */
-.inv-link { background: transparent; border: none; padding: 2px 0; color: var(--accent); font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
-.inv-link:hover:not(:disabled) { text-decoration: underline; }
 
 /* Performance chips: one row; each toggles a line. */
 .inv-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
