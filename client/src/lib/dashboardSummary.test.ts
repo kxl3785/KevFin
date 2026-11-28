@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Account, ManualAsset, Snapshot } from '@shared/apiTypes';
 import {
-  accountMix, headlineChanges, isoDaysBefore, payoffMonth, snapshotOnOrBefore, sparkValues, ascending,
+  ACCOUNT_CATEGORY_LABELS, accountMix, headlineChanges, recordedLabel, syncedLabel, isoDaysBefore, payoffMonth, snapshotOnOrBefore, sparkValues, ascending,
 } from './dashboardSummary.ts';
 
 const both = { accounts: true, realEstate: true };
@@ -104,6 +104,25 @@ describe('accountMix', () => {
 
   it('is empty with nothing positive', () => {
     expect(accountMix([acct('credit', -5)], [])).toEqual([]);
+  });
+
+  it('names each slice as the Accounts list names its category', () => {
+    const mix = accountMix([acct('brokerage', 1), acct('banking', 1)], [asset('other', 1)]);
+    expect(mix.map(m => m.label)).toEqual([
+      ACCOUNT_CATEGORY_LABELS.brokerage, ACCOUNT_CATEGORY_LABELS.banking, ACCOUNT_CATEGORY_LABELS.other,
+    ]);
+    expect(mix.map(m => m.label)).toEqual(['Brokerage', 'Cash & banking', 'Other']);
+  });
+});
+
+describe('freshness labels', () => {
+  it('names the hero date as the recorded point, without the year this year', () => {
+    expect(recordedLabel('2026-11-26', new Date(2026, 10, 28))).toBe('recorded Nov 26');
+    expect(recordedLabel('2025-12-31', new Date(2026, 0, 2))).toBe('recorded Dec 31, 2025');
+  });
+
+  it('names the top-bar note as the balances sync', () => {
+    expect(syncedLabel('3d ago')).toBe('Balances synced 3d ago');
   });
 });
 

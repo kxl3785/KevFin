@@ -394,7 +394,7 @@ export default function NetWorthChart({
 
         {/* Net worth — the headline line, drawn on top in both modes. */}
         <Line
-          type="monotone" dataKey="net_worth" name="Net Worth"
+          type="monotone" dataKey="net_worth" name="Net worth"
           stroke="var(--text)" strokeWidth={2.25} dot={false}
           activeDot={{ r: 4, fill: 'var(--bg)', stroke: 'var(--text)', strokeWidth: 2 }}
         />

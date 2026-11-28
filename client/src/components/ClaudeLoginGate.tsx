@@ -144,8 +144,8 @@ export function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
-      className="btn-ghost"
-      style={{ fontSize: 11, padding: '4px 10px', flexShrink: 0 }}
+      className="btn-ghost btn-sm"
+      style={{ flexShrink: 0 }}
       onClick={async () => {
         try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked */ }
       }}
@@ -168,7 +168,7 @@ function AssistantOffNotice() {
       <p style={{ color: 'var(--text)', fontWeight: 600, marginBottom: 4 }}>The AI assistant is turned off</p>
       <p>This feature uses Claude. While the assistant is off, nothing is sent to Claude. You can also change this in Setup.</p>
       <div style={{ marginTop: 12 }}>
-        <button className="btn-primary" onClick={turnOn} disabled={busy} style={{ fontSize: 13, padding: '7px 14px' }}>
+        <button className="btn-primary" onClick={turnOn} disabled={busy}>
           {busy ? 'Turning on…' : 'Turn it on'}
         </button>
       </div>
@@ -288,7 +288,7 @@ export function ClaudeLoginPrompt({ command, noBinary, off, onRecheck, compact }
           ? <>The AI features use the Claude Code program that ships with KevFin, and it could not be found. Reinstalling or updating KevFin puts it back; your data is not affected.</>
           : <>The AI features use the Claude Code program, which is not installed on this computer. <a href="https://docs.claude.com/en/docs/claude-code/overview" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>Install Claude Code</a>, then check again. (If it is installed somewhere unusual, set <code>CLAUDE_BIN</code> in <code>server/.env</code>.)</>}
         <div style={{ marginTop: 12 }}>
-          <button className="btn-ghost" onClick={recheck} disabled={rechecking} style={{ fontSize: 12, padding: '6px 12px' }}>
+          <button className="btn-ghost" onClick={recheck} disabled={rechecking}>
             {rechecking ? 'Checking…' : 'Check again'}
           </button>
         </div>
@@ -297,15 +297,13 @@ export function ClaudeLoginPrompt({ command, noBinary, off, onRecheck, compact }
   }
 
   const switchLink = (to: 'window' | 'token', label: string) => (
-    <button type="button" onClick={() => { setChosen(to); setStillOut(false); }}
-      style={{ background: 'none', padding: 0, fontSize: 12, fontWeight: 500, color: 'var(--accent)', textDecoration: 'underline', borderRadius: 0 }}
-    >{label}</button>
+    <button type="button" className="link-btn" onClick={() => { setChosen(to); setStillOut(false); }}>{label}</button>
   );
 
   return (
     <div>
       <p style={{ fontSize: compact ? 13.5 : 14, color: 'var(--text)', lineHeight: 1.4, marginBottom: 4, fontWeight: 600 }}>
-        Turn on the AI assistant
+        Sign in to Claude
       </p>
       <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 12 }}>
         It runs on your own Claude subscription, so there is no API key and no extra charge. Sign in once{way === 'window' ? '' : ' with a setup token'}:
@@ -314,7 +312,7 @@ export function ClaudeLoginPrompt({ command, noBinary, off, onRecheck, compact }
       {way === 'window' ? (
         <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <Step n={1}>
-            <button className="btn-primary" onClick={openLogin} disabled={opening} style={{ padding: '7px 14px', fontSize: 13 }}>
+            <button className="btn-primary" onClick={openLogin} disabled={opening}>
               {opening ? 'Opening…' : 'Open the sign-in window'}
             </button>
             {loginMsg && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{loginMsg}</div>}
@@ -327,7 +325,7 @@ export function ClaudeLoginPrompt({ command, noBinary, off, onRecheck, compact }
           </Step>
           <Step n={2}>In that window, type <code>/login</code>, press Return, and approve in your browser.</Step>
           <Step n={3}>
-            <button className="btn-ghost" onClick={recheck} disabled={rechecking} style={{ padding: '7px 12px', fontSize: 13 }}>
+            <button className="btn-ghost" onClick={recheck} disabled={rechecking}>
               {rechecking ? 'Checking…' : 'I’ve signed in'}
             </button>
           </Step>
@@ -349,8 +347,8 @@ export function ClaudeLoginPrompt({ command, noBinary, off, onRecheck, compact }
                 placeholder="Setup token" autoComplete="off" aria-label="Claude setup token"
                 style={{ flex: 1, minWidth: 0, padding: '6px 8px' }} />
               <button className="btn-primary" onClick={saveToken} disabled={savingToken || !token.trim()}
-                style={{ fontSize: 13, padding: '7px 12px', flexShrink: 0 }}>
-                {savingToken ? 'Saving…' : 'Turn on'}
+                style={{ flexShrink: 0 }}>
+                {savingToken ? 'Saving…' : 'Sign in'}
               </button>
             </div>
             {tokenMsg && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{tokenMsg}</div>}

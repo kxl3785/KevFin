@@ -40,23 +40,23 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
       items: [
         {
           q: 'Where does the history before today come from?',
-          a: 'Rebuild history (the ⋯ menu on the History chart) reconstructs roughly the last 5 years rather than waiting to accumulate daily history points. Cash and credit are rebuilt from transactions, brokerage from each holding’s historical market price, and real estate from your entered Zestimate history. Daily history points capture every change going forward.',
+          a: 'Rebuild history (the ⋯ menu on the History chart) rebuilds roughly the last 5 years rather than waiting for daily history points to pile up. Cash and credit are rebuilt from transactions, brokerage from each holding’s past market prices, and real estate from the value history you entered. A daily history point records every change from then on.',
         },
         {
-          q: 'How are brokerage values reconstructed historically?',
-          a: 'Each holding is scaled by its ticker’s historical price (via Stooq). Untickered index funds like 529 portfolios use a proxy ETF, and holdings with no priceable ticker — including crypto — are held flat at their current value.',
+          q: 'How are brokerage values rebuilt for past dates?',
+          a: 'Each holding is scaled by its ticker’s past prices (from Stooq). Untickered index funds such as 529 portfolios use a stand-in ETF, and holdings with no ticker to price, crypto included, are held flat at their current value.',
         },
         {
           q: 'How is real-estate history estimated?',
-          a: 'Zillow exposes no Zestimate history, so where you haven’t entered your own values we use the Zillow Home Value Index (ZHVI) for the property’s ZIP, scaled so its latest point matches the current Zestimate. Manually-entered Zestimate history always takes precedence. Points are interpolated and held flat before the first / after the last.',
+          a: 'Zillow doesn’t publish its estimate’s history, so where you haven’t entered your own values KevFin uses Zillow’s home value index for the property’s ZIP code, scaled so its latest point matches Zillow’s current estimate. A value history you enter always comes first. Between points the value is filled in, and it is held flat before the first point and after the last.',
         },
         {
           q: 'How is my mortgage balance figured?',
-          a: 'When you enter the loan principal, rate, and start date, the balance is computed from a standard amortization schedule server-side instead of being entered by hand. Real-estate value counts as Zestimate minus mortgage balance.',
+          a: 'When you enter the loan amount, rate and start date, KevFin works out today’s balance from the loan’s regular monthly payments instead of you typing it in. A home counts toward net worth as its value minus the mortgage balance.',
         },
         {
-          q: 'What about manually-added assets?',
-          a: 'Manual assets (and crypto) are held flat through the backfill — they show their current value across all historical points, since there’s no price series to reconstruct them from.',
+          q: 'What about manually added assets?',
+          a: 'Manual assets (and crypto) are held flat when history is rebuilt: they show their current value at every past point, since there are no past prices to rebuild them from.',
         },
       ],
     },

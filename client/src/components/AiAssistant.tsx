@@ -9,6 +9,7 @@ import AssistantActionCard, { type ActionState } from './AssistantActionCard.tsx
 import { splitMessage } from '../lib/assistantChart.ts';
 import { useIsMobile } from '../hooks/useIsMobile.ts';
 import { FORECAST_CHANGED_KEY } from '../lib/forecastEdit.ts';
+import { nextTuck, type ScrollState } from '../lib/fabTuck.ts';
 
 // The panel's open state and the unsent draft, kept for this browser tab
 // (sessionStorage) so the assistant is still open, with what you were typing,
@@ -246,6 +247,23 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
   const [importNote, setImportNote] = useState<string | null>(null); // transient "importing…" note
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // Phone: the launcher tucks away below the screen while the page scrolls down,
+  // so it doesn't sit over the right-hand figures while they're read, and comes
+  // back on a scroll up, near the top and at the end of the page (lib/fabTuck.ts).
+  const [tucked, setTucked] = useState(false);
+  useEffect(() => {
+    setTucked(false);
+    if (!isMobile || open) return;
+    let state: ScrollState = { tucked: false, anchorY: window.scrollY };
+    const onScroll = () => {
+      const next = nextTuck(state, window.scrollY, window.innerHeight, document.documentElement.scrollHeight);
+      if (next.tucked !== state.tucked) setTucked(next.tucked);
+      state = next;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [isMobile, open]);
+
   // Check Claude login when the panel opens, so we present a login prompt before
   // the user can chat rather than letting the first message fail.
   const { status: auth, command: authCommand, recheck } = useClaudeAuth(open);
@@ -355,18 +373,16 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
   return (
     <>
       {/* Floating launcher */}
+      {/* Position and size in index.css (.assistant-fab): 56px at 24px from the
+          edges, 48px at 16px on a phone. */}
       <button
         ref={launcherRef}
+        className={'assistant-fab' + (tucked ? ' tucked' : '')}
         onClick={() => { if (!open) void prefetchClaudeAuth(); setOpen(o => !o); }}
+        onFocus={() => setTucked(false)}
         title={open ? 'Close assistant' : 'Ask the AI assistant'}
         aria-label={open ? 'Close assistant' : 'Ask the AI assistant'}
-        style={{
-          position: 'fixed', bottom: 24 + lift, right: 24, zIndex: 1000,
-          width: 56, height: 56, borderRadius: '50%', padding: 0,
-          background: 'var(--accent-fill)', color: 'var(--on-accent)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          boxShadow: 'var(--shadow-pop)',
-        }}
+        style={{ ['--lift' as string]: `${lift}px` }}
       >
         <span style={{ width: 24, height: 24, display: 'block' }}>
           {open ? (
@@ -424,7 +440,7 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
             padding: '14px 16px', borderBottom: '1px solid var(--border)',
           }}>
             <div>
-              <p style={{ fontWeight: 600, fontSize: 15 }}>AI Assistant</p>
+              <p style={{ fontWeight: 600, fontSize: 15 }}>AI assistant</p>
               {modelName && (
                 <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>This assistant is powered by {modelName}</p>
               )}
@@ -432,19 +448,17 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {messages.length > 0 && (
                 <button
-                  className="btn-ghost"
+                  className="btn-ghost btn-sm"
                   onClick={() => { setMessages([]); setError(null); }}
                   disabled={streaming}
-                  style={{ fontSize: 11, padding: '4px 10px' }}
                 >Clear</button>
               )}
               <button
-                className="btn-ghost"
+                className="btn-icon sm"
                 onClick={() => setLarge(v => { writeLarge(!v); return !v; })}
                 aria-pressed={large}
                 aria-label={large ? 'Make the chat smaller' : 'Make the chat larger'}
                 title={large ? 'Make the chat smaller' : 'Make the chat larger'}
-                style={{ padding: 5, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
               ><SizeIcon large={large} /></button>
             </div>
           </div>
@@ -477,7 +491,7 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
                       key={s}
                       className="btn-ghost"
                       onClick={() => send(s)}
-                      style={{ fontSize: 13, textAlign: 'left', padding: '8px 12px' }}
+                      style={{ textAlign: 'left' }}
                     >{s}</button>
                   ))}
                 </div>
@@ -516,7 +530,7 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
               // before anything has been read.
               autoFocus={!isMobile}
             />
-            <button type="submit" className="btn-primary" disabled={streaming || !authReady || !input.trim()} style={{ padding: '8px 14px' }}>
+            <button type="submit" className="btn-primary" disabled={streaming || !authReady || !input.trim()}>
               {streaming ? '…' : 'Send'}
             </button>
           </form>

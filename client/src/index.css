@@ -222,6 +222,11 @@ button {
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
+  /* An explicit line height: with `normal`, an emoji or full-width glyph in the
+     label ("📌 Baseline", "⚡ Quick review") raised the line box, so that button
+     came out about 2px taller than its neighbours. 1.2 matches the text-only
+     buttons' height. */
+  line-height: 1.2;
   transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
 }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -301,8 +306,12 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
   background: transparent;
   color: var(--muted);
   border-radius: 7px;
-  padding: 7px 14px;
+  /* 30px inside the 3px track and its border: the group is 38px, the same as
+     the report link and icon buttons beside it. */
+  min-height: 30px;
+  padding: 0 14px;
   font-weight: 500;
+  white-space: nowrap;
 }
 .nav-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .nav-btn.active { background: var(--accent-fill); color: var(--on-accent); }
@@ -331,6 +340,19 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
    own copies. */
 .link-btn, .inv-link { background: transparent; border: none; padding: 2px 0; color: var(--accent); font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .link-btn:hover:not(:disabled), .inv-link:hover:not(:disabled) { text-decoration: underline; }
+/* The same look on an <a> (which the browser underlines by default). */
+a.link-btn { text-decoration: none; }
+a.link-btn:hover { text-decoration: underline; }
+
+/* An editable figure: text colour with a dashed underline and a muted ✎ (the
+   .inv-cell-btn.edit treatment). Colour is left for signs, set inline. */
+.edit-figure {
+  background: transparent; border: none; border-bottom: 1px dashed var(--border); border-radius: 0;
+  padding: 1px 0; color: var(--text); font-family: inherit; font-size: inherit; font-weight: 600;
+  cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.edit-figure:hover:not(:disabled) { border-bottom-color: var(--muted); }
+.edit-pencil { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--muted); }
 
 .btn-danger-text { background: transparent; border: 1px solid var(--border); color: var(--red); }
 .btn-danger-text:hover:not(:disabled) { background: var(--surface-2); border-color: var(--muted); color: var(--red); }
@@ -375,8 +397,44 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 /* The freshness note only fits beside the actions on a wide screen; below that it
    wrapped the bar onto a second row. The sync button's tooltip carries it there. */
 @media (max-width: 1199px) { .topnav-status { display: none; } }
-/* On a phone the logo alone stands in for the wordmark. */
-@media (max-width: 680px) { .wordmark-text { display: none; } }
+.topnav-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* The quarterly report link: the same 38px as the icon buttons beside it. */
+.report-link {
+  position: relative; display: inline-flex; align-items: center; gap: 7px;
+  height: 38px; padding: 0 13px; box-sizing: border-box; border-radius: 8px;
+  border: 1px solid var(--accent); background: transparent; color: var(--accent);
+  font-size: 13px; font-weight: 500; white-space: nowrap; text-decoration: none;
+}
+.report-link.ready { background: var(--accent-dim); }
+.report-link svg { flex: none; }
+.report-link-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+/* Phone: one compact header of two rows instead of five wrapped ones. The logo
+   and the icon buttons share the first row (the report link shrinks to its
+   icon); the four section tabs are the second, one row that scrolls sideways
+   if it must (like the Forecast's jump row), each tab 40px tall to tap. */
+@media (max-width: 680px) {
+  .wordmark-text { display: none; }
+  .topnav { gap: 10px; margin-bottom: 20px; }
+  .topnav-left { display: contents; }
+  .topnav-actions { flex-wrap: nowrap; gap: 6px; margin-left: auto; }
+  .nav-group {
+    order: 3; flex: 1 1 100%; min-width: 0;
+    flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .nav-group::-webkit-scrollbar { display: none; }
+  .nav-btn { flex: 1 0 auto; justify-content: center; min-height: 40px; padding: 0 8px; }
+  /* The labels carry the tabs here; with the glyphs all four fit only at 440px+. */
+  .nav-btn svg { display: none; }
+  .report-link { width: 38px; padding: 0; justify-content: center; }
+  .report-link-text { display: none; }
+  .report-link-dot { position: absolute; top: 5px; right: 5px; }
+}
+/* The narrowest phones (320px): the six icon buttons fit beside the logo with a
+   tighter gap, and the four tabs fit at 13px with less padding. */
+@media (max-width: 359px) {
+  .topnav-actions { gap: 3px; }
+  .nav-btn { padding: 0 4px; font-size: 13px; }
+}
 
 /* --- Dashboard ------------------------------------------------------------
    Everything is drawn from the theme tokens, so Midnight, Mist and Ember all
@@ -403,6 +461,8 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .db-kpi {
   flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px; text-align: left;
   font-family: inherit; font-size: inherit; font-weight: inherit; color: inherit; cursor: pointer;
+  /* A card, not a button label: its text keeps the page's line height. */
+  line-height: normal;
   transition: opacity 0.12s, border-color 0.15s;
 }
 .db-kpi:hover:not(:disabled) { border-color: var(--muted); }
@@ -472,6 +532,7 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
   display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%;
   margin-top: 12px; padding: 10px 0 2px; border-top: 1px solid var(--border); border-radius: 0;
   background: transparent; color: var(--text); font-family: inherit; font-size: 13px; font-weight: 400; text-align: left;
+  line-height: normal;
 }
 .db-fold-row:hover:not(:disabled) { color: var(--accent); }
 .db-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 12px; }
@@ -496,7 +557,8 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .acct-group-head { padding: 6px 4px; }
 .acct-inst-head { padding: 9px 4px 5px; font-size: 13px; font-weight: 600; }
 .acct-group-head:hover, .acct-inst-head:hover { background: var(--surface-2); }
-.acct-group-name { font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+/* The group heading's type is the shared .section-label. */
+.acct-group-name { display: inline; }
 .acct-row { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-top: 1px solid var(--border); font-size: 14px; }
 .acct-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .acct-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -527,6 +589,23 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .db-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
 .db-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 11px; border-radius: 9px; background: var(--bg); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .db-stat > span { font-size: 11px; font-weight: 500; color: var(--muted); }
+/* Manual assets: one line, or two fixed lines on a phone (name + category, then
+   rate, value and Remove at the right). */
+.db-asset-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.db-asset-name { flex: 1 1 160px; min-width: 0; }
+@media (max-width: 680px) {
+  .db-asset-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 12px; row-gap: 4px;
+    grid-template-areas: "name name name name" ". rate value remove";
+  }
+  .db-asset-name { grid-area: name; }
+  .db-asset-rate { grid-area: rate; }
+  .db-asset-value { grid-area: value; }
+  .db-asset-remove { grid-area: remove; }
+  /* The tile labels (Rate, Loan-to-value, Payoff) stay on one line. */
+  .db-stat { padding: 8px 9px; }
+  .db-stat > span { white-space: nowrap; }
+}
 .db-dashed { width: 100%; padding: 11px 12px; border: 1px dashed var(--border); border-radius: 9px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; }
 .db-dashed:hover:not(:disabled) { border-color: var(--muted); color: var(--text); }
 
@@ -546,8 +625,26 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
    column and tighten page chrome on narrow screens (phones, split windows).
    `!important` is required to win over the inline grid-template-columns. */
 /* Every page leaves room at the bottom for the fixed chat button (24px inset +
-   56px tall), so it never sits on top of the last control on the page. */
+   56px tall; 16px + 48px on a phone), so it never sits on top of the last
+   control on the page. */
 .page { width: 100%; padding-bottom: 104px !important; }
+
+/* The AI assistant's floating launcher. On a phone it is smaller and closer to
+   the corner, and tucks away below the screen (.tucked) while the page scrolls
+   down, since there it sits over the right-hand money column. --lift raises it
+   on the report view. */
+.assistant-fab {
+  position: fixed; z-index: 1000; right: 24px; bottom: calc(24px + var(--lift, 0px));
+  width: 56px; height: 56px; border-radius: 50%; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-pop);
+  transition: transform 0.2s ease, background 0.15s;
+}
+@media (max-width: 680px) {
+  .assistant-fab { width: 48px; height: 48px; right: 16px; bottom: calc(16px + var(--lift, 0px)); }
+  .assistant-fab.tucked { transform: translateY(calc(100% + 32px + var(--lift, 0px))); }
+}
+@media (prefers-reduced-motion: reduce) { .assistant-fab { transition: none; } }
 
 /* AI assistant panel: position and size. Kept here rather than inline so each
    height can fall back from dvh to vh (on a phone 100vh includes the strip under
@@ -568,7 +665,7 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 }
 @media (max-width: 680px) {
   /* Pinned to both edges, so it can never be wider than the screen. */
-  .assistant-panel, .assistant-panel.large { left: 8px; right: 8px; width: auto; max-width: none; }
+  .assistant-panel, .assistant-panel.large { left: 8px; right: 8px; width: auto; max-width: none; bottom: calc(76px + var(--lift, 0px)); }
   .assistant-panel.large {
     height: calc(100vh - 100px - var(--lift, 0px));
     height: calc(100dvh - 100px - var(--lift, 0px));
@@ -598,8 +695,6 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
      which otherwise forces the whole page wider than the screen). */
   .stack-mobile { grid-template-columns: 1fr !important; }
   .stack-mobile > * { min-width: 0; }
-  .nav-group { flex-wrap: wrap; }
-  .nav-btn { padding: 7px 11px; }
   /* A horizontal scroll-row (e.g. range/segmented buttons) should swipe rather
      than overflow the page: capped at the container width, contents kept on one
      line, scrollbar hidden. */

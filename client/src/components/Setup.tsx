@@ -9,7 +9,8 @@ import { usePersistentState } from '../hooks/usePersistentState.ts';
 import { useTheme } from '../hooks/useTheme.ts';
 import { THEMES } from '../lib/theme.ts';
 import SecContactEmail, { SEC_PRIVACY_NOTE } from './SecContactEmail.tsx';
-import { prefetchClaudeAuth, setAssistantEnabled, useAssistantEnabled } from './ClaudeLoginGate.tsx';
+import { prefetchClaudeAuth, setAssistantEnabled, useAssistantEnabled, useClaudeAuth } from './ClaudeLoginGate.tsx';
+import { assistantStatusLine } from '../lib/assistantStatus.ts';
 import AssistantPrivacyNote from './AssistantPrivacy.tsx';
 import CsvExport from './csv/CsvExport.tsx';
 import CsvImportWizard from './csv/CsvImportWizard.tsx';
@@ -240,6 +241,8 @@ function Row({ icon, title, subtitle, right, onClick, href, disabled, danger, ex
 // isAssistantEnabled); this row only flips it and says what each state means.
 function AssistantRow() {
   const on = useAssistantEnabled();
+  // Signed in or not, so the line below agrees with the chat panel's sign-in screen.
+  const { status: auth } = useClaudeAuth(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { void prefetchClaudeAuth(); }, []); // show the real state, not the default
@@ -256,9 +259,7 @@ function AssistantRow() {
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'block', fontSize: 14, fontWeight: 500, color: 'var(--text)' }}>AI assistant</span>
           <span style={{ display: 'block', fontSize: 12, color: err ? 'var(--red)' : 'var(--muted)', marginTop: 2 }}>
-            {err ?? (on
-              ? 'On. Chat, document import and report commentary can use Claude.'
-              : 'Off. Nothing is sent to Claude, and the chat button is hidden.')}
+            {err ?? assistantStatusLine(on ? auth : 'disabled')}
           </span>
         </span>
         {/* The switch itself: a track with a knob, plus the word for it. */}
@@ -359,7 +360,8 @@ function SyncRow({ status, refetch, onChanged }: { status?: SystemStatus | null;
         : !status ? 'Checking…'
         : `Accounts and real estate · last synced ${relTime(lastIso)}`}
       right={syncing || !status ? <Spinner />
-        : <span style={{ color: fresh ? 'var(--green)' : 'var(--muted)' }}>{fresh ? 'Up to date' : 'Stale'}</span>}
+        // A warning, in the same amber as the SEC row's "Needed for fund holdings".
+        : <span style={{ color: fresh ? 'var(--green)' : 'var(--amber)' }}>{fresh ? 'Up to date' : 'Stale'}</span>}
     />
   );
 }

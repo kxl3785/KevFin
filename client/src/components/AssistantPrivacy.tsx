@@ -54,8 +54,7 @@ export default function AssistantPrivacyNote({ align = 'center' }: { align?: 'ce
         Only this assistant uses Claude. The rest of KevFin runs on your own computer or server.
         Asking a question sends it, with the figures needed to answer, to Anthropic through your Claude account.{' '}
         <button
-          type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
-          style={{ background: 'none', padding: 0, fontSize: 'inherit', fontWeight: 500, color: 'var(--accent)', textDecoration: 'underline', borderRadius: 0 }}
+          type="button" className="link-btn" onClick={() => setOpen(o => !o)} aria-expanded={open}
         >{open ? 'Hide details' : 'What is shared?'}</button>
       </p>
       {open && (
