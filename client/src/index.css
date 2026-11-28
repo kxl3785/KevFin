@@ -1428,6 +1428,38 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
 }
 .inv-held-row:last-child { border-bottom: none; }
 .inv-held-accts { grid-column: 1 / -1; font-size: 12px; line-height: 1.45; color: var(--muted); min-width: 0; }
+/* Fund fees → "Where the fees go": a row that opens onto its accounts, as
+   What you own's rows do (chevron, then an indented panel with a rule down its
+   left). The row is a button in the same columns; the panel's account names
+   wrap rather than push the figures out. */
+.inv-held-item { border-bottom: 1px solid var(--border); }
+.inv-held-item:last-child { border-bottom: none; }
+.inv-held-item > .inv-held-row { border-bottom: none; }
+.inv-held-toggle {
+  width: 100%; background: transparent; color: var(--text); font-family: inherit; font-size: 13px; font-weight: 400;
+  text-align: left; border-radius: 4px; padding: 5px 0;
+}
+.inv-held-toggle:hover:not(:disabled) { background: var(--surface-2); }
+.inv-held-detail { margin: 2px 0 8px 18px; padding-left: 10px; border-left: 2px solid var(--border); }
+.inv-held-detail-head { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 4px; }
+.inv-held-detail ul { list-style: none; margin: 0; padding: 0; }
+.inv-held-detail li { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; font-size: 12px; padding: 3px 0; color: var(--muted); }
+.inv-held-detail-name { min-width: 0; flex: 1 1 12em; overflow-wrap: anywhere; }
+.inv-held-detail-fig { white-space: nowrap; font-variant-numeric: tabular-nums; margin-left: auto; }
+.inv-held-detail-fig strong { color: var(--text); font-weight: 600; }
+/* Bond quality's grades, choosable: each legend entry is a pill button,
+   outlined (and its share in full text colour) when chosen; the bar's
+   segments answer a click too, the chosen one ringed and the rest faded. */
+.bq-legend { gap: 4px 6px; }
+.bq-grade {
+  display: inline-block; min-height: 28px; padding: 3px 9px; border: 1px solid transparent; border-radius: 999px;
+  background: transparent; color: var(--muted); font-family: inherit; font-size: 12px; font-weight: 400; line-height: 1.6; text-align: left;
+}
+.bq-grade:hover:not(:disabled) { background: var(--surface-2); }
+.bq-grade[aria-pressed="true"] { border-color: var(--text); color: var(--text); }
+.bq-bar > i { cursor: pointer; transition: opacity 0.15s; }
+.bq-bar > i.off { opacity: 0.3; }
+.bq-bar > i.on { box-shadow: inset 0 0 0 2px var(--text); }
 @media (max-width: 420px) {
   .inv-rank-row, .inv-held-row { grid-template-columns: minmax(0, 1fr) 48px minmax(56px, auto); }
   .inv-rank-bar { display: none; }

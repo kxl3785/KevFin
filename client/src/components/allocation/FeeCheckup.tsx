@@ -28,6 +28,9 @@ export interface FeeRow {
   id: string; symbol: string; name: string; value: number;
   expenseRatio: number | null; source: ExpenseSource; annualCost: number | null;
   provider?: FeeProvider; asOf?: string; // which provider a 'provider' figure came from
+  // The accounts holding it, largest first, adding up to value (Positions'
+  // split). Absent from results stored before it existed.
+  accounts?: { name: string; value: number }[];
 }
 export interface FeeCheckupData {
   rows: FeeRow[];

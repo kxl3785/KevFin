@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import FundFeesCard from './FundFeesCard.tsx';
+import FundFeesCard, { FeeList } from './FundFeesCard.tsx';
+import { feeGroups } from '../../lib/fundFees.ts';
 import HeadlineTiles from './HeadlineTiles.tsx';
 import type { FeeCheckupData, FeeRow } from './FeeCheckup.tsx';
 import { unrealizedGain } from '../../lib/investments.ts';
@@ -142,6 +143,49 @@ describe('FundFeesCard', () => {
     expect(html).toContain('$0');
     expect(html).toContain('3 holdings charge nothing');
     expect(html).not.toContain('Where the fees go');
+  });
+});
+
+describe('Where the fees go: the accounts behind a row', () => {
+  // VTI $400k at 0.03%, $300k + $100k in two accounts; ARKK in one.
+  const withAccounts = [
+    fee('VTI', 400_000, 0.0003, 'provider', { accounts: [{ name: 'Joint Brokerage at a Very Long Institution Name', value: 300_000 }, { name: 'Roth IRA', value: 100_000 }] }),
+    fee('ARKK', 20_000, 0.0075, 'provider', { accounts: [{ name: 'Roth IRA', value: 20_000 }] }),
+  ];
+  const list = (rows: FeeRow[], over: Partial<Parameters<typeof FeeList>[0]> = {}) => {
+    const groups = feeGroups(rows);
+    return renderToStaticMarkup(<FeeList rows={groups.charging} total={320} money={usd} privacy={false} {...over} />);
+  };
+  const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+  it('makes each row a closed disclosure button, the list as scannable as before', () => {
+    const html = list(withAccounts);
+    expect((html.match(/<button type="button" class="inv-held-row inv-held-toggle" aria-expanded="false"/g) ?? []).length).toBe(2);
+    expect(html).not.toContain('Held in');
+    expect(html).toContain('Click a holding to see the accounts it’s in');
+  });
+
+  it('an open row lists its accounts, the value in each and the fee it pays, adding up to the row', () => {
+    const html = list(withAccounts, { initialOpen: 'VTI' });
+    expect(html).toMatch(/aria-expanded="true"[^>]*>.*?VTI/);
+    const t = text(html);
+    // $300k × 0.03% = $90 and $100k × 0.03% = $30, to the cent: the row's $120.
+    expect(t).toContain('Held in Joint Brokerage at a Very Long Institution Name $90.00 a year on $300,000 Roth IRA $30.00 a year on $100,000');
+    expect(t).toContain('$120');
+    expect((html.match(/class="inv-held-detail"/g) ?? []).length).toBe(1);
+  });
+
+  it('privacy mode masks the accounts’ dollars, keeps their names', () => {
+    const html = list(withAccounts, { initialOpen: 'VTI', money: masked, privacy: true });
+    expect(html).not.toMatch(/\$\d/);
+    expect(html).toContain('Roth IRA');
+  });
+
+  it('keeps plain rows for a stored result with no accounts on its rows', () => {
+    const html = list(ROWS, { initialOpen: 'VTI' });
+    expect(html).not.toContain('<button type="button" class="inv-held-row');
+    expect(html).not.toContain('Held in');
+    expect(html).not.toContain('Click a holding');
   });
 });
 

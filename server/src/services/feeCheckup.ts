@@ -5,7 +5,8 @@
 //  - each holding's annual expense ratio (user figure > published figure >
 //    0 for stocks and cash > unknown), and the yearly cost that implies. A
 //    published figure is Yahoo's, else the fund's SEC shareholder report's;
-//    the row's `provider` says which;
+//    the row's `provider` says which; and the accounts holding it, as
+//    the allocation splits it;
 //  - each brokerage account's tax bucket, classified exactly as the Forecast
 //    and /api/net-worth/tax-buckets do: taxBucket(`${name} ${org_name}`), with
 //    the Forecast's saved per-account reassignments (mon.fcBucketOverrides)
@@ -87,16 +88,19 @@ export async function getFeeCheckup(alloc?: Allocation): Promise<FeeCheckup> {
     const meta = symbol && !hasOverride && !settled ? await fetchSecurityMeta(symbol) : null;
     const quoteType = coin ? 'CRYPTOCURRENCY' : meta?.quoteType ?? null;
     const first = classifyRatio({ symbol, name: h.name, quoteType, override: overrides[id], assetClass: h.assetClass });
+    // The same per-account values the Positions table shows for this holding,
+    // so "Where the fees go" can say where each fund's fee is paid.
+    const accounts = h.accounts.map(x => ({ name: x.name, value: x.value }));
     if (first.lookup) {
       const found = await lookupExpenseRatio(symbol);
       if (found) {
         return {
           id, symbol: h.symbol, name: h.name, value: h.value, expenseRatio: found.ratio, source: 'provider' as const,
-          provider: found.provider, ...(found.asOf ? { asOf: found.asOf } : {}),
+          provider: found.provider, ...(found.asOf ? { asOf: found.asOf } : {}), accounts,
         };
       }
     }
-    return { id, symbol: h.symbol, name: h.name, value: h.value, expenseRatio: first.ratio, source: first.source };
+    return { id, symbol: h.symbol, name: h.name, value: h.value, expenseRatio: first.ratio, source: first.source, accounts };
   }));
   const fees = summarizeFees(rows);
 
