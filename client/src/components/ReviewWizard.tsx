@@ -4,7 +4,7 @@ import DialogCloseButton from './DialogCloseButton.tsx';
 import MerchantIcon from './MerchantIcon.tsx';
 import CategoryPicker, { type PickerGroup } from './CategoryPicker.tsx';
 import { openTxnDetail } from './TransactionDetail.tsx';
-import { fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
+import { fmtTxnDate, rowProps, postedDay, postedHasTime } from '../lib/budgetUi.ts';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
 import { backdropProps } from '../lib/modalStack.ts';
 import { chipLabel, maskAmounts, type RuleSubject } from '../lib/ruleConditions.ts';
@@ -382,7 +382,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                   {cur.txns.map((t, i) => {
                     const desc = t.description && t.description.toLowerCase() !== cur.payee.toLowerCase() ? t.description : '';
                     const transDay = dayOf(t.transactedAt);
-                    const showTrans = !!transDay && transDay !== (dayOf(t.postedAt) || t.date);
+                    const showTrans = !!transDay && transDay !== postedDay(t.date, t.postedAt);
                     const showSug = !!t.suggested && t.suggested !== 'Miscellaneous' && t.suggested !== t.importedCategory;
                     return (
                       <div key={i} title="Click for full details"
@@ -394,7 +394,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                         }))}
                         style={{ padding: '8px 8px', borderTop: i ? '1px solid var(--border)' : 'none', cursor: 'pointer', borderRadius: 6 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
-                          <span style={{ fontSize: 12, color: 'var(--text)' }}>{fmtDay(t.date)}{t.postedAt ? ` · ${fmtTime(t.postedAt)}` : ''}</span>
+                          <span style={{ fontSize: 12, color: 'var(--text)' }}>{fmtDay(t.date)}{postedHasTime(t.postedAt) ? ` · ${fmtTime(t.postedAt)}` : ''}</span>
                           <span style={{ fontSize: 13, fontWeight: 600, color: t.amount > 0 ? 'var(--green)' : 'var(--text)', flexShrink: 0 }}>{moneyCents(t.amount)}</span>
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.account}>{t.account}</div>

@@ -93,7 +93,7 @@ exports[`budget pipeline golden outputs > getBudget (current month) 1`] = `
     {
       "current": 0,
       "day": 1,
-      "prior": null,
+      "prior": 0,
     },
     {
       "current": 0,
@@ -771,17 +771,17 @@ exports[`budget pipeline golden outputs > getBudget (full prior month) 1`] = `
     {
       "current": 0,
       "day": 1,
-      "prior": null,
+      "prior": 0,
     },
     {
       "current": 1800,
       "day": 2,
-      "prior": null,
+      "prior": 0,
     },
     {
       "current": 1800,
       "day": 3,
-      "prior": null,
+      "prior": 0,
     },
     {
       "current": 1928.3,

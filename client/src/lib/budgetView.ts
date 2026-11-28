@@ -155,8 +155,13 @@ export function categoryGroups<T extends ListCat>(o: {
   const flexible = candidates.slice(0, o.topN);
   const restRows = candidates.slice(o.topN);
   const shown = new Set([...flexible, ...bills].map(c => c.category));
+  // An added name that is no longer a category (a label from before a rename
+  // an older build did not carry; the server now carries the saved lists, see
+  // server/src/util/categoryPrefs.ts) would only ever draw a phantom $0 row.
+  const known = new Set(o.categories);
   for (const name of o.extra) {
     if (shown.has(name) || hidden.has(name) || isExcl(name)) continue;
+    if (known.size && !known.has(name)) continue;
     flexible.push(find(name) ?? o.blank(name));
     shown.add(name);
   }

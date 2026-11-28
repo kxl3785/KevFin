@@ -24,6 +24,27 @@ export function fmtTxnDate(d: string | Date): string {
   return fmtDate(d, { year: y !== new Date().getFullYear() });
 }
 
+// Whether a posted timestamp carries a time of day. A row that only has a date
+// (an imported CSV row, a feed that posts dates) is stored as midnight UTC of
+// that date; read in local time west of UTC that is the evening before, so the
+// detail popup said "Posted Nov 23, 6:00 PM" for a row dated Nov 24. Such a
+// timestamp is a date, not a moment, and is shown as its date alone.
+export const postedHasTime = (postedAt?: number | null): boolean => !!postedAt && postedAt % 86400 !== 0;
+
+// When a transaction posted: "Nov 24, 9:15 AM" when the bank gave a time,
+// otherwise just the row's own date, "Nov 24".
+export function fmtPosted(date: string, postedAt?: number | null): string {
+  if (!postedHasTime(postedAt)) return fmtTxnDate(date);
+  const d = new Date(postedAt! * 1000);
+  return `${fmtTxnDate(d)}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+// The local calendar day a transaction posted on (YYYY-MM-DD), for comparing
+// with the day it was transacted. A date-only row posted on its own date.
+export function postedDay(date: string, postedAt?: number | null): string {
+  return postedHasTime(postedAt) ? new Date(postedAt! * 1000).toLocaleDateString('en-CA') : date;
+}
+
 // Props that make a non-<button> element (a table row with controls inside it)
 // act as one: focusable, announced as a button, and activated with Enter/Space.
 // The key handler ignores keys that bubbled up from a control INSIDE the row

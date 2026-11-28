@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   combinedSpec, defaultSelection, isEmptySpec, toggleCondition,
-  type RuleCondition, type RuleSpec, type RuleSubject,
+  type RuleCondition, type RuleSpec, type RuleSubject, type RuleEffect,
 } from '../lib/ruleConditions.ts';
 
 // Loads the candidate rule conditions for one subject (a just-categorized
@@ -20,12 +20,13 @@ export interface RuleBuilder {
   sel: ReadonlySet<string>;
   spec: RuleSpec;            // the ticked conditions merged; {} when nothing is ticked
   count: number | null;      // combined matches for `sel`; null while counting or after a failed count
+  effect: RuleEffect | null; // what the rule would move (when the subject has a category); null while counting
   countFailed: boolean;
   toggle: (key: string) => void;
 }
 
 interface Loaded { subject: RuleSubject; status: 'ready' | 'error'; conds: RuleCondition[]; sel: Set<string> }
-interface Counted { sel: Set<string>; count: number | null; failed: boolean }
+interface Counted { sel: Set<string>; count: number | null; effect: RuleEffect | null; failed: boolean }
 const NONE: ReadonlySet<string> = new Set();
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
@@ -57,11 +58,12 @@ export function useRuleBuilder(subject: RuleSubject | null): RuleBuilder {
     if (!cur || cur.status !== 'ready') return;
     const { sel } = cur;
     const spec = combinedSpec(cur.conds, sel);
-    if (isEmptySpec(spec)) { setCounted({ sel, count: 0, failed: false }); return; }
+    if (isEmptySpec(spec)) { setCounted({ sel, count: 0, effect: null, failed: false }); return; }
     let alive = true;
-    postJson<{ count?: number }>('/api/budget/rule/count', spec)
-      .then(d => { if (alive) setCounted({ sel, count: d.count ?? 0, failed: false }); })
-      .catch(() => { if (alive) setCounted({ sel, count: null, failed: true }); });
+    // With the category, the server also says what the rule would move.
+    postJson<{ count?: number; effect?: RuleEffect }>('/api/budget/rule/count', { ...spec, category: subject?.category })
+      .then(d => { if (alive) setCounted({ sel, count: d.count ?? 0, effect: d.effect ?? null, failed: false }); })
+      .catch(() => { if (alive) setCounted({ sel, count: null, effect: null, failed: true }); });
     return () => { alive = false; };
   }, [cur]);
 
@@ -77,6 +79,7 @@ export function useRuleBuilder(subject: RuleSubject | null): RuleBuilder {
     sel,
     spec: cur ? combinedSpec(cur.conds, sel) : {},
     count: mine ? mine.count : null,
+    effect: mine ? mine.effect : null,
     countFailed: !!mine?.failed,
     toggle,
   };

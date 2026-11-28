@@ -969,6 +969,8 @@ button.cat-chip { cursor: pointer; }
 .rec-cat { min-width: 0; display: flex; }
 .rec-remove { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; border-radius: 7px; }
 .rec-remove:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+/* Under a less-than-monthly bill's usual charge: how often it comes. */
+.rec-usual-per { display: block; font-size: 10px; font-weight: 400; color: var(--muted); white-space: normal; line-height: 1.25; }
 @media (max-width: 680px) {
   .rec-head { display: none; }
   .rec-grid {

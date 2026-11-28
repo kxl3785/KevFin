@@ -157,9 +157,8 @@ async function buildCashflow(w: Pick<ReportWindow, 'quarter' | 'year'>): Promise
     const labeler = getCategoryLabeler();
     const months = await Promise.all(keys.map(async (k): Promise<MonthCash | null> => {
       const s = await getBudget(k);
-      // getBudget silently falls back to the latest month when asked for one it has
-      // no transactions in — treat that as "no data", not as that other month's data.
-      if (s.month !== k) return null;
+      // A month with no transactions at all is "no data", not a month of zeros.
+      if (!s.months.includes(k)) return null;
       return { income: s.income, spending: s.spending, mortgage: s.mortgage, byCategory: s.byCategory.filter(c => !c.excluded) };
     }));
     return aggregateCashflow(keys, months, c => labeler.label(c));

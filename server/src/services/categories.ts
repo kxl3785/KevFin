@@ -3,6 +3,8 @@ import {
   TAXONOMY, CATEGORIES, suggestEmoji,
   type CatDef, type CatGroup,
 } from './taxonomy.js';
+import { getPref, setPref } from './prefs.js';
+import { CATEGORY_LIST_PREFS, carryCategoryPref } from '../util/categoryPrefs.js';
 
 // Category management: the active category list (with display renames, emoji
 // and group overrides), the labeler applied at output boundaries, and the
@@ -82,6 +84,36 @@ export function getActiveCategories(): string[] {
   return (getDb().prepare('SELECT name FROM budget_categories ORDER BY sort, name').all() as { name: string }[]).map(r => r.name);
 }
 
+// Every active category's display label, by canonical id.
+function labelsByCanon(): Map<string, string> {
+  const lab = getCategoryLabeler();
+  return new Map(getActiveCategories().map(c => [c, lab.label(c)]));
+}
+
+// Run a change to the category list and carry the saved lists that name
+// categories by label (hidden / added on the Overview, util/categoryPrefs.ts)
+// across it, in the same place the change is saved.
+function carryingCategoryPrefs(change: () => void): void {
+  const before = labelsByCanon();
+  change();
+  const after = labelsByCanon();
+  for (const key of CATEGORY_LIST_PREFS) {
+    const next = carryCategoryPref(getPref(key), before, after);
+    if (next != null) setPref(key, next);
+  }
+}
+
+// The saved category lists as the client stores them ({ key: raw JSON }), sent
+// back after a category change so the page adopts the carried lists at once.
+export function getCategoryListPrefs(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of CATEGORY_LIST_PREFS) {
+    const raw = getPref(key);
+    if (raw != null) out[key] = raw;
+  }
+  return out;
+}
+
 // Add a new (custom) category, auto-picking an emoji from its name. Returns the
 // created category name (or the existing canonical if the name collides).
 export function addCategory(name: string, emoji?: string): string {
@@ -104,7 +136,9 @@ export function renameCategory(name: string, label?: string, emoji?: string) {
   if (label !== undefined) {
     const clean = label.trim().slice(0, 30);
     // null out the override when the label is empty or equals the canonical name.
-    db.prepare('UPDATE budget_categories SET label = ? WHERE name = ?').run(clean && clean !== name ? clean : null, name);
+    carryingCategoryPrefs(() => {
+      db.prepare('UPDATE budget_categories SET label = ? WHERE name = ?').run(clean && clean !== name ? clean : null, name);
+    });
   }
   if (emoji !== undefined) db.prepare('UPDATE budget_categories SET emoji = ? WHERE name = ?').run(emoji || null, name);
 }
@@ -124,7 +158,10 @@ export function removeCategory(name: string) {
   const canon = getCategoryLabeler().canon(name);
   if (PROTECTED.has(canon)) return;
   const db = getDb();
-  db.prepare('DELETE FROM budget_categories WHERE name = ?').run(canon);
+  // Its entries in the saved hidden / added lists go with it.
+  carryingCategoryPrefs(() => {
+    db.prepare('DELETE FROM budget_categories WHERE name = ?').run(canon);
+  });
   db.prepare('DELETE FROM budget_targets WHERE category = ?').run(canon);
   // Every rule pointing at it goes too (merchant, base AND smart): a leftover rule
   // would resolve to Miscellaneous at read time and override the auto category.
@@ -159,7 +196,8 @@ export function getCategoryState(): CategoryState {
 // Replace the category list, targets and rules with a previously-captured snapshot.
 export function restoreCategoryState(s: CategoryState) {
   const db = getDb();
-  db.transaction(() => {
+  // Undo puts the old names back: the saved hidden / added lists follow them.
+  carryingCategoryPrefs(() => db.transaction(() => {
     db.prepare('DELETE FROM budget_categories').run();
     db.prepare('DELETE FROM budget_targets').run();
     // Sign-flip rules aren't part of the snapshot (they never were) — only the
@@ -175,7 +213,7 @@ export function restoreCategoryState(s: CategoryState) {
     for (const r of s.baseRules ?? []) ib.run(r.base, r.category);
     const is = db.prepare(`INSERT INTO rules (kind, base, contains, amount, category) VALUES ('smart', ?, ?, ?, ?)`);
     for (const r of s.smartRules ?? []) is.run(r.base ?? null, r.contains ?? null, r.amount ?? null, r.category);
-  })();
+  })());
 }
 
 // Reset the taxonomy to defaults: the built-in category list with its default
@@ -184,7 +222,7 @@ export function restoreCategoryState(s: CategoryState) {
 // pointed at removed categories are pruned.
 export function resetCategoriesToDefault() {
   const db = getDb();
-  db.transaction(() => {
+  carryingCategoryPrefs(() => db.transaction(() => {
     db.prepare('DELETE FROM budget_categories').run();
     const ins = db.prepare('INSERT INTO budget_categories (name, sort) VALUES (?, ?)');
     CATEGORIES.forEach((c, i) => ins.run(c, i));
@@ -192,6 +230,6 @@ export function resetCategoriesToDefault() {
     // Sign rules carry no category and survive a taxonomy reset, as before.
     db.prepare('DELETE FROM rules WHERE category IS NOT NULL AND category NOT IN (SELECT name FROM budget_categories)').run();
     db.prepare('DELETE FROM txn_category_overrides WHERE category NOT IN (SELECT name FROM budget_categories)').run();
-  })();
+  })());
 }
 
