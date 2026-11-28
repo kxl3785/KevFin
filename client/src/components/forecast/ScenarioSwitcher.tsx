@@ -113,7 +113,7 @@ export default function ScenarioSwitcher({ scn }: { scn: ScenariosApi }) {
         <div ref={menuRef} className="db-menu fc-scn-menu" role="menu" aria-label="Scenarios" style={{ left: shift }}>
           <div className="fc-scn-info">
             {status}.
-            {' '}A scenario keeps everything you’ve set on this page — not your accounts, balances or today’s ages.
+            {' '}A scenario keeps everything you’ve set on this page, but not your accounts, balances or today’s ages.
           </div>
           {list.length === 0 && <p className="fc-scn-empty">No saved scenarios yet.</p>}
           {list.map(s => {

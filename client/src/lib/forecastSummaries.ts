@@ -76,8 +76,11 @@ export function peopleShort(list: { income: number; retireAge: number }[], money
     : `${pay} a year, retire at ${joinAnd(ages.map(String))}`;
 }
 
-export function spendingShort(total: number, money: Money): string {
-  return `${money(total)} a year`;
+// Spending: the first year's total as the forecast spends it. With a home that
+// is living plus housing, and it says so, since the Spending lever, the safe
+// spending answer and the Annual spending box are the living part alone.
+export function spendingShort(s: { living: number; housing: number }, money: Money): string {
+  return s.housing > 0.5 ? `${money(s.living + s.housing)} a year incl. housing` : `${money(s.living)} a year`;
 }
 
 export function savingsShort(s: { total: number; contribPerYear: number; connected: boolean }, money: Money): string {
@@ -94,6 +97,11 @@ export function ratesShort(r: { investReturn: number; inflation: number }): stri
   return `${pctTxt(r.investReturn)} return, ${pctTxt(r.inflation)} inflation`;
 }
 
+// "you retire" / "Alex retires": the verb agrees with a named person.
+export function retiresLabel(who: string): string {
+  return /^you$/i.test(who.trim()) ? `${who.trim()} retire` : `${who.trim()} retires`;
+}
+
 // --- What-if -----------------------------------------------------------------------
 // One phrase per slider that has been moved, in the order the sliders sit.
 export function leverPhrases(l: {
@@ -104,15 +112,15 @@ export function leverPhrases(l: {
 }, money: Money): string[] {
   const out: string[] = [];
   if (l.retire && l.retire.now !== l.retire.plan) out.push(`retiring at ${l.retire.now} instead of ${l.retire.plan}`);
-  if (l.spend && l.spend.pct !== 0) out.push(`spending ${Math.abs(l.spend.pct)}% ${l.spend.pct > 0 ? 'more' : 'less'} (${money(l.spend.amount)} a year)`);
+  if (l.spend && l.spend.pct !== 0) out.push(`living spending ${Math.abs(l.spend.pct)}% ${l.spend.pct > 0 ? 'more' : 'less'} (${money(l.spend.amount)} a year)`);
   if (l.extraSave > 0) out.push(`saving ${money(l.extraSave)} more a year`);
   if (l.ret && Math.abs(l.ret.now - l.ret.plan) > 1e-9) out.push(`a ${pctTxt(l.ret.now)} return instead of ${pctTxt(l.ret.plan)}`);
   return out;
 }
 
 // The combined effect of the moved sliders on the headline numbers, e.g.
-// "Retiring at 62 instead of 65: chance stays 100%, and you'd have $5.1M at 62
-// instead of $6.37M at 65." Null when nothing is moved.
+// "Retiring at 62 instead of 65: chance stays 100%, and you'd have $5,100,000 at
+// 62 instead of $6,370,000 at 65." Null when nothing is moved.
 export function whatIfSentence(p: {
   changes: string[];
   chance: { plan: number; now: number };

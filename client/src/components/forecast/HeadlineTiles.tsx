@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { answerTiles, type AnswerTile } from '../../lib/planAnswersText.ts';
 import { InlineTip } from './ui.tsx';
 import type { PlanAnswersState } from './usePlanAnswers.ts';
@@ -10,40 +10,23 @@ import type { PlanAnswersState } from './usePlanAnswers.ts';
 // the .fc-kpi* rules in index.css. Presentational: the numbers arrive worked out.
 
 // One tile: label (with an optional status tag and "i"), value, one sub-line.
-// `detail` is a richer popover shown on hover or keyboard focus (the "today"
-// breakdown); `tip` is a plain-text "i".
-export function HeadTile({ label, value, sub, color, tag, detail, tip, tipLabel, hero = false, dim = false, children }: {
+// `tip` is the tile's "i": the same focusable, clickable tip as everywhere else
+// on the page (FitTip), never a hover-only popover.
+export function HeadTile({ label, value, sub, color, tag, tip, tipLabel, hero = false, dim = false, children }: {
   label: string; value: ReactNode; sub?: ReactNode; color?: string; tag?: ReactNode;
-  detail?: ReactNode; tip?: string; tipLabel?: string; hero?: boolean; dim?: boolean; children?: ReactNode;
+  tip?: string; tipLabel?: string; hero?: boolean; dim?: boolean; children?: ReactNode;
 }) {
-  const [show, setShow] = useState(false);
-  // A tile in the right half of the screen opens its popover leftwards, so it
-  // never runs off the edge (and never makes a phone scroll sideways).
-  const [alignRight, setAlignRight] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const open = () => {
-    if (!detail) return;
-    const r = ref.current?.getBoundingClientRect();
-    const vw = document.documentElement.clientWidth || window.innerWidth;
-    setAlignRight(!!r && r.left + r.width / 2 > vw / 2);
-    setShow(true);
-  };
   return (
-    <div ref={ref} className={'fc-kpi' + (hero ? ' hero' : '')} style={{ opacity: dim ? 0.55 : 1 }}
-      onMouseEnter={open} onMouseLeave={() => setShow(false)}
-      tabIndex={detail ? 0 : undefined} onFocus={open} onBlur={() => setShow(false)}
-      onKeyDown={e => { if (e.key === 'Escape') setShow(false); }}>
-      <p className="fc-kpi-label" style={{ cursor: detail ? 'help' : undefined }}>
+    <div className={'fc-kpi' + (hero ? ' hero' : '')} style={{ opacity: dim ? 0.55 : 1 }}>
+      <p className="fc-kpi-label">
         <span>
           {label}
-          {detail && <span aria-hidden="true" style={{ fontSize: 10, opacity: 0.55, marginLeft: 5 }}>ⓘ</span>}
           {tip && <InlineTip label={tipLabel ?? `About ${label.toLowerCase()}`} text={tip} width={280} />}
         </span>
       </p>
       <p className="fc-kpi-value" style={color ? { color } : undefined}>{value}{tag && <span className="fc-kpi-tag">{tag}</span>}</p>
       {children}
       {sub ? <p className="fc-kpi-sub">{sub}</p> : null}
-      {detail && show && <div className={'fc-kpi-pop' + (alignRight ? ' right' : '')} role="tooltip">{detail}</div>}
     </div>
   );
 }
@@ -54,7 +37,7 @@ export const HEADLINE_ANSWERS: AnswerTile['key'][] = ['spend', 'retire', 'indepe
 // Shorter labels than the card's, to fit six tiles across; the "i" on each says
 // exactly what the figure is.
 const SHORT_LABELS: Record<AnswerTile['key'], string> = {
-  spend: 'Safe yearly spending', retire: 'Earliest retirement', independence: 'Enough to stop working', coast: 'Enough to stop saving',
+  spend: 'Safe living spending', retire: 'Earliest retirement', independence: 'Enough to stop working', coast: 'Enough to stop saving',
 };
 
 // The answer tiles, with a loading state while the first solve runs (and the

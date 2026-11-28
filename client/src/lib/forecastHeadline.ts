@@ -1,6 +1,6 @@
 // The word on the Forecast's first headline tile, beside the chance the money
 // lasts. It describes likelihood only: "on track" belongs to plan tracking (the
-// "Today against your plan" tile), so the page uses that phrase for one thing.
+// "Today against your baseline" tile), so the page uses that phrase for one thing.
 // The bands are the tile colour's (green / amber / red).
 export const SUCCESS_BANDS = [
   { min: 90, word: 'Likely' },

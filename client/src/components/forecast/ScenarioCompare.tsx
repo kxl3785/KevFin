@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ScenarioRow } from '../../lib/forecastSolve.ts';
+import { SOLVER_RUNS, type ScenarioRow } from '../../lib/forecastSolve.ts';
+import { MONTE_CARLO_RUNS } from '../../lib/forecastConfig.ts';
 import { FitTip as Tip } from './FitTip.tsx';
 import { ScenarioNameForm } from './ScenarioSwitcher.tsx';
 import { CURRENT, type ScenariosApi } from './useScenarios.ts';
@@ -50,6 +51,10 @@ export function ScenarioTable({ scn, money }: { scn: ScenariosApi; money: (n: nu
     : r.safeSpending.status === 'notApplicable' ? 'Doesn’t apply' : 'None');
   const anyRule = !!cols?.some(c => c.row.rule !== 'fixed');
   const target = pct(scn.targets.target);
+  // Row labels copy the headline tiles' ("Chance money lasts to 90") when every
+  // column plans to the same age; otherwise each cell names its own end age.
+  const ends = [...new Set((cols ?? []).map(c => c.endAge))];
+  const oneEnd = ends.length === 1 ? ends[0] : null;
   return (
     <div className="fc-scn-table">
       <p className="fc-scn-status" role="status" aria-live="polite">
@@ -58,8 +63,8 @@ export function ScenarioTable({ scn, money }: { scn: ScenariosApi; money: (n: nu
       </p>
       {cols && cols.length > 0 && (
         <div style={{ overflowX: 'auto', opacity: stale ? 0.55 : 1 }}>
-          <table>
-            <caption>Scenarios side by side, today’s dollars, at {target} confidence</caption>
+          <table className="fc-table">
+            <caption>Scenarios side by side, today’s dollars, at {target} confidence, from {SOLVER_RUNS.toLocaleString('en-US')} simulated futures each</caption>
             <thead>
               <tr>
                 <th scope="col"><span style={SR_ONLY}>Measure</span></th>
@@ -73,23 +78,23 @@ export function ScenarioTable({ scn, money }: { scn: ScenariosApi; money: (n: nu
             <tbody>
               <tr>
                 <th scope="row">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>Safe yearly spending
-                    <Tip label="About safe yearly spending" text={`The most everyday spending (in $500 steps) that keeps at least ${target} of simulated futures from running out.${anyRule ? ' With a guardrails spending rule it is a starting amount the rule cuts in bad years; with a share-of-savings rule it doesn’t apply, because savings never run out on everyday spending.' : ''}`} />
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>Safe living spending
+                    <Tip label="About safe living spending" text={`The most living spending (without housing) (in $500 steps) that keeps at least ${target} of simulated futures from running out.${anyRule ? ' With a guardrails spending rule it is a starting amount the rule cuts in bad years; with a share-of-savings rule it doesn’t apply, because savings never run out on everyday spending.' : ''}`} />
                   </span>
                 </th>
                 {cols.map(c => <td key={c.id}>{spendText(c.row)}</td>)}
               </tr>
               <tr><th scope="row">Retires at</th>{cols.map(c => <td key={c.id}>{c.row.retireAge}</td>)}</tr>
-              <tr><th scope="row">Chance money lasts</th>{cols.map(c => <td key={c.id}>{pct(c.row.successRate)}</td>)}</tr>
+              <tr><th scope="row">{oneEnd != null ? `Chance money lasts to ${oneEnd}` : 'Chance money lasts to the end'}</th>{cols.map(c => <td key={c.id}>{pct(c.row.successRate)}{oneEnd == null && <span className="fc-scn-age"> · to {c.endAge}</span>}</td>)}</tr>
               <tr>
-                <th scope="row">Median net worth at the end</th>
-                {cols.map(c => <td key={c.id}>{money(c.row.medianEndReal)}<span className="fc-scn-age"> · age {c.endAge}</span></td>)}
+                <th scope="row">{oneEnd != null ? `Median net worth at ${oneEnd}` : 'Median net worth at the end'}</th>
+                {cols.map(c => <td key={c.id}>{money(c.row.medianEndReal)}{oneEnd == null && <span className="fc-scn-age"> · age {c.endAge}</span>}</td>)}
               </tr>
             </tbody>
           </table>
         </div>
       )}
-      <p className="fc-foot" style={{ marginTop: 8 }}>Worked out the way “What your plan supports” is, so a figure can differ slightly from the headline. Estimates for planning, not advice.</p>
+      <p className="fc-foot" style={{ marginTop: 8 }}>Worked out from {SOLVER_RUNS.toLocaleString('en-US')} simulated futures, as “What your plan supports” is. The chart, the chance-of-success tile and Year by year use {MONTE_CARLO_RUNS.toLocaleString('en-US')}, so a figure here can differ slightly from theirs. Estimates for planning, not advice.</p>
     </div>
   );
 }

@@ -155,7 +155,7 @@ export interface PlanVsActual {
 export const ON_PLAN_BAND = 0.005;
 
 // --- Wording ---------------------------------------------------------------------
-// What the Forecast's "Today against your plan" tile and its detail panel say,
+// What the Forecast's "Today against your baseline" tile and its detail panel say,
 // from the pin and the recorded history. `money` is the page's formatter (it
 // masks figures in privacy mode); `date` formats a day ("Mar 3").
 export type TrackStatus =
@@ -166,7 +166,7 @@ export type TrackStatus =
     kind: 'tracking'; pinnedAt: number;
     position: 'ahead' | 'behind' | 'onPlan';
     glyph: string;            // ▲ ▼ ●
-    headline: string;         // "Ahead of plan by $38,200"
+    headline: string;         // "Ahead of the baseline by $38,200"
     pct: string;              // "+4.3%" ('' when on plan)
     range: 'inside' | 'outside';
     asOf: number;
@@ -180,12 +180,16 @@ export function trackStatus(data: PlanVsActual | null, baseline: PinnedBaseline 
   if (!L) return { kind: 'waiting', pinnedAt: data.pinnedAt };
   const p = Math.abs(L.diffPct * 100);
   const pctTxt = p >= 10 ? Math.round(p).toString() : p.toFixed(1);
-  const headline = L.position === 'onPlan' ? 'Right on plan'
-    : L.position === 'ahead' ? `Ahead of plan by ${money(Math.abs(L.diff))}` : `Behind plan by ${money(Math.abs(L.diff))}`;
+  const headline = L.position === 'onPlan' ? 'Right on the baseline'
+    : L.position === 'ahead' ? `Ahead of the baseline by ${money(Math.abs(L.diff))}` : `Behind the baseline by ${money(Math.abs(L.diff))}`;
   const pct = L.position === 'onPlan' ? '' : `${L.diff >= 0 ? '+' : '−'}${pctTxt}%`;
   const range = L.inRange ? 'inside' : 'outside';
-  const summary = `${headline}${pct ? ` (${pct})` : ''} as of ${date(L.t)}: net worth ${money(L.actual)} against a plan median of ${money(L.med)}. `
-    + `That is ${range} the plan’s likely range of ${money(L.lo)} to ${money(L.hi)}.`;
+  // Right after pinning the range has not opened yet (its two ends are the same
+  // figure), so a "range of $971,331 to $971,331" is said as what it is.
+  const rangeText = money(L.lo) === money(L.hi)
+    ? 'The baseline’s likely range opens up from here.'
+    : `That is ${range} the baseline’s likely range of ${money(L.lo)} to ${money(L.hi)}.`;
+  const summary = `${headline}${pct ? ` (${pct})` : ''} as of ${date(L.t)}: net worth ${money(L.actual)} against the baseline’s median of ${money(L.med)}. ${rangeText}`;
   return {
     kind: 'tracking', pinnedAt: data.pinnedAt, position: L.position,
     glyph: L.position === 'onPlan' ? '●' : L.position === 'ahead' ? '▲' : '▼',
@@ -196,9 +200,9 @@ export function trackStatus(data: PlanVsActual | null, baseline: PinnedBaseline 
 // The tile's short lines: a toned headline and a muted detail line.
 export function trackTileText(s: TrackStatus, date: (t: number) => string): { head: string; detail: string } {
   switch (s.kind) {
-    case 'none': return { head: 'No plan pinned', detail: 'Pin this forecast to track against it' };
+    case 'none': return { head: 'No baseline pinned', detail: 'Pin this forecast to track against it' };
     case 'untracked': return { head: 'Not tracked yet', detail: `Pinned ${date(s.pinnedAt)}, before tracking existed · pin again to track` };
-    case 'waiting': return { head: `Plan pinned ${date(s.pinnedAt)}`, detail: 'First reading after the next daily update' };
+    case 'waiting': return { head: `Baseline pinned ${date(s.pinnedAt)}`, detail: 'First reading after the next daily update' };
     default: return {
       head: `${s.glyph} ${s.headline}`,
       detail: `${s.pct ? `${s.pct} · ` : ''}${s.range} the likely range · pinned ${date(s.pinnedAt)}`,

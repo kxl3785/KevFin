@@ -215,7 +215,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
           a: 'State tax brackets (one flat state rate stands in), the alternative minimum tax, tax credits, itemised deductions, health-insurance (ACA) subsidies and estate tax. Interest and dividends earned inside the taxable account aren’t taxed year by year, and the filing status is single or married filing jointly only.',
         },
         {
-          q: 'What does “How would this plan have done?” show?',
+          q: 'What does the “Past markets” card show?',
           a: 'It replays your plan through past US markets: one run for each starting year since 1928 that has enough history to cover your whole plan, using that year’s and the following years’ actual stock returns (S&P 500 with dividends), 10-year Treasury bond returns and inflation. It counts how many starting years lasted, names the toughest one, and shows the money left at the end in today’s dollars. Past stretches overlap, so treat it as a stress test, not a probability. If fewer than 20 starting years fit, it says so instead of reusing the data. Estimates for planning, not advice.',
         },
         {
@@ -228,7 +228,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'How does “Plan versus actual” work?',
-          a: 'Pin the forecast with 📌 Baseline (above the chart), or from the “Today against your plan” tile, and it is saved as your plan, with its date and its likely range for each year ahead. From then on the tile says how far ahead of or behind the plan’s middle line you are today; click it to see your recorded net worth drawn against the plan. Amounts are the dollars of each day, not adjusted for inflation, and anything the forecast leaves out is left out of the recorded figure too. Pins made before this feature need re-pinning to be tracked.',
+          a: 'Pin the forecast with 📌 Baseline (above the chart), or from the “Today against your baseline” tile, and it is saved as your plan, with its date and its likely range for each year ahead. From then on the tile says how far ahead of or behind the plan’s middle line you are today; click it to see your recorded net worth drawn against the plan. Amounts are the dollars of each day, not adjusted for inflation, and anything the forecast leaves out is left out of the recorded figure too. Pins made before this feature need re-pinning to be tracked.',
         },
         {
           q: 'What is saved in a scenario?',

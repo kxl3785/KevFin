@@ -1035,7 +1035,7 @@ button.cat-chip { cursor: pointer; }
 .fc-anchor { scroll-margin-top: calc(var(--fc-jump-h, 60px) + 8px); }
 
 .fc-card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
   min-width: 0; container-type: inline-size;
 }
 .fc-stack { display: grid; gap: 20px; margin-top: 20px; }
@@ -1078,9 +1078,9 @@ button.cat-chip { cursor: pointer; }
 /* Stat tiles: label, big value, one sub-line. Labels wrap, never ellipsise. */
 .fc-tiles { display: grid; gap: 12px; margin-top: 16px; grid-template-columns: repeat(var(--fc-cols, 4), minmax(0, 1fr)); }
 .fc-tile { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-width: 0; }
-.fc-tile-label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.fc-tile-label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; font-weight: 500; line-height: 1.35; color: var(--muted); }
 .fc-tile-label > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.fc-tile-value { margin: 6px 0 0; font-size: 22px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.fc-tile-value { margin: 6px 0 0; font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .fc-tile-sub { margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 @container (max-width: 640px) { .fc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 481px) and (max-width: 640px) { .fc-tiles.fc-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -1092,8 +1092,13 @@ button.cat-chip { cursor: pointer; }
   .fc-tile-value { font-size: 19px; }
 }
 
-/* "i" tips: a 15px circle, with an invisible larger hit area for touch. */
-.fc-tip { position: relative; }
+/* "i" tips (FitTip.tsx): a 15px circle, with an invisible larger hit area for touch. */
+.fc-tip {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 15px; height: 15px; padding: 0; border: 1px solid var(--border); border-radius: 50%;
+  background: none; color: var(--muted); font-size: 11px; font-weight: 500; line-height: 1; text-transform: none; cursor: help;
+}
+.fc-tip:hover { color: var(--text); border-color: var(--muted); }
 .fc-tip::after { content: ''; position: absolute; inset: -9px; }
 
 /* Spending guardrail callouts (What your plan supports). */
@@ -1164,8 +1169,8 @@ button.cat-chip { cursor: pointer; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
   transition: opacity 0.2s;
 }
-.fc-kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.fc-kpi-label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; line-height: 1.35; color: var(--muted); min-height: 18px; }
+/* Labels and values on the Investments tiles' scale (.inv-kpi: 12px/500 labels, -0.4px values). */
+.fc-kpi-label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 500; line-height: 1.35; color: var(--muted); min-height: 18px; }
 .fc-kpi-label > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .fc-kpi-value { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.15; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fc-kpi.hero .fc-kpi-value { font-size: 36px; letter-spacing: -1px; }
@@ -1177,12 +1182,6 @@ button.cat-chip { cursor: pointer; }
 .fc-kpi-wait { display: inline-block; width: 70%; height: 22px; border-radius: 6px; background: var(--surface-2); animation: fc-pulse 1.2s ease-in-out infinite; }
 @keyframes fc-pulse { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .fc-kpi-wait { animation: none; } }
-.fc-kpi-pop {
-  position: absolute; top: 100%; left: 0; margin-top: 6px; z-index: 40; width: max-content; min-width: 210px; max-width: min(300px, calc(100vw - 32px));
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
-  box-shadow: var(--shadow-pop); font-size: 12px; line-height: 1.5; color: var(--muted);
-}
-.fc-kpi-pop.right { left: auto; right: 0; }
 .fc-kpi-line { margin: 10px 0 20px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .fc-kpi-line strong { color: var(--text); }
 @media (min-width: 1240px) {
@@ -1313,20 +1312,19 @@ button.cat-chip { cursor: pointer; }
 .fc-scn-chip.static { color: var(--text); }
 .fc-scn-chip:not(.static):hover { border-color: var(--muted); }
 .fc-scn-wait { color: var(--muted); }
-.fc-page .fc-scn-stop { min-height: 28px; padding: 2px 10px; font-size: 12px; }
 .fc-scn-note { font-size: 12px; color: var(--muted); }
 .fc-scn-table { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .fc-scn-status { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .fc-scn-status:empty { display: none; }
-.fc-scn-table table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* The table itself is .fc-table (Year by year's look); its caption and row heads here. */
 .fc-scn-table caption { text-align: left; font-size: 12px; color: var(--muted); padding-bottom: 6px; }
-.fc-scn-table th, .fc-scn-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
-.fc-scn-table th[scope="row"] { text-align: left; color: var(--muted); font-weight: 400; white-space: normal; }
-.fc-scn-table th.fc-scn-col { color: var(--text); font-weight: 600; white-space: normal; }
+.fc-scn-table .fc-table thead th { position: static; }
+.fc-scn-table .fc-table th[scope="row"] { text-align: left; color: var(--muted); font-weight: 400; white-space: normal; }
+.fc-scn-table .fc-table th.fc-scn-col { white-space: normal; }
 .fc-scn-table th.fc-scn-col .fc-scn-swatch { margin-right: 6px; vertical-align: -1px; }
 .fc-scn-age { color: var(--muted); font-size: 12px; }
 
-/* "Today against your plan" headline tile (TodayTile.tsx): the whole tile is the
+/* "Today against your baseline" headline tile (TodayTile.tsx): the whole tile is the
    button; its panel holds the plan-versus-actual detail. */
 .fc-kpi-track { padding: 0; }
 .fc-kpi-hit {
@@ -1345,7 +1343,6 @@ button.cat-chip { cursor: pointer; }
 }
 .fc-track-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .fc-track-top h3 { margin: 0; font-size: 15px; font-weight: 600; }
-.fc-page .fc-track-x { padding: 2px 10px; }
 .fc-track-head { margin: 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fc-track-glyph { font-size: 14px; margin-right: 8px; vertical-align: 2px; }
 .fc-track-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -1360,15 +1357,24 @@ button.cat-chip { cursor: pointer; }
 
 /* "Your plan" (PlanTabs.tsx): the header names the column; under it five tabs,
    one topic at a time, and a footer that sums up the other tabs. */
-.fc-inputs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0 0; }
-.fc-inputs-head h2 { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.fc-inputs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 18px 0 0; }
 /* The tab strip: one row always. Where the five labels don't fit (a phone) it
    scrolls sideways instead of wrapping into a second row of pills. */
-.fc-plan-tabs { position: relative; display: flex; gap: 2px; margin: 10px 0 14px; padding: 3px; border-radius: 9px; background: var(--surface-2);
+.fc-plan-tabs-wrap { position: relative; margin: 10px 0 14px; }
+/* Cut off at an edge (a phone): fade the last tab out and point at the rest. */
+.fc-plan-tabs-wrap.cut-right::after, .fc-plan-tabs-wrap.cut-left::before {
+  position: absolute; top: 0; bottom: 0; z-index: 1; width: 36px; display: flex; align-items: center; pointer-events: none;
+  color: var(--muted); font-size: 16px; font-weight: 600;
+}
+.fc-plan-tabs-wrap.cut-right::after { content: '›'; right: 0; justify-content: flex-end; padding-right: 7px; border-radius: 0 9px 9px 0;
+  background: linear-gradient(to right, transparent, var(--surface-2) 55%); }
+.fc-plan-tabs-wrap.cut-left::before { content: '‹'; left: 0; justify-content: flex-start; padding-left: 7px; border-radius: 9px 0 0 9px;
+  background: linear-gradient(to left, transparent, var(--surface-2) 55%); }
+.fc-plan-tabs { position: relative; display: flex; gap: 2px; margin: 0; padding: 3px; border-radius: 9px; background: var(--surface-2);
   overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .fc-plan-tabs::-webkit-scrollbar { display: none; }
 .fc-plan-tab { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 5px 6px;
-  border: none; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  border: none; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .fc-plan-tab:hover { color: var(--text); }
 .fc-plan-tab[aria-selected="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border), inset 0 -2px 0 var(--accent); }
 /* Inside the scrolling strip an outer ring would be clipped. */
@@ -1419,9 +1425,55 @@ button.cat-chip { cursor: pointer; }
 .fc-spend-split > span:last-child { margin-left: 6px; vertical-align: -3px; }
 .fc-spend-split strong { color: var(--text); font-weight: 600; }
 
-/* Number boxes show formatted text now; privacy mode masks them too. */
-.fc-event-menu { right: 0; }
+/* The title row: on a phone the note under the title takes its own line, so
+   the ⋯ menu stays beside the title instead of dropping alone to a new row. */
+.fc-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.fc-title-note { color: var(--muted); font-size: 13px; }
+.fc-title-more { margin-left: auto; }
+.fc-title-more .btn-icon { font-size: 16px; line-height: 1; }
+@media (max-width: 680px) {
+  .fc-title-row { row-gap: 4px; }
+  .fc-title-note { order: 2; flex-basis: 100%; }
+}
+/* The ⋯ and + Event menus are the Dashboard's .db-menu. */
+.fc-more-menu { min-width: 200px; }
+.fc-event-menu { min-width: 220px; }
+.db-menu .fc-menu-icon { display: inline-block; width: 22px; font-size: 14px; }
+.db-menu .fc-menu-muted { color: var(--muted); }
+.fc-menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
 @media (max-width: 600px) { .fc-event-menu { right: auto; left: 0; max-width: calc(100vw - 32px); } }
+
+/* An emoji inside a compact button keeps to the text's line height. */
+.fc-emoji { display: inline-block; line-height: 1; }
+
+/* Phone: the 32px tap floor for the Forecast's own controls (the shared one
+   covers .seg-btn, .btn-sm and .link-btn): number and name boxes, dropdowns,
+   the plan footer's and the milestone key's links, and a hit area round the
+   milestone pins. Checkboxes grow to 20px; their rows are 38px tall. */
+@media (max-width: 680px) {
+  .fc-page input.fc-num, .fc-page input.fc-name, .fc-page select { min-height: 32px; }
+  .fc-plan-foot-link { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 0.3em; min-height: 32px; }
+  .fc-plan-foot { row-gap: 0; }
+  .fc-lane-link { min-height: 32px; }
+  .fc-pin::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
+  .fc-page input[type="checkbox"] { min-width: 20px; min-height: 20px; }
+  /* The toolbar keeps to two rows: the Baseline button drops its words (its
+     name and tooltip still carry them). */
+  .fc-base-word { display: none; }
+}
+
+/* The life-event editor's icon choices: a small square per emoji, the chosen one tinted. */
+.fc-icon-pick { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 14px; line-height: 1; }
+.fc-icon-pick:hover:not(:disabled) { border-color: var(--muted); }
+.fc-icon-pick.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* The Forecast's one number-box look (NumberInput, and the plain inputs beside
+   them: state tax rate, conversion ages, spending-rule percents, names). */
+.fc-page input.fc-num, .fc-page input.fc-name { font-size: 13px; padding: 3px 6px; text-align: right; font-variant-numeric: tabular-nums; }
+.fc-page input.fc-name { font-weight: 600; text-align: left; }
+
+/* Number boxes show formatted text now; privacy mode masks them too. */
 .privacy-mode .fc-page input.fc-num { -webkit-text-security: disc; }
 /* The same for money boxes on other pages (the Dashboard's pencil editors and
    loan terms, the rebalance worksheet's new-money box): a masked page must not

@@ -6,7 +6,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.ts';
 import { Tip } from './TaxPicture.tsx';
 import { CardHead, CardMeta, InlineTip, StatTile, Tiles } from './ui.tsx';
 
-// "How would this plan have done?" — the Forecast's historical backtest. Replays
+// "Past markets": the Forecast's historical backtest. Replays
 // the plan through every complete stretch of past US markets (1928 on): one path
 // per starting year, using that year's and the following years' actual stock and
 // bond returns and inflation. Read-only: nothing here moves money. Estimates for
@@ -80,7 +80,7 @@ export default function Backtest({ input, sim, settings, onSettings, glidePath, 
 
   const muted: React.CSSProperties = { fontSize: 13, color: 'var(--muted)', margin: '8px 0 0', lineHeight: 1.5, maxWidth: '72ch' };
 
-  const header = <CardHead title="How would this plan have done?" open={open} onToggle={() => setOpen(o => !o)} />;
+  const header = <CardHead title="Past markets" open={open} onToggle={() => setOpen(o => !o)} />;
   if (!open) return <div className="fc-card fc-closed">{header}</div>;
 
   const mixText = glidePath ? 'your glide path’s mix of stocks and bonds' : `${Math.round(settings.stockShare * 100)}% stocks${settings.stockShare < 1 ? `, ${Math.round((1 - settings.stockShare) * 100)}% bonds` : ''}`;
@@ -269,7 +269,7 @@ export default function Backtest({ input, sim, settings, onSettings, glidePath, 
       </>)}
 
       <p className="fc-foot">
-        Estimates for planning, not advice — the past won’t repeat exactly.
+        Estimates for planning, not advice: the past won’t repeat exactly.
         <InlineTip label="About the historical data" text={HISTORY_SOURCE_NOTE} />{' '}
         Income, spending and tax brackets keep their planned buying power through each past stretch’s inflation; home values and fixed-rate assets follow your plan’s own rates.
       </p>

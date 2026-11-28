@@ -7,10 +7,10 @@ import { axisScale } from './axis.ts';
 // presentation-only — nothing here changes a simulated number.
 
 // --- Money, three significant figures ------------------------------------------
-// "$228k", "$1.08M", "$12.5M", "$950" — for the year-by-year table, where whole
-// dollars made every column a wall of digits. Trailing zeros are dropped ("$97k",
-// "$1M"), and a value that rounds up to the next unit moves to it ("$1M", never
-// "$1000k").
+// "$228k", "$1.08M", "$12.5M", "$950": for the year-by-year table, where whole
+// dollars made every column a wall of digits. Always three figures, trailing
+// zeros kept ("$97.0k", "$1.20M"), so a column never mixes "$1.2M" with "$1.05M";
+// a value that rounds up to the next unit moves to it ("$1.00M", never "$1000k").
 export function fmtMoneyShort(n: number): string {
   if (!Number.isFinite(n)) return '—';
   const abs = Math.abs(n);
@@ -26,10 +26,27 @@ export function fmtMoneyShort(n: number): string {
     const round3 = (x: number) => (x >= 100 ? Math.round(x) : x >= 10 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100);
     let r = round3(scaled);
     if (r >= 1000 && i > 0) { i -= 1; scaled = abs / units[i][0]; r = round3(scaled); }
-    body = String(r) + units[i][1];
+    body = r.toFixed(r >= 100 ? 0 : r >= 10 ? 1 : 2) + units[i][1];
   }
   const sign = n < 0 && body !== '0' ? MINUS : '';
   return `${sign}$${body}`;
+}
+
+// --- Axis money, one unit per axis ------------------------------------------
+// A y-axis label for the Forecast's charts. The unit (k or M) comes from the
+// axis's largest tick, not each tick's own size, so one axis never reads "$950k"
+// beside "$1.00M"; the decimals are just enough to write the step exactly
+// ($0.95M, $1.00M, $1.05M).
+export function fmtAxisMoneyAt(v: number, step: number, top: number): string {
+  const a = Math.abs(v);
+  if (!Number.isFinite(v) || a < 0.5) return '$0';
+  const t = Math.max(Math.abs(top), a);
+  const unit = t >= 999_500 ? 1e6 : t >= 999.5 ? 1e3 : 1;
+  const suffix = unit === 1e6 ? 'M' : unit === 1e3 ? 'k' : '';
+  let d = 0;
+  const s = Math.abs(step) / unit;
+  while (unit > 1 && d < 2 && Math.abs(s * 10 ** d - Math.round(s * 10 ** d)) > 1e-9) d++;
+  return `${v < 0 ? MINUS : ''}$${(a / unit).toFixed(d)}${suffix}`;
 }
 
 // --- Number boxes ------------------------------------------------------------------
