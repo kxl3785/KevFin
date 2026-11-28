@@ -105,7 +105,7 @@ export default function NumberInput({ value, onCommit, mul = 1, step, width = 10
         style={{
           fontSize: 13, padding: '3px 6px', width, textAlign: 'right', fontVariantNumeric: 'tabular-nums',
           borderColor: saved ? 'var(--green)' : imported ? 'var(--imported)' : required && empty ? 'var(--red)' : undefined,
-          background: saved ? 'rgba(74,222,128,0.12)' : imported ? 'var(--imported-dim)' : undefined,
+          background: saved ? 'color-mix(in srgb, var(--green) 12%, transparent)' : imported ? 'var(--imported-dim)' : undefined,
           transition: 'border-color 0.3s ease, background-color 0.3s ease',
         }} />
       {outsideSuffix && <span style={{ fontSize: 12, color: 'var(--muted)' }}>{outsideSuffix}</span>}

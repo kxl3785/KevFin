@@ -69,7 +69,7 @@ const BUCKET_META: Record<TaxBucket, { label: string; color: string; hint: strin
   taxable: { label: 'Taxable', color: 'var(--accent)', hint: 'Brokerage, checking, savings — withdraw first, no penalty.' },
   pretax: { label: 'Pre-tax', color: 'var(--amber)', hint: '401(k)/403(b)/IRA — taxed on withdrawal, 10% penalty before 59½, RMDs at 73.' },
   roth: { label: 'Roth', color: 'var(--green)', hint: 'Roth IRA/401(k) — tax-free growth & withdrawals.' },
-  hsa: { label: 'HSA', color: '#f472b6', hint: 'Triple tax-advantaged — left to grow until needed last.' },
+  hsa: { label: 'HSA', color: 'var(--chart-5)', hint: 'Triple tax-advantaged — left to grow until needed last.' },
   college: { label: '529', color: 'var(--accent-2)', hint: 'Education savings (529, Coverdell, Trump Account) — spent first on college costs.' },
 };
 
@@ -205,7 +205,8 @@ const NO_LEVERS: Levers = { retireAge: null, extraSave: 0, investReturn: null };
 
 // Status colour for a success probability (the word is successStatus, same thresholds).
 const successColor = (pct: number) => (pct >= 90 ? 'var(--green)' : pct >= 70 ? 'var(--amber)' : 'var(--red)');
-const successTint = (pct: number) => (pct >= 90 ? 'rgba(74,222,128,0.14)' : pct >= 70 ? 'rgba(251,191,36,0.14)' : 'rgba(248,113,113,0.14)');
+// A tint is the status colour at 12% (theme tokens, as .db-chip.up/.down are).
+const successTint = (pct: number) => `color-mix(in srgb, ${successColor(pct)} 12%, transparent)`;
 // Cash-flow colours: the accent against --cf-spend (blue/orange, or orange/sky
 // blue in Ember), not green/red, so saving vs drawing down reads by lightness
 // too, not hue alone.
@@ -241,7 +242,7 @@ function TextInput({ value, onCommit, placeholder, style, ariaLabel }: {
         style={{
           ...style,
           borderColor: saved ? 'var(--green)' : (style?.borderColor),
-          background: saved ? 'rgba(74,222,128,0.12)' : (style?.background),
+          background: saved ? 'color-mix(in srgb, var(--green) 12%, transparent)' : (style?.background),
           transition: 'border-color 0.3s ease, background-color 0.3s ease',
         }} />
       <span title="Saved" style={{ width: 12, fontSize: 12, fontWeight: 700, color: 'var(--green)', opacity: saved ? 1 : 0, transition: 'opacity 0.3s ease', pointerEvents: 'none' }}>✓</span>
@@ -1899,7 +1900,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               Earnings &amp; retirement
               <FitTip label="About earnings and retirement" text="Each earner's income grows by its yearly raise until retirement, then stops — independent of inflation (set 0% for a field with no cost-of-living raises). Set per-account contributions under Savings." />
             </span>
-            {placeholders && <span style={pill('var(--amber)', 'rgba(251,191,36,0.14)')} title="Age and income are still the built-in placeholders — set yours below">Placeholder values</span>}
+            {placeholders && <span style={pill('var(--amber)', 'color-mix(in srgb, var(--amber) 12%, transparent)')} title="Age and income are still the built-in placeholders — set yours below">Placeholder values</span>}
             {twoEarners ? (
               <button type="button" className="btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={() => updateEarner(1, { enabled: false })}
                 title="Back to a one-earner plan (the partner's figures are kept if you add them again)">Remove partner</button>
@@ -2164,7 +2165,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 );
               })}
             {homeEquityIdle && (
-              <p style={{ fontSize: 12, color: 'var(--text)', background: 'rgba(245,158,11,0.08)', border: '1px solid var(--amber)', borderRadius: 8, padding: '7px 10px', margin: '8px 0 0' }}>
+              <p style={{ fontSize: 12, color: 'var(--text)', background: 'color-mix(in srgb, var(--amber) 12%, transparent)', border: '1px solid var(--amber)', borderRadius: 8, padding: '7px 10px', margin: '8px 0 0' }}>
                 Your home equity ({money(effBaseRE)}) isn’t counted toward solvency, so a projection can “fail” while you still own a valuable home. Tick <strong>“💵 Sell”</strong> to let a property’s equity cover late-life shortfalls.
               </p>
             )}
