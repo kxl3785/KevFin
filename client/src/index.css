@@ -1922,3 +1922,9 @@ body.chart-page-open { overflow: hidden; }
 .wel-help dt { color: var(--text); font-weight: 600; }
 .wel-help a { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .wel-foot { color: var(--muted); font-size: 12px; text-align: center; line-height: 1.5; }
+
+/* A Forecast number box's note (NumberInput): what a limit changed, or a
+   warning. Its own line under the box, wrapping in narrow columns. */
+.fc-num-wrap { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+.fc-num-note { flex: 1 0 100%; max-width: 220px; margin-left: auto; font-size: 11px; line-height: 1.35;
+  color: var(--amber); text-align: right; white-space: normal; overflow-wrap: anywhere; }

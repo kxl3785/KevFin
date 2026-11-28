@@ -4,6 +4,7 @@ import { federalTax, irmaaTier, payrollTax, bracketTop, type TaxIncome, type Tax
 import { taxParamsFor, irmaaTiersFor, IRMAA_LOOKBACK_YEARS, type FilingStatus, type YearTaxParams, type IrmaaTier } from './taxTables.ts';
 import { stepWithdrawalRule, initialRuleState, type WithdrawalRule } from './withdrawalRules.ts';
 import { HISTORICAL_RETURNS, type HistoricalYear } from './historicalReturns.ts';
+import { ssPaidAnnual } from './socialSecurity.ts';
 
 // Pure Monte Carlo retirement projection extracted from pages/Forecast.tsx so it
 // can be unit-tested in isolation. Given a year's deterministic flows and random
@@ -161,8 +162,9 @@ function earnerFlowsAt(earners: SimEarner[], events: SimEvent[], age0: number, i
       employerN += (e.employerMatch ?? 0) * raise * wageScale;
       anyWorking = true;
     }
-    // Social Security keeps its inflation COLA.
-    if (e.ssEnabled && eAge >= e.ssClaimAge) ssN += e.ssAnnual * f;
+    // Social Security keeps its inflation COLA. The benefit at 67 is scaled by the
+    // claim age (ssPaidAnnual, lib/socialSecurity.ts).
+    if (e.ssEnabled && eAge >= e.ssClaimAge) ssN += ssPaidAnnual(e) * f;
   });
   const contribShare = totalBase > 0 ? Math.min(1, workingBase / totalBase) : (anyWorking ? 1 : 0);
   return { grossN, ssN, employerN, anyWorking, contribShare, wages };
@@ -215,6 +217,9 @@ export interface SimRealEstate {
 export interface SimEarner {
   enabled?: boolean; currentAge: number; income: number; retireAge: number;
   raisePct?: number; ssEnabled?: boolean; ssClaimAge: number; ssAnnual: number;
+  // true: ssAnnual is the benefit at full retirement age (67), paid scaled by the
+  // claim age. Absent (a plan saved before that): ssAnnual is the amount paid.
+  ssAtFra?: boolean;
   // Employer 401(k)/403(b) match or profit-sharing, today's $/yr. Lands
   // straight in the pre-tax pool while this earner works: it is NOT the
   // employee's cash (never charged against household income) and NOT their tax
