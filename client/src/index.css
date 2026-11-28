@@ -222,6 +222,11 @@ button {
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
+  /* An explicit line height: with `normal`, an emoji or full-width glyph in the
+     label ("📌 Baseline", "⚡ Quick review") raised the line box, so that button
+     came out about 2px taller than its neighbours. 1.2 matches the text-only
+     buttons' height. */
+  line-height: 1.2;
   transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
 }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
