@@ -227,7 +227,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'How does “Plan versus actual” work?',
-          a: 'Pin the forecast with 📌 Baseline (above the chart), or from the “Today against your plan” tile, and it is saved as your plan, with its date and its likely range for each year ahead. From then on the tile says how far ahead of or behind the plan’s middle line you are today; click it to see your recorded net worth drawn against the plan. Amounts are the dollars of each day, not adjusted for inflation, and anything the forecast leaves out is left out of the recorded figure too. Pins made before this feature need re-pinning to be tracked.',
+          a: 'Pin the forecast with 📌 Baseline (above the chart), or from the “Today against your baseline” tile, and it is saved as your plan, with its date and its likely range for each year ahead. From then on the tile says how far ahead of or behind the plan’s middle line you are today; click it to see your recorded net worth drawn against the plan. Amounts are the dollars of each day, not adjusted for inflation, and anything the forecast leaves out is left out of the recorded figure too. Pins made before this feature need re-pinning to be tracked.',
         },
         {
           q: 'What is saved in a scenario?',

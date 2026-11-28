@@ -3,8 +3,8 @@ import { planVsActual, trackStatus, trackTileText, type PinnedBaseline } from '.
 import { fmtDate } from '../../lib/format.ts';
 import PlanVsActual, { trackTone } from './PlanVsActual.tsx';
 
-// The "Today against your plan" headline tile: today's net worth, then how far
-// ahead of or behind the pinned plan (📌 Baseline) it is and when that plan was
+// The "Today against your baseline" headline tile: today's net worth, then how far
+// ahead of or behind the pinned baseline (📌 Baseline) it is and when it was
 // pinned. It is a button: it opens a panel with the tracking detail (the
 // recorded-against-plan chart and its sentence), the pin / pin again / clear
 // actions, and the breakdown of today's figure. With no pin, the tile says so and
@@ -52,7 +52,7 @@ export default function TodayTile({ value, asOf, baseline, history, money, priva
     <div ref={wrapRef} className="fc-kpi fc-kpi-track">
       <button ref={btnRef} type="button" className="fc-kpi-hit" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
         onClick={() => setOpen(o => !o)}>
-        <span className="fc-kpi-label"><span>Today against your plan</span></span>
+        <span className="fc-kpi-label"><span>Today against your baseline</span></span>
         <span className="fc-kpi-value">{value}</span>
         <span className="fc-kpi-sub fc-track-tile-head" style={{ color: trackTone(status) }}>{tile.head}</span>
         <span className="fc-kpi-sub">{tile.detail} <span aria-hidden="true">▸</span></span>
@@ -61,16 +61,16 @@ export default function TodayTile({ value, asOf, baseline, history, money, priva
         <div ref={panelRef} id={id} className="fc-track-pop" role="dialog" aria-labelledby={id + '-t'} tabIndex={-1}
           onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}>
           <div className="fc-track-top">
-            <h3 id={id + '-t'}>Today against your plan</h3>
+            <h3 id={id + '-t'}>Today against your baseline</h3>
             <button type="button" className="btn-icon sm fc-track-x" aria-label="Close" onClick={close}>✕</button>
           </div>
           <PlanVsActual data={data} status={status} money={money} privacy={privacy} />
           <div className="fc-track-actions">
             {baseline ? (<>
-              <button type="button" className="btn-ghost btn-sm" onClick={act(onRepin)} title="Replaces the plan; tracking restarts from today">Pin the current projection instead</button>
-              <button type="button" className="btn-ghost btn-sm" onClick={act(onClear)} title="Removes the baseline line and ends plan tracking">Clear the pin</button>
+              <button type="button" className="btn-ghost btn-sm" onClick={act(onRepin)} title="Replaces the baseline; tracking restarts from today">Pin the current projection instead</button>
+              <button type="button" className="btn-ghost btn-sm" onClick={act(onClear)} title="Takes away the baseline’s dashed line and ends tracking">Clear the baseline</button>
             </>) : (
-              <button type="button" className="btn-primary btn-sm" onClick={act(onPin)}>📌 Pin the current projection as your plan</button>
+              <button type="button" className="btn-primary btn-sm" onClick={act(onPin)}>📌 Pin the current projection as your baseline</button>
             )}
           </div>
           <div className="fc-track-today">

@@ -160,6 +160,10 @@ describe('the day of the pin (COORD-1)', () => {
       const r = planVsActual(p, [{ date: '2026-11-24', net_worth: 666712 }], at)!;
       expect(r.latest).toMatchObject({ actual: 666712, med: 666712, lo: 666712, hi: 666712, diff: 0, position: 'onPlan', inRange: true });
       expect(r.pinnedAt).toBe(at);
+      // The range has not opened yet: no "range of $666,712 to $666,712".
+      const s = trackStatus(r, p, n => `$${Math.round(n).toLocaleString('en-US')}`, () => 'Nov 24');
+      if (s.kind !== 'tracking') throw new Error(s.kind);
+      expect(s.summary).toBe('Right on the baseline as of Nov 24: net worth $666,712 against the baseline’s median of $666,712. The baseline’s likely range opens up from here.');
       expect(r.rows[0].t).toBe(new Date(2026, 10, 24, 12).getTime());
     });
   }
@@ -212,10 +216,10 @@ describe('the Today tile\'s wording (trackStatus / trackTileText)', () => {
     if (s.kind !== 'tracking') throw new Error(s.kind);
     expect(s.position).toBe('ahead');
     expect(s.glyph).toBe('▲');
-    expect(s.headline).toMatch(/^Ahead of plan by \$15,0\d\d$/);
+    expect(s.headline).toMatch(/^Ahead of the baseline by \$15,0\d\d$/);
     expect(s.pct).toBe('+2.9%');
     expect(s.range).toBe('inside');
-    expect(s.summary).toMatch(/^Ahead of plan by \$[\d,]+ \(\+2\.9%\) as of Jul 2: net worth \$540,000 against a plan median of \$[\d,]+\. That is inside the plan’s likely range of \$[\d,]+ to \$[\d,]+\.$/);
+    expect(s.summary).toMatch(/^Ahead of the baseline by \$[\d,]+ \(\+2\.9%\) as of Jul 2: net worth \$540,000 against the baseline’s median of \$[\d,]+\. That is inside the baseline’s likely range of \$[\d,]+ to \$[\d,]+\.$/);
     const tile = trackTileText(s, date);
     expect(tile.head).toBe(`▲ ${s.headline}`);
     expect(tile.detail).toBe('+2.9% · inside the likely range · pinned Jan 1');
@@ -225,7 +229,7 @@ describe('the Today tile\'s wording (trackStatus / trackTileText)', () => {
     const b = status(520000);
     if (b.kind !== 'tracking') throw new Error(b.kind);
     expect([b.glyph, b.range, b.pct.startsWith('−')]).toEqual(['▼', 'outside', true]);
-    expect(b.headline).toMatch(/^Behind plan by /);
+    expect(b.headline).toMatch(/^Behind the baseline by /);
     expect(trackTileText(b, date).detail).toMatch(/^−\d\.\d% · outside the likely range · pinned Jan 1$/);
     const a = status(600000);
     expect(a.kind === 'tracking' && [a.position, a.range]).toEqual(['ahead', 'outside']);
@@ -235,26 +239,26 @@ describe('the Today tile\'s wording (trackStatus / trackTileText)', () => {
     const med = 500000 + 50000 * ((t - AT) / YEAR_MS);
     const s = status(med + 20000 + 500);
     if (s.kind !== 'tracking') throw new Error(s.kind);
-    expect([s.headline, s.glyph, s.pct, s.range]).toEqual(['Right on plan', '●', '', 'inside']);
-    expect(trackTileText(s, date)).toEqual({ head: '● Right on plan', detail: 'inside the likely range · pinned Jan 1' });
+    expect([s.headline, s.glyph, s.pct, s.range]).toEqual(['Right on the baseline', '●', '', 'inside']);
+    expect(trackTileText(s, date)).toEqual({ head: '● Right on the baseline', detail: 'inside the likely range · pinned Jan 1' });
   });
 
   it('no pin, an old pin, and a pin with nothing recorded since', () => {
     expect(trackStatus(null, null, money, date)).toEqual({ kind: 'none' });
-    expect(trackTileText({ kind: 'none' }, date).head).toBe('No plan pinned');
+    expect(trackTileText({ kind: 'none' }, date).head).toBe('No baseline pinned');
     const old: PinnedBaseline = { bands: [{ age: 40, p50: 1, invP50: 1 }], futureNW: 1, successPct: 1, at: AT };
     const o = trackStatus(planVsActual(old, []), old, money, date);
     expect(o).toEqual({ kind: 'untracked', pinnedAt: AT });
     expect(trackTileText(o, date).detail).toMatch(/pin again to track/);
     const w = trackStatus(planVsActual(pin(), [], t), pin(), money, date);
     expect(w).toEqual({ kind: 'waiting', pinnedAt: AT });
-    expect(trackTileText(w, date).head).toBe('Plan pinned Jan 1');
+    expect(trackTileText(w, date).head).toBe('Baseline pinned Jan 1');
   });
 
   it('masks every figure when the formatter does (privacy mode)', () => {
     const s = trackStatus(planVsActual(pin(), [{ date: '2026-07-02', net_worth: 560000 }], t), pin(), () => '••••••', date);
     if (s.kind !== 'tracking') throw new Error(s.kind);
-    expect(s.headline).toBe('Ahead of plan by ••••••');
+    expect(s.headline).toBe('Ahead of the baseline by ••••••');
     expect(s.summary).not.toMatch(/\d{3}/);
   });
 });

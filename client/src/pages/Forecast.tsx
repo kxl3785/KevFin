@@ -885,14 +885,14 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // Pinning again replaces the plan the Today tile tracks against, so a tracked pin asks first.
   const repinBaseline = () => {
     if (baseline && canTrack(baseline)
-      && !confirm(`Replace the pin? It is also the plan your net worth is tracked against (the Today tile), since ${fmtDate(new Date(baseline.at))}. The new pin starts tracking from today.`)) return;
+      && !confirm(`Replace the baseline? Your net worth has been tracked against it since ${fmtDate(new Date(baseline.at))} (the “Today against your baseline” tile). The new baseline starts tracking from today.`)) return;
     pinBaseline();
   };
   // The pin is also the plan that Plan versus actual tracks, so clearing a pin
   // that is being tracked asks first.
   const clearBaseline = () => {
     if (baseline && canTrack(baseline)
-      && !confirm(`Clear the pin? It is also the plan your net worth is tracked against (the Today tile), since ${fmtDate(new Date(baseline.at))}. Pinning again starts tracking from today.`)) return;
+      && !confirm(`Clear the baseline? Your net worth has been tracked against it since ${fmtDate(new Date(baseline.at))} (the “Today against your baseline” tile). Pinning again starts tracking from today.`)) return;
     setBaseline(null);
   };
 

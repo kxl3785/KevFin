@@ -1115,7 +1115,7 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-scn-table th.fc-scn-col .fc-scn-swatch { margin-right: 6px; vertical-align: -1px; }
 .fc-scn-age { color: var(--muted); font-size: 12px; }
 
-/* "Today against your plan" headline tile (TodayTile.tsx): the whole tile is the
+/* "Today against your baseline" headline tile (TodayTile.tsx): the whole tile is the
    button; its panel holds the plan-versus-actual detail. */
 .fc-kpi-track { padding: 0; }
 .fc-kpi-hit {
