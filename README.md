@@ -114,7 +114,7 @@ Your accounts appear in a few seconds.
 ### Add your home (optional)
 
 In the **Real estate** box on the Dashboard, click **+ Property**, type your
-address and click **+ Add Property**. Then open the home's **⋯** menu and choose
+address and click **+ Add property**. Then open the home's **⋯** menu and choose
 **Add loan terms** to enter your mortgage, and KevFin works out your equity.
 
 KevFin fills in the home's value by itself once you add a property-value key
@@ -139,7 +139,11 @@ retirement.
 ### See your net worth grow
 
 The **Dashboard** (pictured at the top of this page) adds everything up and draws a
-chart of your net worth going back up to about five years.
+chart of your net worth going back up to about five years. Drag across the chart to
+measure the change between any two dates, split into your accounts and your home
+equity. On a phone, press and hold the chart first.
+
+![Measuring a change on the History chart](docs/screenshots/history-measure.png)
 
 ### Know what your home really costs
 
@@ -164,18 +168,19 @@ company to see where it comes from.
 
 ![What you own, looking inside your funds](docs/screenshots/investments-holdings.png)
 
-It also shows what your funds charge each year, which kinds of investment sit in
-which kinds of account, and the quality of the bonds you own.
+It also shows which kinds of investment sit in which kinds of account, what your
+funds charge each year (click a fund to see which accounts its fee comes from), and
+the quality of the bonds you own (click a grade to see the funds behind it).
 
-![Where your investments sit, and fund fees](docs/screenshots/investments-fees.png)
+![Where your investments sit, fund fees and bond quality](docs/screenshots/investments-fees.png)
 
 ### Track your spending
 
 **Budget** sorts your transactions into categories automatically, compares them
-with your targets, and spots recurring bills. **Quick review** steps through the ones
-it isn't sure about, a shop at a time: one click files them and makes a rule, so
-next time they sort themselves. **Categories & rules** keeps all your rules in one
-place.
+with your targets, and spots recurring bills (the **Recurring** tab). **Quick
+review** steps through the ones it isn't sure about, a shop at a time: one click
+files them and makes a rule, so next time they sort themselves. **Categories &
+rules** keeps all your rules in one place.
 
 ![Budget](docs/screenshots/budget.png)
 
@@ -191,9 +196,9 @@ into spending and savings. Click any band to see the transactions behind it.
 **Forecast** runs 400 possible futures for the stock market and tells you how
 likely your money is to last, how much you could safely spend, and the earliest
 age you could retire. Drag the **What if…** sliders to see what happens if you
-retire earlier, spend less, or save more. Pin your plan (the **📌** button above
-the chart) and the **Today against your plan** tile tracks how your real net
-worth is doing against it.
+retire earlier, spend less, or save more. Pin your plan as a baseline (the
+**📌 Baseline** button above the chart) and the **Today against your baseline** tile
+tracks how your real net worth is doing against it.
 
 ![Retirement forecast](docs/screenshots/forecast.png)
 
@@ -239,7 +244,7 @@ If you have a Claude subscription, KevFin's chat button (bottom-right) can answe
 questions like "How much did I spend on restaurants this year?" It uses the
 [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) app on your
 computer and your own Claude login. Click the chat button and follow the
-**Turn on the AI assistant** steps. Once it is on, you can also ask it how to set
+**Sign in to Claude** steps. Once it is on, you can also ask it how to set
 KevFin up: connecting accounts, phone access, backups and updates.
 
 ---

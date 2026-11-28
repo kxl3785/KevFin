@@ -69,7 +69,8 @@ Linux you can either:
 
 - **Net worth** — daily history points, ~5-year backfill (cash/credit from
   transactions, brokerage from holdings × historical prices, real estate from a
-  Zestimate history or the Zillow Home Value Index), and index comparison. The
+  Zestimate history or the Zillow Home Value Index), index comparison, and drag
+  across the chart to measure the change between two dates. The
   backfill also runs itself when history is missing or gap-ridden — a first run,
   or days the server was off — so the chart fills in without being asked.
 - **Accounts** — connect institutions via [SimpleFIN](https://www.simplefin.org/) or
@@ -93,19 +94,20 @@ Linux you can either:
   records and shareholder reports filling the gaps. Feeder funds are followed to
   their master fund, and Berkshire Hathaway to the listed stocks it owns; a stock
   held several ways is one row in **What you own**. Also: allocation against your
-  own targets or a risk profile with a rebalancing worksheet, a **Fund fees** card,
-  **Where your investments sit** (asset location by account tax type) and bond
-  quality. Results are stored, so the tab opens fast. Only tickers and public
+  own targets or a risk profile with a rebalancing worksheet, a **Fund fees** card
+  (each fund opens onto the accounts holding it), **Where your investments sit**
+  (asset location by account tax type) and **Bond quality** (each grade opens onto
+  the funds behind it). Results are stored, so the tab opens fast. Only tickers and public
   security identifiers are sent — never balances or positions.
 - **Budget** — auto-categorized spending vs. targets, an all-transactions view,
-  automatic recurring-bill detection, **Quick review** (one click files a shop's
+  automatic recurring-bill detection (**Recurring**), **Quick review** (one click files a shop's
   charges and makes a rule), organised rules under **Categories & rules**, and a
   **Cash flow** tab with a month-by-month trend and a Sankey breakdown of
   income → categories → savings (**Where it goes**).
 - **Forecast** — Monte Carlo retirement model seeded from your real tax buckets
   (taxable / pre-tax / Roth / HSA / college) and spending: life events pinned on
   the timeline, named scenarios (switcher by the title) compared on the chart,
-  plan-versus-actual tracking against a pinned plan, a tax picture, and a replay
+  plan-versus-actual tracking against a pinned baseline, a tax picture, and a replay
   through past US markets.
 - **AI assistant** — ask questions about your finances in plain English
   (see [below](#how-the-ai-assistant-works)).
