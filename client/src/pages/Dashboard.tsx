@@ -498,8 +498,11 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
             <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'baseline', gap: '2px 8px' }}>
               <span style={{ color: 'var(--muted)', fontSize: 12, textAlign: 'right' }}>
                 <span style={{ whiteSpace: 'nowrap' }}>{fmt(costsYearly)} costs</span>
-                {incomeYearly > 0 && <span style={{ whiteSpace: 'nowrap' }}> · <span style={{ color: 'var(--green)' }}>{HIDE_BALANCES ? '' : '+'}{fmt(incomeYearly)}</span> income</span>}
-                {hasGrowth && <span style={{ whiteSpace: 'nowrap' }}> · {HIDE_BALANCES ? '' : growthYearly > 0 ? '+' : '−'}{fmt(Math.abs(growthYearly))} growth</span>}
+                {/* The space before each "·" sits outside the unbreakable part, so the
+                    parts can wrap there: inside it, the line had no break at all and
+                    pushed the page sideways on a 1024px screen. */}
+                {incomeYearly > 0 && <>{' '}<span style={{ whiteSpace: 'nowrap' }}>· <span style={{ color: 'var(--green)' }}>{HIDE_BALANCES ? '' : '+'}{fmt(incomeYearly)}</span> income</span></>}
+                {hasGrowth && <>{' '}<span style={{ whiteSpace: 'nowrap' }}>· {HIDE_BALANCES ? '' : growthYearly > 0 ? '+' : '−'}{fmt(Math.abs(growthYearly))} growth</span></>}
               </span>
               <span style={{ whiteSpace: 'nowrap' }}>
                 <span style={{ fontWeight: 600, color: signColor(totalYearly) }}>{fmtSigned(totalYearly)}/yr</span>
