@@ -50,7 +50,7 @@ function AgeField({ id, value, placeholder, onCommit, label }: {
     <input id={id} aria-label={label} inputMode="numeric" value={text} placeholder={placeholder}
       onChange={e => setText(e.target.value)} onBlur={commit}
       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-      style={{ width: 56, textAlign: 'right' }} />
+      className="fc-num" autoComplete="off" style={{ width: 56 }} />
   );
 }
 
@@ -103,7 +103,7 @@ export function TaxControls({ plan, onChange, twoEarners }: {
             <Tip label="About the state rate" text="One flat rate applied to federal taxable income, leaving out Social Security (most states don’t tax it). Use 0 if your state has no income tax. State brackets are not modelled." />
           </label>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <input id="fc-tax-state" inputMode="decimal" value={stateText} style={{ width: 64, textAlign: 'right' }}
+            <input id="fc-tax-state" className="fc-num" inputMode="decimal" autoComplete="off" value={stateText} style={{ width: 64 }}
               onChange={e => setStateText(e.target.value)} onBlur={commitState}
               onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
             <span aria-hidden="true">%</span>

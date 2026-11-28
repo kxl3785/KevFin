@@ -34,7 +34,7 @@ function PctField({ id, label, value, lo, hi, optional = false, onCommit }: {
         <input id={id} inputMode="decimal" value={text} placeholder={optional ? 'none' : undefined}
           onChange={e => setText(e.target.value)} onBlur={commit}
           onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-          style={{ width: 64, textAlign: 'right', fontSize: 13, padding: '4px 8px' }} />
+          className="fc-num" autoComplete="off" style={{ width: 64 }} />
         <span aria-hidden="true">%</span>
       </span>
     </div>

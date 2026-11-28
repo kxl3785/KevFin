@@ -219,8 +219,8 @@ const PLOT_LEFT = 60, PLOT_RIGHT = 16;
 // Text counterpart to NumberInput: commits on every keystroke and flashes the
 // same green "✓ saved" on blur, so renaming an earner gives the same persistence
 // feedback the numeric fields do.
-function TextInput({ value, onCommit, placeholder, style, ariaLabel }: {
-  value: string; onCommit: (s: string) => void; placeholder?: string; style?: React.CSSProperties; ariaLabel?: string;
+function TextInput({ value, onCommit, placeholder, style, ariaLabel, className }: {
+  value: string; onCommit: (s: string) => void; placeholder?: string; style?: React.CSSProperties; ariaLabel?: string; className?: string;
 }) {
   const [text, setText] = useState(value);
   const last = useRef(value);
@@ -231,7 +231,7 @@ function TextInput({ value, onCommit, placeholder, style, ariaLabel }: {
   useEffect(() => () => window.clearTimeout(savedTimer.current), []);
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-      <input value={text} placeholder={placeholder} aria-label={ariaLabel}
+      <input value={text} placeholder={placeholder} aria-label={ariaLabel} className={className} autoComplete="off"
         onChange={e => { setText(e.target.value); last.current = e.target.value; onCommit(e.target.value); dirty.current = true; }}
         onBlur={() => {
           if (!dirty.current) return;
@@ -1298,11 +1298,6 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   const leverRetireMax = Math.max(80, leverRetire, leverRetireMin + 1);
   const leverSpendPct = Math.round((spendingAdjust - 1) * 100);
   const pill = (color: string, bg: string): React.CSSProperties => ({ fontSize: 11, fontWeight: 700, borderRadius: 999, padding: '2px 8px', color, background: bg, whiteSpace: 'nowrap' });
-  const menuBox: React.CSSProperties = { position: 'absolute', top: '100%', right: 0, marginTop: 4, zIndex: 50,
-    background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
-    boxShadow: 'var(--shadow-pop)', padding: 4, minWidth: 190 };
-  const menuItem: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left',
-    background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 12.5, padding: '7px 8px', borderRadius: 6, cursor: 'pointer' };
   const hoverBg = {
     onMouseEnter: (e: React.MouseEvent<HTMLElement>) => { e.currentTarget.style.background = 'var(--bg)'; },
     onMouseLeave: (e: React.MouseEvent<HTMLElement>) => { e.currentTarget.style.background = 'transparent'; },
@@ -1373,7 +1368,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       {/* Names head the columns (and each stacked block). */}
       {personRow('name', '', 'Name', (e, idx) => (
         <TextInput value={e.label} placeholder="Name" ariaLabel={idx ? 'Partner’s name' : 'Your name'} onCommit={v => updateEarner(idx, { label: v })}
-          style={{ fontSize: 14, fontWeight: 600, padding: '3px 6px', width: 104 }} />
+          className="fc-name" style={{ width: 104 }} />
       ))}
       {personRow('age', 'Age now', 'Age now', earnerNum('currentAge'), { field: true })}
       {personRow('income', 'Income a year', 'Income a year', earnerNum('income', '$'), { field: true, title: 'Gross pay a year, before tax' })}
@@ -1478,21 +1473,22 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   return (
     <div className="page fc-page" style={{ maxWidth: 1280, margin: '0 auto', padding: '32px 24px' }}>
       <TopNav view="forecast" onNavigate={onNavigate} privacy={privacy} onTogglePrivacy={onTogglePrivacy} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+      <div className="fc-title-row">
         <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.5px' }}>Forecast</h1>
         <ScenarioSwitcher scn={scn} />
         <FitTip label="How this forecast works" width={320} text={
           'How this forecast works. Your starting point is your latest tracked net worth — investable accounts (sorted into tax buckets: taxable, pre-tax, Roth, HSA, 529) plus real-estate equity. Income and spending are seeded from your budget history; document imports (e.g. a tax return) can fill income, filing status, dependents, and your effective tax rate. Real estate is modeled explicitly: each home appreciates while its mortgage amortizes, and its housing cost (mortgage P&I until payoff, plus property tax/insurance/HOA, each growing at its own rate) is charged every year. It then runs a Monte Carlo simulation — hundreds of randomized market paths — and charts the median outcome and its range, shown in today’s or future dollars.'
           + (histOn ? ' Right now it replays past US markets instead: one path per past starting year, with that stretch’s actual returns and inflation.' : '')
         } />
-        <span style={{ color: 'var(--muted)', fontSize: 13 }}>{histOn ? histSpanText : `${RUNS} simulated market paths`} · drag the pins under the chart to move life events, click to edit</span>
+        {/* On a phone the note drops to its own line (.fc-title-note) so the ⋯ stays on the title's. */}
+        <span className="fc-title-note">{histOn ? histSpanText : `${RUNS} simulated market paths`} · drag the pins under the chart to move life events, click to edit</span>
         {/* Reset is destructive, so it lives in a menu rather than beside the title. */}
-        <div ref={moreRef} style={{ position: 'relative', marginLeft: 'auto' }}>
-          <button type="button" className="btn-ghost btn-sm" aria-label="More actions" aria-haspopup="menu" aria-expanded={moreOpen}
-            onClick={() => setMoreOpen(o => !o)} style={{ fontSize: 16, lineHeight: 1, padding: '0 10px', minHeight: 32 }}>⋯</button>
+        <div ref={moreRef} className="db-menu-wrap fc-title-more">
+          <button type="button" className="btn-icon sm" aria-label="More actions" aria-haspopup="menu" aria-expanded={moreOpen}
+            onClick={() => setMoreOpen(o => !o)}>⋯</button>
           {moreOpen && (
-            <div role="menu" style={menuBox}>
-              <button type="button" role="menuitem" onClick={resetAll} style={menuItem} {...hoverBg}
+            <div role="menu" className="db-menu fc-more-menu">
+              <button type="button" role="menuitem" onClick={resetAll}
                 title="Restore default assumptions, earners, and life events (account contributions and exclusions are kept)">↺ Reset to defaults</button>
             </div>
           )}
@@ -1532,7 +1528,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             : `Share of ${RUNS} simulated futures where your money never runs out before age ${A.endAge}.`} Real-estate equity isn’t counted unless you mark a property “Sell” under Home.${ruleOn
             ? ` With the “${RULE_LABELS[spendRule.kind]}” spending rule, everyday spending is cut instead of running out, so a high figure here can still mean deep cuts${ruleCuts ? `: ${Math.round(ruleCuts.median * 100)}% at most in a typical ${histOn ? 'starting year' : 'future'}, ${Math.round(ruleCuts.worstTenth * 100)}% in the hardest tenth` : ''}.`
             : ' Higher is safer: aim for 90% or more.'}`} />
-        <HeadTile label={`At retirement · age ${retireAge0}`} value={money(deflYears(retireNW, retireYearsOut))}
+        <HeadTile label={`At retirement · age\u00a0${retireAge0}`} value={money(deflYears(retireNW, retireYearsOut))}
           sub={`likely ${money(deflYears(retireLo, retireYearsOut))} – ${money(deflYears(retireHi, retireYearsOut))}`} tip={(() => {
           const yrs = retireAge0 - currentAge0;
           const dRet = deflYears(retireNW, retireYearsOut), dDelta = currentNW ? ((dRet - currentNW) / currentNW) * 100 : 0;
@@ -1607,23 +1603,23 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               <button className="btn-primary btn-sm" onClick={() => setAddMode(false)}
                 title="Then click the chart at the age where the event happens">✕ Cancel placing</button>
             ) : (
-              <div ref={addMenuRef} style={{ position: 'relative' }}>
+              <div ref={addMenuRef} className="db-menu-wrap">
                 <button type="button" className={(addMenuOpen ? 'btn-primary' : 'btn-ghost') + ' btn-sm'} aria-haspopup="menu" aria-expanded={addMenuOpen}
                   onClick={() => setAddMenuOpen(o => !o)} title="Add a common life event, or place a custom one on the chart">
-                  ＋ Event ▾
+                  + Event ▾
                 </button>
                 {addMenuOpen && (
                   // On a phone the toolbar wraps this button to the left edge, where a
                   // right-anchored menu opened half off-screen (.fc-event-menu flips it).
-                  <div role="menu" className="fc-event-menu" style={{ ...menuBox, right: undefined }}>
+                  <div role="menu" className="db-menu fc-event-menu">
                     {EVENT_PRESETS.map(p => (
-                      <button key={p.label} type="button" role="menuitem" onClick={() => addPreset(p)} style={menuItem} {...hoverBg}>
-                        <span style={{ fontSize: 14 }}>{p.icon}</span>{p.label}
+                      <button key={p.label} type="button" role="menuitem" onClick={() => addPreset(p)}>
+                        <span aria-hidden="true" className="fc-menu-icon">{p.icon}</span>{p.label}
                       </button>
                     ))}
-                    <div style={{ borderTop: '1px solid var(--border)', margin: '4px 0' }} />
-                    <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); setAddMode(true); }} style={{ ...menuItem, color: 'var(--muted)' }} {...hoverBg}>
-                      <span style={{ fontSize: 14 }}>📍</span>Custom — place on chart
+                    <div className="fc-menu-sep" role="separator" />
+                    <button type="button" role="menuitem" className="fc-menu-muted" onClick={() => { setAddMenuOpen(false); setAddMode(true); }}>
+                      <span aria-hidden="true" className="fc-menu-icon">📍</span>Custom: place it on the chart
                     </button>
                   </div>
                 )}
@@ -1765,10 +1761,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
               {editingEvent.type !== 'kid' && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
                   {ICON_CHOICES.map(ic => (
-                    <button key={ic} onClick={() => updateEvent(editingEvent.id, { icon: ic })} title="Use this icon"
-                      style={{ fontSize: 14, lineHeight: 1, padding: '3px 5px', borderRadius: 6, cursor: 'pointer',
-                        background: editingEvent.icon === ic ? 'var(--accent)' : 'var(--bg)',
-                        border: '1px solid ' + (editingEvent.icon === ic ? 'var(--accent)' : 'var(--border)') }}>{ic}</button>
+                    <button key={ic} type="button" onClick={() => updateEvent(editingEvent.id, { icon: ic })} title="Use this icon" aria-label={`Use ${ic} as the icon`}
+                      aria-pressed={editingEvent.icon === ic} className={'fc-icon-pick' + (editingEvent.icon === ic ? ' on' : '')}>{ic}</button>
                   ))}
                 </div>
               )}
@@ -1821,7 +1815,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 )}
               </>)}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <button className="btn-ghost btn-sm" style={{ color: 'var(--red)' }}
+                <button type="button" className="btn-danger-text btn-sm"
                   onClick={() => { removeEvent(editingEvent.id); setEditingId(null); }}>Remove</button>
                 <button className="btn-primary btn-sm" onClick={() => setEditingId(null)}>Done</button>
               </div>
@@ -1917,7 +1911,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 title="Back to a one-earner plan (the partner's figures are kept if you add them again)">Remove partner</button>
             ) : (
               <button type="button" className="btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={() => updateEarner(1, { enabled: true })}
-                title="Plan for two earners: a second column for your partner's pay, retirement and Social Security">＋ Add partner</button>
+                title="Plan for two earners: a second column for your partner's pay, retirement and Social Security">+ Add partner</button>
             )}
           </div>
           {peopleGrid}
@@ -2117,13 +2111,13 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                           {(() => {
                             const b = bucketOf(acc);
                             const set = (v: number) => setAccountContribs(prev => ({ ...prev, [acc.id]: v }));
-                            const mb: React.CSSProperties = { fontSize: 12, padding: '3px 7px', lineHeight: 1.4, whiteSpace: 'nowrap', flex: '0 0 auto' };
+                            const mb: React.CSSProperties = { whiteSpace: 'nowrap', flex: '0 0 auto' };
                             if (b === 'pretax') return (<>
-                              <button className="btn-ghost" style={mb} title={`${limitYear} max employee deferral (401(k)/403(b)) — ${money(irs.k401Employee)}/yr`} onClick={() => set(irs.k401Employee)}>EE</button>
-                              <button className="btn-ghost" style={mb} title={`${limitYear} overall 401(k)/403(b) additions cap (§415(c)) — ${money(irs.k401Total)}/yr. Use only if YOUR OWN dollars reach it (e.g. after-tax / mega-backdoor); enter the employer match on the earner card instead.`} onClick={() => set(irs.k401Total)}>EE+ER</button>
+                              <button type="button" className="btn-ghost btn-sm" style={mb} title={`${limitYear} max employee deferral (401(k)/403(b)) — ${money(irs.k401Employee)}/yr`} onClick={() => set(irs.k401Employee)}>EE</button>
+                              <button type="button" className="btn-ghost btn-sm" style={mb} title={`${limitYear} overall 401(k)/403(b) additions cap (§415(c)) — ${money(irs.k401Total)}/yr. Use only if YOUR OWN dollars reach it (e.g. after-tax / mega-backdoor); enter the employer match on the earner card instead.`} onClick={() => set(irs.k401Total)}>EE+ER</button>
                             </>);
-                            if (b === 'roth') return <button className="btn-ghost" style={mb} title={`${limitYear} max Roth IRA — ${money(irs.ira)}/yr`} onClick={() => set(irs.ira)}>Max</button>;
-                            if (b === 'hsa') return <button className="btn-ghost" style={mb} title={`${limitYear} max HSA, family coverage — ${money(irs.hsaFamily)}/yr`} onClick={() => set(irs.hsaFamily)}>Max</button>;
+                            if (b === 'roth') return <button type="button" className="btn-ghost btn-sm" style={mb} title={`${limitYear} max Roth IRA — ${money(irs.ira)}/yr`} onClick={() => set(irs.ira)}>Max</button>;
+                            if (b === 'hsa') return <button type="button" className="btn-ghost btn-sm" style={mb} title={`${limitYear} max HSA, family coverage — ${money(irs.hsaFamily)}/yr`} onClick={() => set(irs.hsaFamily)}>Max</button>;
                             return null;
                           })()}
                           <NumberInput value={accountContribs[acc.id] ?? 0} prefix="$" suffix="/yr" width={64} required={false}

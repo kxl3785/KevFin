@@ -1103,7 +1103,6 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-scn-chip.static { color: var(--text); }
 .fc-scn-chip:not(.static):hover { border-color: var(--muted); }
 .fc-scn-wait { color: var(--muted); }
-.fc-page .fc-scn-stop { min-height: 28px; padding: 2px 10px; font-size: 12px; }
 .fc-scn-note { font-size: 12px; color: var(--muted); }
 .fc-scn-table { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .fc-scn-status { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
@@ -1135,7 +1134,6 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 }
 .fc-track-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .fc-track-top h3 { margin: 0; font-size: 15px; font-weight: 600; }
-.fc-page .fc-track-x { padding: 2px 10px; }
 .fc-track-head { margin: 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fc-track-glyph { font-size: 14px; margin-right: 8px; vertical-align: 2px; }
 .fc-track-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -1208,9 +1206,36 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-spend-split > span:last-child { margin-left: 6px; vertical-align: -3px; }
 .fc-spend-split strong { color: var(--text); font-weight: 600; }
 
-/* Number boxes show formatted text now; privacy mode masks them too. */
-.fc-event-menu { right: 0; }
+/* The title row: on a phone the note under the title takes its own line, so
+   the ⋯ menu stays beside the title instead of dropping alone to a new row. */
+.fc-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.fc-title-note { color: var(--muted); font-size: 13px; }
+.fc-title-more { margin-left: auto; }
+.fc-title-more .btn-icon { font-size: 16px; line-height: 1; }
+@media (max-width: 680px) {
+  .fc-title-row { row-gap: 4px; }
+  .fc-title-note { order: 2; flex-basis: 100%; }
+}
+/* The ⋯ and + Event menus are the Dashboard's .db-menu. */
+.fc-more-menu { min-width: 200px; }
+.fc-event-menu { min-width: 220px; }
+.db-menu .fc-menu-icon { display: inline-block; width: 22px; font-size: 14px; }
+.db-menu .fc-menu-muted { color: var(--muted); }
+.fc-menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
 @media (max-width: 600px) { .fc-event-menu { right: auto; left: 0; max-width: calc(100vw - 32px); } }
+
+/* The life-event editor's icon choices: a small square per emoji, the chosen one tinted. */
+.fc-icon-pick { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 14px; line-height: 1; }
+.fc-icon-pick:hover:not(:disabled) { border-color: var(--muted); }
+.fc-icon-pick.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* The Forecast's one number-box look (NumberInput, and the plain inputs beside
+   them: state tax rate, conversion ages, spending-rule percents, names). */
+.fc-page input.fc-num, .fc-page input.fc-name { font-size: 13px; padding: 3px 6px; text-align: right; font-variant-numeric: tabular-nums; }
+.fc-page input.fc-name { font-weight: 600; text-align: left; }
+
+/* Number boxes show formatted text now; privacy mode masks them too. */
 .privacy-mode .fc-page input.fc-num { -webkit-text-security: disc; }
 /* The same for money boxes on other pages (the Dashboard's pencil editors and
    loan terms, the rebalance worksheet's new-money box): a masked page must not

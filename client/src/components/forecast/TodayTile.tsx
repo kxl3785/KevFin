@@ -62,7 +62,7 @@ export default function TodayTile({ value, asOf, baseline, history, money, priva
           onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}>
           <div className="fc-track-top">
             <h3 id={id + '-t'}>Today against your plan</h3>
-            <button type="button" className="btn-ghost btn-sm fc-track-x" aria-label="Close" onClick={close}>✕</button>
+            <button type="button" className="btn-icon sm fc-track-x" aria-label="Close" onClick={close}>✕</button>
           </div>
           <PlanVsActual data={data} status={status} money={money} privacy={privacy} />
           <div className="fc-track-actions">
