@@ -174,6 +174,19 @@ describe('percentTicks', () => {
     // Every tick sits inside the domain.
     expect(ticks.every(t => t >= domain[0] && t <= domain[1])).toBe(true);
   });
+  it('puts a tick below zero whenever the data dips below it', () => {
+    // The sanity test's chart: a dip to about −6% with a 10-point step drew
+    // only 0% and +10%.
+    const { ticks, domain } = percentTicks(-6, 18);
+    expect(ticks).toEqual([-10, 0, 10]);
+    expect(domain[0]).toBe(-10);
+    expect(ticks.every(t => t >= domain[0] && t <= domain[1])).toBe(true);
+    // Evenly spaced, round steps.
+    for (let i = 1; i < ticks.length; i++) expect(ticks[i] - ticks[i - 1]).toBe(10);
+    // A tiny dip gets one too; data that never goes below zero does not.
+    expect(percentTicks(-0.3, 40).ticks[0]).toBeLessThan(0);
+    expect(percentTicks(0, 40).ticks[0]).toBe(0);
+  });
   it('opens a window around a flat series', () => {
     const { ticks } = percentTicks(0, 0);
     expect(ticks.length).toBeGreaterThan(1);
