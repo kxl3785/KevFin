@@ -10,7 +10,7 @@ import { fmtTxnAmount, fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
 import { backdropProps } from '../lib/modalStack.ts';
 import DialogCloseButton from '../components/DialogCloseButton.tsx';
-import { nextChargeDate, lastChargeRise } from '../lib/recurringSchedule.ts';
+import { nextChargeDate, lastChargeRise, billingCadenceLabel, billedMoreThanMonthly } from '../lib/recurringSchedule.ts';
 
 interface RecurringItem {
   merchant: string;
@@ -495,7 +495,7 @@ function Section({ title, subtitle, items, groups, money, moneyWhole, privacy, o
       <div className="rec-grid rec-head">
         <span>Merchant</span>
         <span title="When the next charge is expected: one billing cycle after the last one">Next</span>
-        <span style={{ textAlign: 'right' }} title="The usual monthly amount (yearly bills spread over 12 months). Click one to edit it.">Usually</span>
+        <span style={{ textAlign: 'right' }} title="The usual monthly amount (yearly bills spread over 12 months, weekly ones counted at 52 charges a year). Click one to edit it.">Usually</span>
         <span style={{ textAlign: 'right' }} title="The latest charge. ▲ marks one at least 10% (and $2) above the usual charge.">Last</span>
         <span style={{ textAlign: 'right' }}>Per year</span>
         <span>Category</span>
@@ -505,8 +505,12 @@ function Section({ title, subtitle, items, groups, money, moneyWhole, privacy, o
       {items.map(item => {
         // A hand-added or confirmed item can still have charges behind it.
         const hasCharges = item.transactions.length > 0;
-        const next = hasCharges ? nextChargeDate(item.transactions.map(t => t.date), !!item.annual, today) : null;
-        const rise = !hasCharges || item.annual ? null : lastChargeRise(item.transactions, item.monthlyAvg);
+        const dates = item.transactions.map(t => t.date);
+        const next = hasCharges ? nextChargeDate(dates, !!item.annual, today) : null;
+        const cadence = hasCharges ? billingCadenceLabel(dates, !!item.annual) : null;
+        // A weekly bill's Usually is several charges a month: compare its last
+        // charge with the charges before it instead.
+        const rise = !hasCharges || item.annual ? null : lastChargeRise(item.transactions, billedMoreThanMonthly(dates) ? undefined : item.monthlyAvg);
         return (
         <div key={item.merchant}
           {...rowProps(() => onInspect(item))}
@@ -521,7 +525,7 @@ function Section({ title, subtitle, items, groups, money, moneyWhole, privacy, o
                 {item.manual && <span style={{ fontSize: 9, color: 'var(--accent)', border: '1px solid var(--accent)', borderRadius: 9, padding: '0px 6px', textTransform: 'uppercase', letterSpacing: 0.4 }}>added</span>}
               </p>
               <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>
-                {hasCharges ? `last ${fmtDate(item.lastDate)}` : 'added manually'}
+                {hasCharges ? `${cadence ? `${cadence} · ` : ''}last ${fmtDate(item.lastDate)}` : 'added manually'}
               </p>
             </div>
           </div>

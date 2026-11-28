@@ -1,3 +1,5 @@
+import { spendingTotals } from '@shared/spending';
+
 // Pure helpers behind the Budget tab's month picker, sub-tabs, transaction
 // filters and day-grouped lists.
 
@@ -90,19 +92,19 @@ export function filterTxns<T extends { payee: string; account: string; category:
     (!q || `${t.payee} ${t.account} ${t.category}`.toLowerCase().includes(q)));
 }
 
-// In / Out / Mortgage for a list of transactions. In and Out are summed by sign
-// (so a refund counts as In rather than netting against Out); mortgage payments
-// are counted on their own, whatever their sign, and kept out of Out — the same
-// way the Overview leaves them out of "Spent".
-export function inOutMortgage(rows: { category: string; amount: number }[], mortgageCategory = 'Mortgage') {
-  let inflow = 0, outflow = 0, mortgage = 0;
-  for (const t of rows) {
-    if (t.category === mortgageCategory) mortgage += Math.abs(t.amount);
-    else if (t.amount > 0) inflow += t.amount;
-    else outflow -= t.amount;
-  }
-  return { inflow, outflow, mortgage };
+// Income / Spent / Mortgage tiles for a list of transactions, by the Budget
+// overview's own rule (spendingTotals in server/src/shared/spending.ts): Income
+// is the income categories' deposits, Spent is everything else netted (a refund
+// takes its size off Spent rather than counting as income) and floored at zero
+// as a whole, and mortgage payments are counted on their own, whatever their
+// sign. `incomeCats` holds the income categories' display names.
+export function txnTiles(rows: { category: string; amount: number }[], incomeCats: Set<string>, mortgageCategory = 'Mortgage') {
+  return spendingTotals(rows, c => incomeCats.has(c), mortgageCategory);
 }
+
+// The income categories' display names, from the picker groups the budget API sends.
+export const incomeCategoryNames = (groups: { name: string; categories: { name: string }[] }[]) =>
+  new Set(groups.find(g => g.name === 'Income')?.categories.map(c => c.name) ?? []);
 
 // --- Overview categories card -------------------------------------------------
 

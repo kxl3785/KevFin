@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { monthPace, paceSeries, categoryLeft, barColor, billState } from './budgetPace.ts';
+import { monthPace, paceSeries, categoryLeft, barColor, billState, netRefund } from './budgetPace.ts';
 
 describe('monthPace', () => {
   it('day 23 of 30: under an even pace, projected month end, per-day allowance', () => {
@@ -91,5 +91,14 @@ describe('billState', () => {
     expect(billState(110, 137, false)).toBe('paid'); // a low Gas & Electric bill
     expect(billState(90, 185, false)).toBe('paid');
     expect(billState(0.004, 185, false)).toBe('none'); // float dust isn't a charge
+  });
+});
+
+describe('a category refunded past its charges', () => {
+  it("reads its net refund and keeps its whole budget left (the tester's Shopping: $165 charged, $400 back)", () => {
+    expect(netRefund(165 - 400)).toBeCloseTo(235, 2);
+    expect(netRefund(80)).toBe(0);
+    expect(netRefund(0)).toBe(0);
+    expect(categoryLeft(-235, 400)).toMatchObject({ state: 'under', left: 400 });
   });
 });

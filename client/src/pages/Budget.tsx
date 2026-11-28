@@ -22,7 +22,7 @@ import TransactionsView from '../components/budget/TransactionsView.tsx';
 import { txnToDetail, txnRowLabel, stop, type BudgetData, type RecatCtx } from '../components/budget/types.ts';
 import { fmtMoney, fmtMonth as fmtMonthShort } from '../lib/format.ts';
 import { fmtTxnAmount, fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
-import { monthLong, resolveBudgetTab, NO_FILTERS, type BudgetTab, type CashView, type TxnFilters } from '../lib/budgetView.ts';
+import { monthLong, resolveBudgetTab, incomeCategoryNames, NO_FILTERS, type BudgetTab, type CashView, type TxnFilters } from '../lib/budgetView.ts';
 
 interface ImportedTxn { id: string; date: string; amount: number; payee: string; account: string; category: string | null; accepted: boolean }
 
@@ -249,7 +249,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
 
   const cats = data?.categories ?? [];
   const groups = data?.groups ?? [];
-  const incomeCats = new Set(groups.find(g => g.name === 'Income')?.categories.map(c => c.name) ?? []);
+  const incomeCats = incomeCategoryNames(groups);
   const reviewTotal = (data?.needsReview ?? []).reduce((s, t) => s + Math.abs(t.amount), 0);
   const lbl = data ? periodLabels(data) : null;
   const changed = () => { refetch(); setRecatVersion(v => v + 1); };

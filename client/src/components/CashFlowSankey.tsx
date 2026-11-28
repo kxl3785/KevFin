@@ -12,7 +12,11 @@ type NodeFilter =
   | { type: 'source'; value: string }
   | { type: 'group'; value: string }
   | { type: 'category'; value: string }
-  | { type: 'savings' };
+  | { type: 'savings' }
+  | { type: 'refunds' }
+  | { type: 'shortfall' }
+  | { type: 'outflow' }
+  | { type: 'hubin' };
 interface SankeyNode { name: string; color: string; col: number; kind: string; filter: NodeFilter }
 interface SankeyLink { source: number; target: number; value: number }
 interface CashFlow {
@@ -49,6 +53,9 @@ function rangeStartISO(key: string, month?: string): string | null {
 }
 
 const TEXT = 'var(--text)', MUTED = 'var(--muted)';
+// The two sources that aren't income take theme colours (the server's are only
+// fallbacks): net refunds muted, the overspent "From savings" in the danger colour.
+const nodeColor = (n: SankeyNode) => (n.kind === 'shortfall' ? 'var(--red)' : n.kind === 'refund' ? MUTED : n.color);
 const NODE_W = 13, NODE_PAD = 10, MARGIN_X = 178, MARGIN_Y = 14;
 
 interface PlacedNode extends SankeyNode { idx: number; value: number; x: number; y: number; h: number; order: number }
@@ -82,18 +89,20 @@ function layout(nodes: SankeyNode[], links: SankeyLink[], W: number, H: number, 
   if (!isFinite(scale) || scale <= 0) scale = 1;
 
   const colX = (c: number) => (maxCol === 0 ? MARGIN_X : MARGIN_X + (c * (W - 2 * MARGIN_X - NODE_W)) / maxCol);
-  const pn: PlacedNode[] = nodes.map((n, i) => ({ ...n, idx: i, value: value[i], x: colX(n.col), y: 0, h: Math.max(1, value[i] * scale), order: 0 }));
+  const pn: PlacedNode[] = nodes.map((n, i) => ({ ...n, color: nodeColor(n), idx: i, value: value[i], x: colX(n.col), y: 0, h: Math.max(1, value[i] * scale), order: 0 }));
   // Cluster categories under their group for readability: rank groups (col 2) by
   // flow size, then order each category by its parent group's rank (so it sits
   // directly across from its group), largest-first within the group. Income sources
-  // and the hub stay flow-ordered; Savings pins to the very bottom.
+  // and the hub stay flow-ordered; Savings pins to the very bottom, and so do the
+  // left column's non-income sources (Refunds, then From savings) under income.
   const groupRank = new Map<number, number>();
   (cols[2] ?? []).filter(i => pn[i].kind === 'group').sort((a, b) => value[b] - value[a]).forEach((i, r) => groupRank.set(i, r));
   const parentGroup = new Map<number, number>();
   for (const l of links) if (pn[l.source]?.kind === 'group' && pn[l.target]?.kind === 'category') parentGroup.set(l.target, l.source);
   cols.forEach(col => col.forEach(i => {
     const n = pn[i];
-    if (n.kind === 'savings') { n.order = Number.POSITIVE_INFINITY; return; }
+    if (n.kind === 'savings' || n.kind === 'shortfall') { n.order = Number.POSITIVE_INFINITY; return; }
+    if (n.kind === 'refund') { n.order = Number.MAX_SAFE_INTEGER; return; }
     if (n.col === 3) {
       const g = parentGroup.get(i);
       n.order = (g != null ? (groupRank.get(g) ?? 999) : 999) * 1e9 - value[i];
@@ -495,6 +504,9 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
               const lx = isFirst ? n.x - 8 * inv : n.x + NODE_W + 8 * inv;
               const anchor = isFirst ? 'end' : 'start';
               const pct = income > 0 ? (n.value / income) * 100 : 0;
+              // Every percentage is of income; past 100% (the hub of an overspent
+              // range) the label says so, so 149% can't read as a share of the block.
+              const pctText = `${pct.toFixed(1)}%${pct > 100.05 ? ' of income' : ''}`;
               const bold = n.kind === 'hub' || n.kind === 'group' || n.kind === 'savings';
               const selectedNode = activeIdx === n.idx;
               const dim = activeIdx >= 0 && !selectedNode;
@@ -511,7 +523,7 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
                   <rect x={n.x} y={n.y} width={NODE_W} height={Math.max(1, n.h)} fill={n.color}
                     fillOpacity={dim ? 0.45 : 0.95} rx={2 * inv}
                     stroke={selectedNode ? TEXT : 'none'} strokeWidth={selectedNode ? 1.5 * inv : 0}>
-                    <title>{`${n.name}: ${money(n.value)} · ${pct.toFixed(1)}%`}</title>
+                    <title>{`${n.name}: ${money(n.value)} · ${pctText}`}</title>
                   </rect>
                   {/* Categories (only shown when their group is expanded) always get a
                       one-line label with the amount + % appended, even hairline slivers.
@@ -519,7 +531,7 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
                   {n.kind === 'category' ? (
                     <text x={lx} y={n.y + n.h / 2} textAnchor={anchor} dominantBaseline="middle" fontSize={13 * inv} fill={TEXT}>
                       {n.name}
-                      <tspan fill={MUTED} fontSize={11 * inv}>{privacy ? `  ${pct.toFixed(1)}%` : `  ${money(n.value)} · ${pct.toFixed(1)}%`}</tspan>
+                      <tspan fill={MUTED} fontSize={11 * inv}>{privacy ? `  ${pctText}` : `  ${money(n.value)} · ${pctText}`}</tspan>
                     </text>
                   ) : hk >= 7 && (
                     <>
@@ -529,7 +541,7 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
                       </text>
                       {hk >= 24 && (
                         <text x={lx} y={n.y + n.h / 2 + 9 * inv} textAnchor={anchor} dominantBaseline="middle" fontSize={11 * inv} fill={n.kind === 'hub' ? TEXT : MUTED} {...halo}>
-                          {privacy ? `${pct.toFixed(1)}%` : `${money(n.value)} · ${pct.toFixed(1)}%`}
+                          {privacy ? pctText : `${money(n.value)} · ${pctText}`}
                         </text>
                       )}
                     </>
@@ -558,7 +570,9 @@ export default function CashFlowSankey({ privacy, cats, groups, onRecategorize, 
           )}
           {!txnLoading && txns?.txns && txns.txns.length === 0 && (
             <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-              {sel.filter.type === 'savings' ? 'Savings is what is left of income after spending and the mortgage. It has no transactions of its own.' : 'No transactions.'}
+              {sel.filter.type === 'savings' ? 'Savings is what is left of income after spending and the mortgage. It has no transactions of its own.'
+                : sel.filter.type === 'shortfall' ? 'More went out than came in, so the difference came from savings or credit. It has no transactions of its own.'
+                : 'No transactions.'}
             </p>
           )}
           {!txnLoading && txns?.txns && txns.txns.length > 0 && (

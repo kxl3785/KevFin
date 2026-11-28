@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveBudgetTab, stepMonth, dayHeader, groupByDay, filterTxns, amountMatches, inOutMortgage, NO_FILTERS, needsCategory, categoryGroups, excludedCategoryNames, healCategoryPrefs, parseBudgetInput, type ListCat } from './budgetView.ts';
+import { resolveBudgetTab, stepMonth, dayHeader, groupByDay, filterTxns, amountMatches, txnTiles, incomeCategoryNames, NO_FILTERS, needsCategory, categoryGroups, excludedCategoryNames, healCategoryPrefs, parseBudgetInput, type ListCat } from './budgetView.ts';
 
 describe('resolveBudgetTab', () => {
   it('keeps the current tabs', () => {
@@ -76,15 +76,35 @@ describe('amountMatches', () => {
   });
 });
 
-describe('inOutMortgage', () => {
-  it('sums by sign and keeps the mortgage apart, whatever its sign', () => {
-    expect(inOutMortgage([
+describe('txnTiles (the Transactions tab tiles, by the Overview rule)', () => {
+  const income = new Set(['Paychecks']);
+  it('nets a refund against Spent, never counts it as income, and keeps the mortgage apart', () => {
+    expect(txnTiles([
       { category: 'Paychecks', amount: 3000 },
       { category: 'Groceries', amount: -200 },
       { category: 'Groceries', amount: 20 },
       { category: 'Mortgage', amount: -2800 },
       { category: 'Mortgage', amount: 100 },
-    ])).toEqual({ inflow: 3020, outflow: 200, mortgage: 2900 });
+    ], income)).toEqual({ income: 3000, spent: 180, mortgage: 2900 });
+  });
+  it("the sanity test's November: a $400 Shopping refund over $165 of charges", () => {
+    // Spent tile $1,624 = pace end; the old tiles said Spent $2,024 and Income $3,520.
+    const rows = [
+      { category: 'Paychecks', amount: 3120 },
+      { category: 'Shopping', amount: -100 }, { category: 'Shopping', amount: -52.66 }, { category: 'Shopping', amount: -12.34 },
+      { category: 'Shopping', amount: 400 },
+      { category: 'Groceries', amount: -1859 },
+    ];
+    const t = txnTiles(rows, income);
+    expect(t.income).toBe(3120);
+    expect(t.spent).toBeCloseTo(1859 + 165 - 400, 2);
+  });
+  it('floors Spent at zero for the list as a whole', () => {
+    expect(txnTiles([{ category: 'Shopping', amount: 400 }, { category: 'Shopping', amount: -165 }], income).spent).toBe(0);
+  });
+  it('reads the income categories from the picker groups', () => {
+    expect(incomeCategoryNames([{ name: 'Income', categories: [{ name: 'Paychecks' }, { name: 'Bonus' }] }, { name: 'Shopping', categories: [{ name: 'Shopping' }] }]))
+      .toEqual(new Set(['Paychecks', 'Bonus']));
   });
 });
 
