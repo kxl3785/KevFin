@@ -3,7 +3,10 @@ import { createPortal } from 'react-dom';
 import MerchantIcon from './MerchantIcon.tsx';
 import { parseNumOrNull } from '../lib/parseNum.ts';
 import { fmtMoney } from '../lib/format.ts';
-import { fmtTxnDate, useEscapeKey } from '../lib/budgetUi.ts';
+import { fmtTxnDate } from '../lib/budgetUi.ts';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps, UNSAVED_ATTR } from '../lib/modalStack.ts';
+import DialogCloseButton from './DialogCloseButton.tsx';
 
 // Normalized shape any transaction row can hand to the detail popup. Only payee,
 // amount and date are required; the rest render when present.
@@ -47,6 +50,11 @@ const CADENCES = [
 ] as const;
 type Cadence = (typeof CADENCES)[number]['key'];
 
+// What Escape does in the detail popup: cancel an open amount edit first, then close.
+export function txnEscape(amtDraft: string | null, cancelEdit: () => void, close: () => void) {
+  return () => { if (amtDraft != null) cancelEdit(); else close(); };
+}
+
 function DetailRow({ label, value, mono }: { label: string; value?: string; mono?: boolean }) {
   if (!value) return null;
   return (
@@ -78,8 +86,9 @@ export function TransactionDetailProvider({ children, privacy, onChanged }: { ch
   // A single transaction shows its cents ($4.99, not "$5").
   const money = (n: number) => (privacy ? '••••••' : fmtMoney(n, { cents: true }));
   const close = () => setTxn(null);
+  // Focus kept inside, page behind held still, focus back on the row on close.
   // Esc closes the popup — but while the amount editor is open it just cancels the edit.
-  useEscapeKey(() => { if (amtDraft != null) setAmtDraft(null); else close(); }, !!txn);
+  const dialogRef = useModalDialog(!!txn, txnEscape(amtDraft, () => setAmtDraft(null), close));
 
   // The amount currently shown (a just-saved override wins over the loaded value).
   const shownAmount = txn ? (localAmount ?? txn.amount) : 0;
@@ -134,10 +143,12 @@ export function TransactionDetailProvider({ children, privacy, onChanged }: { ch
     <>
       {children}
       {txn && createPortal(
-        <div onClick={close}
+        <div {...backdropProps(close)}
           style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 5000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Transaction: ${txn.payee}`}
-            ref={el => { if (el && !el.contains(document.activeElement)) el.focus(); }} tabIndex={-1}
+            ref={dialogRef} tabIndex={-1}
+            // A changed amount that isn't saved yet: a stray backdrop click mustn't drop it.
+            {...{ [UNSAVED_ATTR]: amtDraft != null && amtDraft !== String(Math.abs(Math.round(shownAmount * 100) / 100)) ? '' : undefined }}
             style={{ outline: 'none', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, width: 440, maxWidth: '100%', maxHeight: '85vh', overflowY: 'auto', boxShadow: 'var(--shadow-modal)' }}>
             {/* Header: merchant, category, amount */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '18px 20px', borderBottom: '1px solid var(--border)' }}>
@@ -169,6 +180,7 @@ export function TransactionDetailProvider({ children, privacy, onChanged }: { ch
                   </p>
                 )
               )}
+              <DialogCloseButton onClick={close} style={{ marginTop: 0, marginRight: -8 }} />
             </div>
             {/* Detail rows — the extra data we normally hide per-row */}
             <div style={{ padding: '6px 20px 8px' }}>
