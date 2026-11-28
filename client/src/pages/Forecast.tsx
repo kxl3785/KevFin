@@ -3,8 +3,9 @@ import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Respon
 import { useApi } from '../hooks/useApi.ts';
 import { usePersistentState, writePersistent } from '../hooks/usePersistentState.ts';
 import TopNav, { type View } from '../components/TopNav.tsx';
-import { MONTE_CARLO_RUNS, DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, padEarners, type Assumptions, type Earner } from '../lib/forecastConfig.ts';
-import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, GLIDE_EQUITY_START, GLIDE_EQUITY_END, DEFAULT_REPEAT_EVERY_YEARS, repeatEveryYears, rmdStartAge, birthYearFor, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
+import { ssMonthlyPia, ssEstimateWageBase } from '../lib/taxTables.ts';
+import { MONTE_CARLO_RUNS, DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, MARKET_PRESET_DATA, MAX_VOLATILITY, padEarners, type Assumptions, type Earner } from '../lib/forecastConfig.ts';
+import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, medianGrowth, presetAverageReturn, GLIDE_EQUITY_START, GLIDE_EQUITY_END, DEFAULT_REPEAT_EVERY_YEARS, repeatEveryYears, rmdStartAge, birthYearFor, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
 import { startingPools, grossFromTakeHome, looksLikeTakeHome, type TakeHomeTax } from '../lib/forecastInputs.ts';
 import { fmtMoney, fmtMoneyCompact, fmtDate, MINUS } from '../lib/format.ts';
 import { DEFAULT_TAX_PLAN, normalizeTaxPlan, resolveFiling, simTaxFor, type TaxPlan } from '../lib/taxPlan.ts';
@@ -20,7 +21,7 @@ import BaselineMenu from '../components/forecast/BaselineMenu.tsx';
 import YearTable from '../components/forecast/YearTable.tsx';
 import { FitTip } from '../components/forecast/FitTip.tsx';
 import { CardHead } from '../components/forecast/ui.tsx';
-import { capYAxis, fmtAxisMoneyAt } from '../lib/forecastDisplay.ts';
+import { capYAxis, fmtAxisMoneyAt, planYearLabel, planYearSpanText, planTaxYear, payoffPlanYear } from '../lib/forecastDisplay.ts';
 import { ChartTip, tipProps } from '../components/ChartTooltip.tsx';
 import { earnerSummary, ssSummary, spendingSummary, savingsSummary, homeSummary, familySummary, assumptionsSummary, leverPhrases, whatIfSentence,
   peopleShort, spendingShort, savingsShort, homeFamilyShort, ratesShort, retiresLabel } from '../lib/forecastSummaries.ts';
@@ -127,15 +128,9 @@ const COLLEGE_PRESETS: { label: string; value: number }[] = [
   { label: 'Private · tuition', value: 43000 },
   { label: 'Private · all-in', value: 62000 },
 ];
-// Approx S&P 500 nominal annualized return & volatility over trailing windows,
-// with matching CPI inflation and home-price growth. These are hard-coded rounded
-// figures (added mid-2026), NOT live data and with no exact as-of date — the UI
-// labels them "historical, approximate". Rough, for quick scenarios.
-const MARKET_PRESETS: { label: string; investReturn: number; volatility: number; inflation: number; realEstateGrowth: number }[] = [
-  { label: 'Trailing 5y', investReturn: 0.14, volatility: 0.18, inflation: 0.04, realEstateGrowth: 0.06 },
-  { label: 'Trailing 10y', investReturn: 0.125, volatility: 0.15, inflation: 0.03, realEstateGrowth: 0.05 },
-  { label: 'Trailing 20y', investReturn: 0.10, volatility: 0.16, inflation: 0.025, realEstateGrowth: 0.05 },
-];
+// Market presets (lib/forecastConfig.ts): each enters the average yearly return
+// whose median path compounds at the preset's annualized rate.
+const MARKET_PRESETS = MARKET_PRESET_DATA.map(p => ({ ...p, investReturn: presetAverageReturn(p) }));
 
 // Official IRS contribution limits by calendar year (today's $). Refreshed
 // yearly by .github/workflows/update-irs-limits.yml after the IRS publishes its
@@ -264,13 +259,13 @@ function ssFactor(age: number): number {
   }
   return 1 + (age - FRA) * 0.08;
 }
-// PIA from current gross income (proxy for the 35-yr indexed average), via the
-// 2025 wage base and bend points; scaled to the claim age. Returns today's $/yr.
+// PIA from current gross income (proxy for the 35-yr indexed average), via this
+// year's wage base and bend points (lib/taxTables.ts); scaled to the claim age.
+// Returns today's $/yr.
 function ssAnnualBenefit(income: number, claimAge: number): number {
-  const WAGE_BASE = 176100, B1 = 1226, B2 = 7391;
-  const aime = Math.min(Math.max(0, income), WAGE_BASE) / 12;
-  const pia = 0.9 * Math.min(aime, B1) + 0.32 * Math.max(0, Math.min(aime, B2) - B1) + 0.15 * Math.max(0, aime - B2);
-  return Math.round(pia * ssFactor(claimAge) * 12 / 100) * 100;
+  const year = new Date().getFullYear();
+  const aime = Math.min(Math.max(0, income), ssEstimateWageBase(year)) / 12;
+  return Math.round(ssMonthlyPia(aime, year) * ssFactor(claimAge) * 12 / 100) * 100;
 }
 // Claim age that maximizes lifetime benefit given the plan-to (longevity) age,
 // plus the contiguous range within 2% of that maximum.
@@ -322,8 +317,10 @@ function Lever({ id, label, valueText, min, max, step, value, onChange, active, 
 // stacked transparent base + band WIDTH, which are meaningless on their own). Values
 // arrive already deflated when the chart is in today's dollars.
 type ChartRow = Record<string, number | undefined>;
-function ForecastTooltip({ active, payload, viewBox, tab, yearNow, currentAge0, money, unit, spendLabel = 'Spending', scenarios = [], currentName }: {
-  active?: boolean; payload?: { payload?: ChartRow }[]; viewBox?: { width?: number }; tab: Tab; yearNow: number; currentAge0: number;
+function ForecastTooltip({ active, payload, viewBox, tab, yearLabel, currentAge0, money, unit, spendLabel = 'Spending', scenarios = [], currentName }: {
+  active?: boolean; payload?: { payload?: ChartRow }[]; viewBox?: { width?: number }; tab: Tab;
+  yearLabel: (age: number) => string; // the plan year lived at an age ("2026-27", see planYearLabel)
+  currentAge0: number;
   money: (n: number) => string; unit: string; spendLabel?: string;
   scenarios?: { key: string; name: string; color: string }[];   // compared scenarios' median lines, by name
   currentName?: string;   // while comparing: the page's own line's name ("A (current)" / "Current inputs")
@@ -358,7 +355,7 @@ function ForecastTooltip({ active, payload, viewBox, tab, yearNow, currentAge0, 
   // rows describe the median above them, so they read muted with no swatch.
   return (
     <ChartTip viewBox={viewBox}
-      title={<>Age {row.age} · {yearNow + (row.age - currentAge0)}{row.age < currentAge0 ? ' (modeled past)' : ''}</>}
+      title={<>Age {row.age} · {yearLabel(row.age)}{row.age < currentAge0 ? ' (modeled past)' : ''}</>}
       rows={lines.map(l => (l.color === 'var(--muted)'
         ? { name: l.label, value: l.value, muted: true }
         : { name: l.label, value: l.value, color: l.color }))}
@@ -573,6 +570,12 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     return () => { ro.disconnect(); window.removeEventListener('resize', check); };
   }, [dataReady]); // the card mounts once the data has loaded
   const yearNow = new Date().getFullYear(); // for the chart's age→year axis labels
+  // The plan counts years from today: plan year i is the twelve months from today's
+  // date i years on, named by the span it covers ("2026-27") and taxed with the
+  // tables of the calendar year most of it falls in (lib/forecastDisplay.ts).
+  const planStart = useMemo(() => new Date(), []);
+  const taxYear0 = planTaxYear(planStart);
+  const yearLabel = useCallback((age: number) => planYearLabel(planStart, age - currentAge0), [planStart, currentAge0]);
   // Age required withdrawals begin for the primary earner (73 or 75 by birth year),
   // the same rule the simulation applies.
   const rmdAge = rmdStartAge(birthYearFor(yearNow, currentAge0));
@@ -615,7 +618,9 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         maxYrs = Math.max(maxYrs, payoffYearsFromNow(p.mortgage_start, p.mortgage_term_years ?? 30));
       }
     }
-    return maxYrs > 0 ? Math.round(currentAge0 + maxYrs) : null;
+    // The age of the plan year that holds the last payment (the same row the
+    // Year by year table shows it in).
+    return maxYrs > 0 ? currentAge0 + payoffPlanYear(maxYrs) : null;
   }, [breakdown, excludedRE, currentAge0]);
 
   // Drop any events persisted under the old schema (e.g. the retired 'retire'
@@ -647,9 +652,9 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     const ages = earners.filter((e, i) => i === 0 || e.enabled).map(e => e.currentAge);
     return {
       mode: taxPlan.mode, effTaxRate: A.effTaxRate, filing: resolveFiling(taxPlan, !!earners[1]?.enabled),
-      stateRate: taxPlan.stateRate, year: new Date().getFullYear(), infl, age65Count: ages.filter(a => a >= 65).length,
+      stateRate: taxPlan.stateRate, year: taxYear0, infl, age65Count: ages.filter(a => a >= 65).length,
     };
-  }, [taxPlan, A.effTaxRate, earners, infl]);
+  }, [taxPlan, A.effTaxRate, earners, infl, taxYear0]);
   const grossOf = useCallback((takeHome: number) => {
     const g = grossFromTakeHome(takeHome, takeHomeTax);
     return g == null ? takeHome : Math.round(g);
@@ -735,9 +740,10 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     kidAges, events, earners, pools0, contribByBucket, baseRE: effBaseRE,
     hsaLast, collegeOn, gradOn, spendingAdjust: 1, glidePath,
     realEstate: realEstate ?? undefined, manualAssets: manualRated, runs: RUNS,
+    yearNow, taxYearNow: taxYear0,
     ...(simTax ? { tax: simTax } : {}),
     ...simExtras,
-  }), [A, currentAge0, infl, costPerKid, kidIndependentAge, kidAges, events, earners, pools0, contribByBucket, effBaseRE, hsaLast, collegeOn, gradOn, glidePath, realEstate, manualRated, simTax, simExtras]);
+  }), [A, currentAge0, infl, costPerKid, kidIndependentAge, kidAges, events, earners, pools0, contribByBucket, effBaseRE, hsaLast, collegeOn, gradOn, glidePath, realEstate, manualRated, simTax, simExtras, yearNow, taxYear0]);
   // Apply lever overrides: retirement age (earner 0), a spending multiplier,
   // extra yearly saving and the return.
   // Extra saving means spending that much less each working year. The plan
@@ -874,7 +880,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // both the chart series and the headline figures so they stay in sync.
   // Balances (net worth, investable, real-estate equity, baseline) are END-of-year
   // values: the band at age X is (X − currentAge0 + 1) years out. Income/spending are
-  // the year's flows, priced at the start of the year, so they are one year less out.
+  // the year's flows, priced at the middle of the year, so they are half a year less out.
   const deflYears = (v: number, yearsOut: number) => (realDollars ? deflateReal(v, yearsOut, infl) : v);
   const unitLabel = realDollars ? 'in today’s dollars' : 'in future dollars';
   // The chart renders this: the same band series, optionally deflated per-year,
@@ -1293,13 +1299,16 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     money: n => money(n),
   }) : null;
   // The first year's spending as the forecast spends it: everyday living plus
-  // housing, from the plan's own simulation (so it matches the table's first row).
+  // housing, from the plan's own simulation (so it matches the table's first row),
+  // in the table's dollars (flows are priced at mid-year, see flowYearsOut).
   const firstBand = planSim.bands[0];
-  const firstHousing = firstBand?.housing ?? 0;
-  const firstLiving = firstBand ? (firstBand.living ?? firstBand.spending - firstHousing) : A.annualSpending;
+  const firstFlow = (v: number) => (firstBand ? deflYears(v, flowYearsOut(firstBand.age, currentAge0)) : v);
+  const firstSpending = firstBand ? firstFlow(firstBand.spending) : 0;
+  const firstHousing = firstBand ? firstFlow(firstBand.housing ?? 0) : 0;
+  const firstLiving = firstBand ? (firstBand.living != null ? firstFlow(firstBand.living) : firstSpending - firstHousing) : A.annualSpending;
   // Life events and college in that first year: neither living nor housing. A
   // "Save more" event is negative here, since it lowers what the year spends.
-  const firstOther = firstBand ? firstBand.spending - firstHousing - firstLiving : 0;
+  const firstOther = firstBand ? firstSpending - firstHousing - firstLiving : 0;
   // Y-axis cap for the balance charts: the band's top can run several times past
   // the median by 90; stop the axis near the median's highest point and note how
   // far the range really reaches (see capYAxis).
@@ -1722,7 +1731,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                   tickFormatter={yCap && yCap.ticks.length > 1 ? (v: number) => (privacy ? '•••' : fmtAxisMoneyAt(v, yCap.ticks[1] - yCap.ticks[0], Math.max(...yCap.ticks.map(Math.abs)))) : moneyM}
                   {...(yCap ? { domain: yCap.domain, ticks: yCap.ticks, allowDataOverflow: true } : {})} />
                 <Tooltip {...tipProps('line')} content={p => (
-                  <ForecastTooltip active={p.active} payload={p.payload} viewBox={p.viewBox} tab={tab} yearNow={yearNow} currentAge0={currentAge0}
+                  <ForecastTooltip active={p.active} payload={p.payload} viewBox={p.viewBox} tab={tab} yearLabel={yearLabel} currentAge0={currentAge0}
                     money={money} unit={realDollars ? 'today’s dollars' : 'future dollars'} spendLabel={spendLabel} scenarios={scnLines} currentName={scn.ticked ? scn.currentName : undefined} />
                 )} />
                 {/* Retirement years, lightly shaded from the primary earner's retirement. */}
@@ -1996,7 +2005,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 matches the year-by-year table. */}
             {firstHousing > 0.5 && firstBand && (
               <p className="fc-spend-split">
-                In {firstBand.year} the forecast spends <strong>{money(firstBand.spending)}</strong>: {money(firstLiving)} living + {money(firstHousing)} housing
+                In {yearLabel(firstBand.age)} the forecast spends <strong>{money(firstSpending)}</strong>: {money(firstLiving)} living + {money(firstHousing)} housing
                 {Math.abs(firstOther) > 0.5 && <> {firstOther > 0 ? '+' : '−'} {money(Math.abs(firstOther))} from life events{firstOther < 0 ? ' that cut spending' : ' and college'}</>}
                 <FitTip label="About living and housing spending" text="Housing is added on top of Annual spending: mortgage payments until payoff, plus property tax, insurance and HOA, each growing at its own rate (set under Rates). Living is everything else the forecast spends that year: your Annual spending plus any kids, college or life events. If your tracked spending already includes these housing costs, lower Annual spending." />
               </p>
@@ -2412,14 +2421,14 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         {planTab === 'rates' && (<>
           <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             Market
-            <FitTip label="About the market rates" width={300} text="Returns are nominal (before inflation); spending grows with inflation, income at each earner’s raise rate. Presets use approximate historical S&P 500 returns & volatility, U.S. CPI inflation and Case-Shiller home-price growth over each window. They are hard-coded rounded figures, not live data." />
+            <FitTip label="About the market rates" width={300} text={`Returns are nominal (before inflation); spending grows with inflation, income at each earner’s raise rate. With returns that vary, the typical (median) path grows more slowly than the average return: about ${(Math.round(medianGrowth(A.investReturn, Math.min(MAX_VOLATILITY, A.volatility)) * 1000) / 10).toFixed(1)}% a year at the current settings. Presets use approximate historical S&P 500 returns & volatility, U.S. CPI inflation and Case-Shiller home-price growth over each window. They are hard-coded rounded figures, not live data. Each preset’s annualized return is entered as the average whose median path grows at that rate.`} />
           </span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '10px 0 6px' }}>
             {MARKET_PRESETS.map(p => (
               <button key={p.label} className="btn-ghost btn-sm"
-                title={`S&P 500 ${p.label.toLowerCase()} (historical, approximate): ${Math.round(p.investReturn * 1000) / 10}% return, ${Math.round(p.volatility * 100)}% volatility, ${Math.round(p.inflation * 1000) / 10}% inflation, ${Math.round(p.realEstateGrowth * 1000) / 10}% home-price growth`}
+                title={`S&P 500 ${p.label.toLowerCase()} (historical, approximate): annualized ${Math.round(p.annualized * 1000) / 10}%, entered as an average of ${Math.round(p.investReturn * 1000) / 10}%; ${Math.round(p.volatility * 100)}% volatility, ${Math.round(p.inflation * 1000) / 10}% inflation, ${Math.round(p.realEstateGrowth * 1000) / 10}% home-price growth`}
                 onClick={() => setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, investReturn: p.investReturn, volatility: p.volatility, inflation: p.inflation, realEstateGrowth: p.realEstateGrowth }))}>
-                {p.label} · {Math.round(p.investReturn * 1000) / 10}%
+                {p.label} · {Math.round(p.annualized * 1000) / 10}% a year
               </button>
             ))}
           </div>
@@ -2476,7 +2485,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           <div id="fc-taxes" {...anchor()}>
             <TaxPicture plan={taxPlan} onChange={setTaxPlan} sim={sim} simNoConv={simNoConv} infl={infl} realDollars={realDollars}
               currentAge0={currentAge0} endAge={A.endAge} retireAge={retireAge0}
-              filing={resolveFiling(taxPlan, !!earners[1]?.enabled)} twoEarners={!!earners[1]?.enabled} hasRent={(realEstate?.rentalIncomeAnnual ?? 0) > 0} money={money} privacy={privacy} />
+              filing={resolveFiling(taxPlan, !!earners[1]?.enabled)} twoEarners={!!earners[1]?.enabled} hasRent={(realEstate?.rentalIncomeAnnual ?? 0) > 0} money={money} privacy={privacy} yearLabel={yearLabel} />
           </div>
           <div id="fc-past" {...anchor()}>
             <Backtest input={shownInput} sim={sim} settings={backtestSettings} onSettings={setBacktest}
@@ -2486,12 +2495,13 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
 
         {/* Year-by-year forecast table — the raw numbers the Monte Carlo produces.
             Follows the Future $/Today's $ toggle: balances are end-of-year, flows
-            start-of-year (same pricing as the chart and headline stats). */}
+            mid-year (same pricing as the chart and headline stats). */}
         <div id="fc-table" {...anchor()}>
           <YearTable bands={sim.bands} retireAge={retireAge0} money={n => money(n)} privacy={privacy}
             bal={(v, b) => deflYears(v, balanceYearsOut(b.age, currentAge0))}
             flow={(v, b) => deflYears(v, flowYearsOut(b.age, currentAge0))}
             spendLabel={spendLabel} unitLabel={realDollars ? 'today’s dollars' : 'future dollars'}
+            yearLabel={b => yearLabel(b.age)} firstYearSpan={planYearSpanText(planStart)}
             footnote={<>Income and spending are single projections; the median and 10th–90th figures come from {histOn ? `the ${histSpanText}, replayed with actual returns and inflation` : `the ${RUNS} simulated market paths`}.{ruleOn ? ' Spending is your plan before the spending rule; in retirement the rule may spend less or more.' : ''} Spending includes housing costs (mortgage until payoff, plus property tax, insurance and HOA).</>} />
         </div>
       </div>{/* /fc-stack */}

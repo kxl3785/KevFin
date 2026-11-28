@@ -3,6 +3,27 @@
 // stated run count can never drift from the actual one — change it once, here.
 export const MONTE_CARLO_RUNS = 400;
 
+// The largest yearly volatility (standard deviation of returns) the model will
+// use. A higher setting is treated as this one. 60% is also the most the
+// assistant may propose; the Forecast's volatility box clamps to the same value.
+export const MAX_VOLATILITY = 0.6;
+
+// --- Market presets ------------------------------------------------------------
+// Approx S&P 500 nominal annualized return & volatility over trailing windows,
+// with matching CPI inflation and home-price growth. These are hard-coded rounded
+// figures (added mid-2026), NOT live data and with no exact as-of date — the UI
+// labels them "historical, approximate". Rough, for quick scenarios.
+// `annualized` is a compound rate, but the return box is the AVERAGE yearly return
+// the model draws around, and with volatility the median path grows more slowly
+// than the average. So a preset enters the average whose median path compounds at
+// the annualized rate (presetAverageReturn in forecastSim.ts).
+export interface MarketPreset { label: string; annualized: number; volatility: number; inflation: number; realEstateGrowth: number }
+export const MARKET_PRESET_DATA: MarketPreset[] = [
+  { label: 'Trailing 5y', annualized: 0.14, volatility: 0.18, inflation: 0.04, realEstateGrowth: 0.06 },
+  { label: 'Trailing 10y', annualized: 0.125, volatility: 0.15, inflation: 0.03, realEstateGrowth: 0.05 },
+  { label: 'Trailing 20y', annualized: 0.10, volatility: 0.16, inflation: 0.025, realEstateGrowth: 0.05 },
+];
+
 // --- The saved plan's inputs ---------------------------------------------------
 // The shapes and defaults of the Forecast inputs, persisted in the browser under
 // `mon.fcAssumptions` and `mon.fcEarners`. They live here rather than in the
@@ -15,7 +36,7 @@ export interface Earner {
   enabled: boolean;          // earner 0 is always on; this gates earner 1
   currentAge: number;        // earner 1's age (earner 0 uses Assumptions.currentAge)
   income: number;            // gross, today's $
-  raisePct: number;          // annual real raise (above inflation), e.g. 0.02 = +2%/yr
+  raisePct: number;          // yearly pay increase, e.g. 0.02 = +2%/yr (a plain increase, not on top of inflation)
   retireAge: number;
   // Employer match/profit-sharing, today's $/yr — added straight to the pre-tax
   // pool while this earner works (not their cash, not their deduction). The
