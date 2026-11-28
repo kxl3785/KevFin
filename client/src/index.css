@@ -586,6 +586,23 @@ a.link-btn:hover { text-decoration: underline; }
 .db-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
 .db-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 11px; border-radius: 9px; background: var(--bg); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .db-stat > span { font-size: 11px; font-weight: 500; color: var(--muted); }
+/* Manual assets: one line, or two fixed lines on a phone (name + category, then
+   rate, value and Remove at the right). */
+.db-asset-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.db-asset-name { flex: 1 1 160px; min-width: 0; }
+@media (max-width: 680px) {
+  .db-asset-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 12px; row-gap: 4px;
+    grid-template-areas: "name name name name" ". rate value remove";
+  }
+  .db-asset-name { grid-area: name; }
+  .db-asset-rate { grid-area: rate; }
+  .db-asset-value { grid-area: value; }
+  .db-asset-remove { grid-area: remove; }
+  /* The tile labels (Rate, Loan-to-value, Payoff) stay on one line. */
+  .db-stat { padding: 8px 9px; }
+  .db-stat > span { white-space: nowrap; }
+}
 .db-dashed { width: 100%; padding: 11px 12px; border: 1px dashed var(--border); border-radius: 9px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; }
 .db-dashed:hover:not(:disabled) { border-color: var(--muted); color: var(--text); }
 

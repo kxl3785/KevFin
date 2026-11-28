@@ -1198,13 +1198,11 @@ function ManualAssetRow({ asset, onUpdate }: { asset: ManualAsset; onUpdate: () 
     onUpdate();
   }
   return (
-    // flex-wrap: on a phone the rate/value/Remove controls drop to a second line
-    // instead of squeezing the name down to a sliver.
-    <div style={{
-      display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8,
-      padding: '8px 0', borderBottom: '1px solid var(--border)',
-    }}>
-      <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+    // One line on a wide screen; on a phone always two (index.css): the name and
+    // category, then rate, value and Remove at the right. Wrapping on its own it
+    // broke two ways (Remove alone, or the value dropping to the left).
+    <div className="db-asset-row">
+      <div className="db-asset-name">
         <p style={{ fontWeight: 500, fontSize: 14 }}>{asset.name}</p>
         <select
           value={asset.category}
@@ -1214,11 +1212,13 @@ function ManualAssetRow({ asset, onUpdate }: { asset: ManualAsset; onUpdate: () 
           {CAT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </div>
-      <div>
+      <div className="db-asset-rate">
         <RateField rate={asset.interest_rate} onSave={v => patch({ interest_rate: v })} />
       </div>
-      <EditableField label="" name={`${asset.name} value`} initialValue={asset.value} onSave={v => patch({ value: v })} />
-      <button className="btn-ghost btn-sm btn-danger-text" onClick={remove}>Remove</button>
+      <div className="db-asset-value">
+        <EditableField label="" name={`${asset.name} value`} initialValue={asset.value} onSave={v => patch({ value: v })} />
+      </div>
+      <button className="btn-ghost btn-sm btn-danger-text db-asset-remove" onClick={remove}>Remove</button>
     </div>
   );
 }
