@@ -16,7 +16,7 @@ export default function LatestTransactions({ txns, cats, groups, moneyCents, onR
     <div className="db-card">
       <div className="db-head" style={{ marginBottom: 6 }}>
         <h2>Latest transactions <span style={{ color: 'var(--muted)', fontWeight: 400, fontSize: 12 }}>(all months)</span></h2>
-        <button type="button" className="bud-link" onClick={onSeeAll}>See all ▸</button>
+        <button type="button" className="link-btn" onClick={onSeeAll}>See all ▸</button>
       </div>
       {txns.length === 0 && <p style={{ fontSize: 13, color: 'var(--muted)' }}>No transactions.</p>}
       {groupByDay(txns).map(day => (
@@ -33,7 +33,7 @@ export default function LatestTransactions({ txns, cats, groups, moneyCents, onR
                 <CategoryPicker chip value={needsCategory(t) ? '' : t.category} options={cats} groups={groups} suggested={t.suggested} applyHint={`Applies to every ${t.payee} transaction`}
                   onChange={c => onRecategorize(t.merchant, c, { payee: t.payee, description: t.description, amount: t.amount })} onCreate={n => onCreateCategory(t.merchant, n, { payee: t.payee, description: t.description, amount: t.amount })} />
               </span>
-              <span className="bud-amt" style={{ color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{t.amount > 0 ? '+' : ''}{moneyCents(t.amount)}</span>
+              <span className="bud-amt" style={{ color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{moneyCents(t.amount)}</span>
             </div>
           ))}
         </div>

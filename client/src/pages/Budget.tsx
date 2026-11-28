@@ -21,7 +21,7 @@ import CategoryManager from '../components/budget/CategoryManager.tsx';
 import TransactionsView from '../components/budget/TransactionsView.tsx';
 import { txnToDetail, txnRowLabel, stop, type BudgetData, type RecatCtx } from '../components/budget/types.ts';
 import { fmtMoney, fmtMonth as fmtMonthShort } from '../lib/format.ts';
-import { fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
+import { fmtTxnAmount, fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
 import { monthLong, resolveBudgetTab, NO_FILTERS, type BudgetTab, type CashView, type TxnFilters } from '../lib/budgetView.ts';
 
 interface ImportedTxn { id: string; date: string; amount: number; payee: string; account: string; category: string | null; accepted: boolean }
@@ -145,9 +145,10 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
   const data = fresh ?? lastData.current;
   const stale = !fresh && !!data;
   const effMonth = month || data?.month || '';
-  // Totals read in whole dollars; individual transactions keep their cents. Negatives use "−$45".
+  // Totals read in whole dollars, unsigned; individual transactions keep their
+  // cents and their sign ("−$45.10" out, "+$3,120.44" in) on every list.
   const money = (n: number) => (privacy ? '••••••' : fmtMoney(n));
-  const moneyCents = (n: number) => (privacy ? '••••••' : fmtMoney(n, { cents: true }));
+  const moneyCents = (n: number) => (privacy ? '••••••' : fmtTxnAmount(n));
 
   // Create a new category (server auto-picks an emoji), then assign it to the
   // merchant — used by the "+ Create" action in the category picker. `ctx` (the
@@ -176,7 +177,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
     setRecatVersion(v => v + 1);
     const n = d?.matched ?? 0;
     toast(d?.flipped
-      ? `⇄ Reversed sign for ${payee || merchant} — ${n} transaction${n === 1 ? '' : 's'}, including future ones`
+      ? `⇄ Reversed sign for ${payee || merchant}: ${n} transaction${n === 1 ? '' : 's'}, including future ones`
       : `⇄ Restored original sign for ${payee || merchant}`);
   }
   // Categorize just this merchant (scope 'one'), then offer smart rules to apply
@@ -194,7 +195,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
       const who = ctx?.payee ?? merchant;
       if (n > 0) toast(n === 1 ? `Moved 1 ${who} transaction to ${category}` : `Moved all ${n} ${who} transactions to ${category}`);
     } catch {
-      toast('Couldn’t change the category — nothing was changed');
+      toast('Couldn’t change the category. Nothing was changed');
     }
   }
   async function saveTarget(category: string, limit: number, period: 'monthly' | 'annual' = 'monthly') {
@@ -261,7 +262,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
 
   return (
     <TransactionDetailProvider privacy={privacy} onChanged={changed}>
-    <div className="page" style={{ maxWidth: 1280, margin: '0 auto', padding: '32px 24px' }}>
+    <div className="page bud-page" style={{ maxWidth: 1280, margin: '0 auto', padding: '32px 24px' }}>
       {reviewOpen && (
         <ReviewWizard cats={cats} groups={groups} money={money} moneyCents={moneyCents}
           onClose={() => { setReviewOpen(false); refetch(); }}
@@ -291,7 +292,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {showPicker && <MonthPicker months={data!.months} value={effMonth} onChange={setMonth} />}
           {(subTab === 'overview' || subTab === 'transactions') && (
-            <button className="btn-primary" onClick={() => setReviewOpen(true)} title="Categorize uncertain transactions (across all months) and confirm possible recurring costs">⚡ Quick review</button>
+            <button className="btn-primary bud-header-btn" onClick={() => setReviewOpen(true)} title="Categorize uncertain transactions (across all months) and confirm possible recurring costs">⚡ Quick review</button>
           )}
           {/* Transaction-CSV import lives in the single top-bar Import button
               (DocImport routes CSVs here); results land in the review queue below. */}
@@ -364,14 +365,14 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
 
           {/* Needs review — fast categorization */}
           {data.needsReview.length > 0 && (
-            <div style={{ background: 'var(--surface)', border: '1px solid var(--amber)', borderRadius: 12, padding: 20, marginBottom: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <h2 style={{ fontSize: 15, fontWeight: 600 }}>
+            <div className="db-card" style={{ borderColor: 'var(--amber)', marginBottom: 20 }}>
+              <div className="db-head">
+                <h2>
                   Needs review in {monthLong(data.month).split(' ')[0]} · {data.needsReview.length} transaction{data.needsReview.length === 1 ? '' : 's'} · {money(reviewTotal)}
                 </h2>
-                <button className="btn-primary" style={{ fontSize: 12, padding: '5px 12px' }} onClick={() => setReviewOpen(true)} title="Step through everything that needs review — covers all months, not just this one">⚡ Quick review (all months)</button>
+                <button className="btn-primary btn-sm" onClick={() => setReviewOpen(true)} title="Step through everything that needs review: covers all months, not just this one">⚡ Quick review (all months)</button>
               </div>
-              <p style={{ color: 'var(--muted)', fontSize: 12, margin: '4px 0 12px' }}>Pick a category — it applies to every transaction from that merchant, now and in future.</p>
+              <p style={{ color: 'var(--muted)', fontSize: 12, margin: '4px 0 12px' }}>Pick a category: it applies to every transaction from that merchant, now and in future.</p>
               {/* Column grid in index.css (.bud-review-row): five columns on desktop;
                   on a phone two lines (merchant + amount, then date · account +
                   category), so the amount and Categorize chip stay on screen. */}
@@ -380,7 +381,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
                   className="bud-review-row">
                   <span className="rv-date" style={{ color: 'var(--muted)', fontSize: 12, whiteSpace: 'nowrap' }}>{fmtTxnDate(t.date)}</span>
                   <span className="rv-merchant" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, minWidth: 0 }}>
-                    <MerchantIcon merchant={t.merchant} label={t.payee} size={22} />
+                    <MerchantIcon merchant={t.merchant} label={t.payee} size={24} />
                     <span style={{ minWidth: 0 }}>
                       <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.payee}</span>
                       {t.description && t.description.toLowerCase() !== t.payee.toLowerCase() && (
@@ -389,7 +390,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
                     </span>
                   </span>
                   <span className="rv-acct" style={{ fontSize: 11, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.account}>{t.account}</span>
-                  <span className="rv-amt" style={{ textAlign: 'right', fontSize: 13, whiteSpace: 'nowrap' }}>{moneyCents(t.amount)}</span>
+                  <span className="rv-amt" style={{ textAlign: 'right', fontSize: 13, whiteSpace: 'nowrap', color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{moneyCents(t.amount)}</span>
                   <span className="rv-cat" onClick={stop} style={{ minWidth: 0 }}>
                     <CategoryPicker chip value="" excludeOther options={cats} groups={groups} suggested={t.suggested} applyHint={`Applies to every ${t.payee} transaction`}
                       onChange={c => recategorize(t.merchant, c, { payee: t.payee, description: t.description, amount: t.amount })} onCreate={n => categorizeNew(t.merchant, n, { payee: t.payee, description: t.description, amount: t.amount })} />
@@ -416,25 +417,28 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
               panel collapses to a quiet muted line (still expandable to manage). */}
           {data.importedCount > 0 && (data.importedPending === 0 && !importedOpen ? (
             <div style={{ marginTop: 16, textAlign: 'right' }}>
-              <button onClick={toggleImported} title="All imported transactions reviewed — click to manage"
-                style={{ background: 'transparent', color: 'var(--muted)', fontSize: 12 }}>
+              <button onClick={toggleImported} title="All imported transactions reviewed: click to manage" className="link-btn bud-expander" aria-expanded={false}
+                style={{ color: 'var(--muted)' }}>
                 ▸ {data.importedCount} imported transaction{data.importedCount === 1 ? '' : 's'} · all reviewed ✓
               </button>
             </div>
           ) : (
-            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20, marginTop: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <button onClick={toggleImported} style={{ background: 'transparent', color: 'var(--text)', fontSize: 15, fontWeight: 600 }}>
-                  {importedOpen ? '▾' : '▸'} Imported transactions ({data.importedCount})
-                </button>
-                <div style={{ display: 'flex', gap: 8 }}>
+            <div className="db-card" style={{ marginTop: 20 }}>
+              <div className="db-head">
+                <h2>
+                  <button onClick={toggleImported} aria-expanded={importedOpen} className="bud-expander"
+                    style={{ background: 'transparent', color: 'var(--text)', font: 'inherit', padding: 0 }}>
+                    <span aria-hidden="true" style={{ display: 'inline-block', width: 14, fontSize: 12, color: 'var(--muted)' }}>{importedOpen ? '▾' : '▸'}</span>Imported transactions ({data.importedCount})
+                  </button>
+                </h2>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {importedOpen && importedList.some(t => !t.accepted) && (
-                    <button className="btn-primary" style={{ fontSize: 12, padding: '4px 10px' }}
+                    <button className="btn-primary btn-sm"
                       onClick={() => acceptImported()} title="Mark every pending imported transaction reviewed">✓ Accept all</button>
                   )}
-                  <button className="btn-ghost" style={{ fontSize: 12, padding: '4px 10px' }}
+                  <button className="btn-ghost btn-sm"
                     onClick={reconcile} title="Remove imported transactions that duplicate your connected bank/card data">⟲ Reconcile duplicates</button>
-                  <button className="btn-danger" style={{ fontSize: 12, padding: '4px 10px' }}
+                  <button className="btn-danger btn-sm"
                     onClick={() => { if (confirm('Remove all imported transactions?')) clearAllImported(); }}>Clear all</button>
                 </div>
               </div>
@@ -454,7 +458,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
                         <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{fmtTxnDate(t.date)}</span>
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.payee}</span>
                         <span style={{ color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.account}</span>
-                        <span style={{ textAlign: 'right' }}>{moneyCents(t.amount)}</span>
+                        <span style={{ textAlign: 'right', whiteSpace: 'nowrap', color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{moneyCents(t.amount)}</span>
                         <span onClick={stop}>
                           <CategoryPicker value={t.category ?? ''} placeholder="Categorize…" options={cats} groups={groups} compact
                             onChange={c => recatImported(t.id, c)}
@@ -462,7 +466,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
                         </span>
                         {t.accepted
                           ? <span style={{ color: 'var(--green)', textAlign: 'center', fontSize: 11 }}>✓ Accepted</span>
-                          : <button className="btn-ghost" onClick={e => { stop(e); acceptImported(t.id); }} title="Mark reviewed" style={{ fontSize: 11, padding: '3px 8px' }}>Accept</button>}
+                          : <button className="btn-ghost btn-sm" onClick={e => { stop(e); acceptImported(t.id); }} title="Mark reviewed">Accept</button>}
                         <button type="button" onClick={e => { stop(e); removeImported(t.id); }} title="Remove" aria-label={`Remove imported ${t.payee}`}
                           style={{ background: 'transparent', padding: 0, cursor: 'pointer', color: 'var(--red)', textAlign: 'center' }}>×</button>
                       </div>
@@ -478,7 +482,7 @@ export default function Budget({ onNavigate, privacy, onTogglePrivacy }: {
       )}
 
       {subTab === 'recurring' && (
-        <Recurring embedded onNavigate={onNavigate} privacy={privacy} onTogglePrivacy={onTogglePrivacy} />
+        <Recurring embedded groups={groups} onNavigate={onNavigate} privacy={privacy} onTogglePrivacy={onTogglePrivacy} />
       )}
     </div>
     </TransactionDetailProvider>

@@ -108,7 +108,7 @@ export default function CategoryManager({ groups, onChanged, toast, snapshot: ca
                       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                       style={{ flex: 1, minWidth: 0, padding: '3px 6px', fontSize: 12, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }} />
                     <select value={g.name} onChange={e => setCatGroup(canon, e.target.value)} title="Reclassify into another group" aria-label={`Group for ${c.name}`}
-                      style={{ flexShrink: 0, maxWidth: 104, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--muted)', fontSize: 11, padding: '3px 4px', cursor: 'pointer' }}>
+                      style={{ flexShrink: 0, minWidth: 130, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--muted)', fontSize: 12, padding: '3px 4px', cursor: 'pointer' }}>
                       {(groupOpts.includes(g.name) ? groupOpts : [g.name, ...groupOpts]).map(gn => <option key={gn} value={gn}>{gn}</option>)}
                     </select>
                     {!PROTECTED.has(canon) ? (
@@ -125,7 +125,7 @@ export default function CategoryManager({ groups, onChanged, toast, snapshot: ca
       <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
         <input value={newCat} onChange={e => setNewCat(e.target.value)} placeholder="New category name" aria-label="New category name"
           onKeyDown={e => { if (e.key === 'Enter') addCat(); }} style={{ flex: 1, minWidth: 0, padding: '5px 8px', fontSize: 13 }} />
-        <button className="btn-primary" style={{ fontSize: 12 }} onClick={addCat}>+ Add</button>
+        <button className="btn-primary btn-sm" onClick={addCat}>+ Add</button>
       </div>
       <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>Removing a category sends its transactions back to automatic categorization.</p>
     </div>

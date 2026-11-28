@@ -325,7 +325,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
           <div style={{ textAlign: 'center', padding: '28px 0' }}>
             <p style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Couldn’t load the review queue</p>
             <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>Check that the server is running, then try again.</p>
-            <button className="btn-primary" onClick={onClose} style={{ fontSize: 13, padding: '8px 18px' }}>Close</button>
+            <button className="btn-primary" onClick={onClose}>Close</button>
           </div>
         )}
 
@@ -338,7 +338,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
             <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>
               {total === 0 ? 'Every transaction is categorized and recurring costs are confirmed.' : summaryLine}
             </p>
-            <button className="btn-primary" onClick={onClose} style={{ fontSize: 13, padding: '8px 18px' }}>Done</button>
+            <button className="btn-primary" onClick={onClose}>Done</button>
           </div>
         )}
 
@@ -484,7 +484,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                   triggerStyle={{ padding: '9px 12px', fontSize: 13 }} zIndex={4100} />
               </div>
               <button className="btn-ghost" disabled={busy} onClick={skip} aria-keyshortcuts="S"
-                style={{ fontSize: 13, padding: '9px 14px', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 Skip{!isMobile && <KeyHint k="S" />}
               </button>
             </div>
@@ -529,7 +529,8 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                   {curSug.transactions.map((t, i) => (
                     <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, padding: '6px 0', borderTop: i ? '1px solid var(--border)' : 'none', fontSize: 12 }}>
                       <span>{fmtDay(t.date)}{t.account ? <span style={{ color: 'var(--muted)', marginLeft: 8 }}>{t.account}</span> : null}</span>
-                      <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{moneyCents(t.amount)}</span>
+                      {/* A recurring charge arrives as a positive cost; shown signed, as money out. */}
+                      <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{moneyCents(-t.amount)}</span>
                     </div>
                   ))}
                 </div>
@@ -539,11 +540,11 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
             {error && <p role="alert" style={{ fontSize: 12, color: 'var(--red)', marginBottom: 10 }}>{error}</p>}
             <div style={{ display: 'flex', gap: 10 }}>
               <button className="btn-ghost" disabled={busy} onClick={skip} aria-keyshortcuts="S"
-                title="Decide later" style={{ fontSize: 13, padding: '10px 14px', display: 'inline-flex', alignItems: 'center', gap: 6 }}>Skip{!isMobile && <KeyHint k="S" />}</button>
+                title="Decide later" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>Skip{!isMobile && <KeyHint k="S" />}</button>
               <button className="btn-ghost" disabled={busy} onClick={() => dismissRecurring(curSug)}
-                style={{ flex: 1, fontSize: 13, padding: '10px 14px' }}>Not recurring</button>
+                style={{ flex: 1 }}>Not recurring</button>
               <button className="btn-primary" disabled={busy} onClick={() => confirmRecurring(curSug)}
-                style={{ flex: 1, fontSize: 13, padding: '10px 14px' }}>Confirm recurring</button>
+                style={{ flex: 1 }}>Confirm recurring</button>
             </div>
 
             <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 14, lineHeight: 1.5 }}>
