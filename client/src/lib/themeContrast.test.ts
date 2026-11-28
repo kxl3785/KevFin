@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { MIX_COLORS } from './dashboardSummary.ts';
 
 // Contrast floors for the theme tokens in index.css, read straight from the CSS
 // so a later edit to a token can't quietly drop text below WCAG AA. All three
@@ -83,6 +84,8 @@ const FLOORS: [fg: string, bg: string, min: number][] = [
   ...['accent', 'green', 'red', 'amber', 'cf-spend', 'accent-2', 'teal', 'scn-1', 'scn-2', 'scn-3', 'scn-4'].flatMap(k => TEXT_ON(k, ['bg', 'surface'], 3)),
   // The Investments page's asset-class bars and swatches.
   ...CLASS_TOKENS.flatMap(k => TEXT_ON(k, ['bg', 'surface', 'surface-2'], 3)),
+  // The Dashboard's "Accounts & assets" mix bar (MIX_COLORS) on its card.
+  ...['chart-2'].flatMap(k => TEXT_ON(k, ['surface'], 3)),
 ];
 
 describe('theme contrast', () => {
@@ -101,6 +104,16 @@ describe('theme contrast', () => {
     const semantic = ['green', 'red', 'amber', ...(id === 'ember' ? ['accent'] : [])];
     for (const a of CLASS_TOKENS) for (const b of semantic) if (dist(a, b) < 60) near.push(`${a}~${b}`);
     expect(near).toEqual([]);
+  });
+
+  // The mix bar's slices come from the theme's palette (its accent, chart
+  // steps, muted), never a colour outside it, and read apart side by side.
+  it.each(['midnight', 'mist', 'ember'])('%s "Accounts & assets" slices are palette colours that stay apart', id => {
+    const t = theme(id);
+    const tokens = Object.values(MIX_COLORS).map(v => v.replace(/^var\(--([\w-]+)\)$/, '$1'));
+    for (const k of tokens) expect(['accent', 'muted', ...Array.from({ length: 8 }, (_, i) => `chart-${i + 1}`)]).toContain(k);
+    const dist = (a: string, b: string) => Math.hypot(...rgb(t, t[a]).map((c, i) => c - rgb(t, t[b])[i]));
+    tokens.forEach((a, i) => tokens.slice(i + 1).forEach(b => expect(dist(a, b), `${a}~${b}`).toBeGreaterThan(60)));
   });
 
   it('the button fills follow the accent and the red unless a theme deepens them', () => {

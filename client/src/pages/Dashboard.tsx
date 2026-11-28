@@ -15,8 +15,7 @@ import { useActiveInView } from '../hooks/useActiveInView.ts';
 import { sinceLabel, visitTitle } from '../lib/sinceLabel.ts';
 import { fmtMoney, fmtDate, fmtMonth } from '../lib/format.ts';
 import {
-  ACCOUNT_CATEGORY_LABELS, accountMix, composedValue, headlineChanges, payoffMonth, recordedLabel, sparkValues, syncedLabel,
-  type MixKey,
+  ACCOUNT_CATEGORY_LABELS, MIX_COLORS, accountMix, composedValue, headlineChanges, payoffMonth, recordedLabel, sparkValues, syncedLabel,
 } from '../lib/dashboardSummary.ts';
 import { institutionLogo } from '../lib/institutionLogo.ts';
 import { relTime, newestTimestamp } from '../lib/relTime.ts';
@@ -878,12 +877,6 @@ function Monogram({ org, size = 32 }: { org: string; size?: number }) {
   );
 }
 
-// Slices of the "Accounts & assets" mix bar.
-const MIX_COLORS: Record<MixKey, string> = {
-  investing: 'var(--accent)',
-  cash: 'var(--accent-2)',
-  other: 'var(--muted)',
-};
 
 // A balance that displays as $0 (closed cards, empty sweep accounts).
 function isZero(a: Account): boolean {
