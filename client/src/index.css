@@ -306,8 +306,12 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
   background: transparent;
   color: var(--muted);
   border-radius: 7px;
-  padding: 7px 14px;
+  /* 30px inside the 3px track and its border: the group is 38px, the same as
+     the report link and icon buttons beside it. */
+  min-height: 30px;
+  padding: 0 14px;
   font-weight: 500;
+  white-space: nowrap;
 }
 .nav-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .nav-btn.active { background: var(--accent-fill); color: var(--on-accent); }
@@ -380,8 +384,44 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 /* The freshness note only fits beside the actions on a wide screen; below that it
    wrapped the bar onto a second row. The sync button's tooltip carries it there. */
 @media (max-width: 1199px) { .topnav-status { display: none; } }
-/* On a phone the logo alone stands in for the wordmark. */
-@media (max-width: 680px) { .wordmark-text { display: none; } }
+.topnav-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* The quarterly report link: the same 38px as the icon buttons beside it. */
+.report-link {
+  position: relative; display: inline-flex; align-items: center; gap: 7px;
+  height: 38px; padding: 0 13px; box-sizing: border-box; border-radius: 8px;
+  border: 1px solid var(--accent); background: transparent; color: var(--accent);
+  font-size: 13px; font-weight: 500; white-space: nowrap; text-decoration: none;
+}
+.report-link.ready { background: var(--accent-dim); }
+.report-link svg { flex: none; }
+.report-link-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+/* Phone: one compact header of two rows instead of five wrapped ones. The logo
+   and the icon buttons share the first row (the report link shrinks to its
+   icon); the four section tabs are the second, one row that scrolls sideways
+   if it must (like the Forecast's jump row), each tab 40px tall to tap. */
+@media (max-width: 680px) {
+  .wordmark-text { display: none; }
+  .topnav { gap: 10px; margin-bottom: 20px; }
+  .topnav-left { display: contents; }
+  .topnav-actions { flex-wrap: nowrap; gap: 6px; margin-left: auto; }
+  .nav-group {
+    order: 3; flex: 1 1 100%; min-width: 0;
+    flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .nav-group::-webkit-scrollbar { display: none; }
+  .nav-btn { flex: 1 0 auto; justify-content: center; min-height: 40px; padding: 0 8px; }
+  /* The labels carry the tabs here; with the glyphs all four fit only at 440px+. */
+  .nav-btn svg { display: none; }
+  .report-link { width: 38px; padding: 0; justify-content: center; }
+  .report-link-text { display: none; }
+  .report-link-dot { position: absolute; top: 5px; right: 5px; }
+}
+/* The narrowest phones (320px): the six icon buttons fit beside the logo with a
+   tighter gap, and the four tabs fit at 13px with less padding. */
+@media (max-width: 359px) {
+  .topnav-actions { gap: 3px; }
+  .nav-btn { padding: 0 4px; font-size: 13px; }
+}
 
 /* --- Dashboard ------------------------------------------------------------
    Everything is drawn from the theme tokens, so Midnight, Mist and Ember all
@@ -600,8 +640,6 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
      which otherwise forces the whole page wider than the screen). */
   .stack-mobile { grid-template-columns: 1fr !important; }
   .stack-mobile > * { min-width: 0; }
-  .nav-group { flex-wrap: wrap; }
-  .nav-btn { padding: 7px 11px; }
   /* A horizontal scroll-row (e.g. range/segmented buttons) should swipe rather
      than overflow the page: capped at the container width, contents kept on one
      line, scrollbar hidden. */
