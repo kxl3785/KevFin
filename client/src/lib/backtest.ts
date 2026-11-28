@@ -29,11 +29,13 @@ function worseThan(a: SimHistoricalStart, b: SimHistoricalStart): boolean {
   return a.endInvReal < b.endInvReal;
 }
 
-// Median by the same rule as the forecast bands (lower middle for an even count).
+// The true median: the middle value, or the mean of the two middle values for an
+// even count (48 starting years is even, and the lower middle under-read it).
 export function medianOf(values: number[]): number {
   const v = values.filter(Number.isFinite).sort((x, y) => x - y);
   if (!v.length) return 0;
-  return v[Math.floor((v.length - 1) / 2)];
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
 }
 
 export function summarizeBacktest(starts: SimHistoricalStart[]): BacktestSummary {
