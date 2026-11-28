@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps } from '../lib/modalStack.ts';
 import type { View } from './TopNav.tsx';
 import { useApi } from '../hooks/useApi.ts';
 import { MONTE_CARLO_RUNS } from '../lib/forecastConfig.ts';
@@ -256,18 +257,11 @@ function QuestionIcon() {
 export default function PageFaq({ view }: { view: View }) {
   const [open, setOpen] = useState(false);
   // Focus into the dialog, Tab kept inside it, page behind held still, focus back on close.
-  const dialogRef = useModalDialog(open);
+  // Esc closes it.
+  const dialogRef = useModalDialog(open, () => setOpen(false));
   // Fetched once and cached by useApi's URL key; shared across every page's button.
   const { data: meta } = useApi<AssumptionsMeta>('/api/meta/assumptions');
   const content = buildFaq(meta)[view];
-
-  // Close on Escape while the modal is open.
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setOpen(false); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
 
   if (!content) return null;
 
@@ -284,7 +278,7 @@ export default function PageFaq({ view }: { view: View }) {
 
       {open && (
         <div
-          onClick={() => setOpen(false)}
+          {...backdropProps(() => setOpen(false))}
           style={{
             position: 'fixed', inset: 0, zIndex: 3000,
             background: 'var(--scrim)', display: 'flex',

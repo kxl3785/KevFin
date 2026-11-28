@@ -1,6 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { usePersistentState } from '../hooks/usePersistentState.ts';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps } from '../lib/modalStack.ts';
+import DialogCloseButton from './DialogCloseButton.tsx';
 import {
   QUESTIONS, scoreToProfile, ASSET_CLASS_META, MIN_SCORE, MAX_SCORE,
   type ProfileId, type RiskProfile,
@@ -44,14 +47,10 @@ export default function RiskQuestionnaire({ initialProfile, onClose, onApply, on
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelAdvance = () => { if (advanceTimer.current) { clearTimeout(advanceTimer.current); advanceTimer.current = null; } };
   useEffect(() => cancelAdvance, []);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  // Esc closes; focus moves into the dialog so keyboard users start inside it.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  useEffect(() => { dialogRef.current?.focus(); }, []);
+  // Esc closes; focus moves into the dialog so keyboard users start inside it, Tab
+  // stays inside, the page behind holds still, and focus goes back on close.
+  const close = () => { cancelAdvance(); onClose(); };
+  const dialogRef = useModalDialog(true, close);
   const goTo = (next: number) => { cancelAdvance(); setStep(next); };
 
   function choose(points: number) {
@@ -67,7 +66,7 @@ export default function RiskQuestionnaire({ initialProfile, onClose, onApply, on
   const progress = onResult ? 100 : (step / total) * 100;
 
   return createPortal(
-    <div onClick={onClose}
+    <div {...backdropProps(close)}
       style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 4300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="risk-q-title" tabIndex={-1} onClick={e => e.stopPropagation()}
         style={{ outline: 'none', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, width: 'min(520px, 95vw)', maxHeight: '90vh', overflowY: 'auto', boxShadow: 'var(--shadow-modal)', padding: 24 }}>
@@ -75,8 +74,11 @@ export default function RiskQuestionnaire({ initialProfile, onClose, onApply, on
         {/* Header + progress */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12 }}>
           <h3 id="risk-q-title" style={{ fontSize: 16, fontWeight: 700 }}>Risk tolerance</h3>
-          <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-            {onResult ? 'Your result' : `Question ${step + 1} of ${total}`}
+          <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+              {onResult ? 'Your result' : `Question ${step + 1} of ${total}`}
+            </span>
+            <DialogCloseButton onClick={close} style={{ alignSelf: 'center', marginTop: -8 }} />
           </span>
         </div>
         <div style={{ height: 6, background: 'var(--bg)', borderRadius: 3, overflow: 'hidden', marginBottom: 22 }}>

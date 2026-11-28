@@ -1,4 +1,4 @@
-import { useEffect, type KeyboardEvent } from 'react';
+import type { KeyboardEvent } from 'react';
 import { fmtDate } from './format.ts';
 
 // Small UI helpers shared by the Budget page and its popups.
@@ -25,15 +25,4 @@ export function rowProps(onActivate: () => void, opts: { role?: 'button' | 'chec
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onActivate(); }
     },
   };
-}
-
-// Run `onEscape` when Esc is pressed, unless something already claimed the key
-// (an open category picker, an inline editor) by calling preventDefault().
-export function useEscapeKey(onEscape: () => void, active = true) {
-  useEffect(() => {
-    if (!active) return;
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onEscape(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onEscape, active]);
 }

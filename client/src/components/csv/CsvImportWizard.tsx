@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState.ts';
 import { useIsMobile } from '../../hooks/useIsMobile.ts';
 import { fmtDate, fmtMoney } from '../../lib/format.ts';
+import { UNSAVED_ATTR } from '../../lib/modalStack.ts';
 import {
   CSV_FIELDS, CSV_FIELD_LABEL, assignColumn, fieldOfColumn, missingFields, savedMappingFor, rememberMapping,
   parseAmountCell, parseDateCell, SAVED_MAPPINGS_KEY, type CsvField, type CsvMapping, type ImportPreview, type ImportCommitResult,
@@ -191,7 +192,9 @@ export default function CsvImportWizard({ onClose }: { onClose?: () => void }) {
   const sectionTitle: React.CSSProperties = { fontSize: 13, fontWeight: 600, margin: '14px 0 6px' };
 
   return (
-    <div>
+    // A loaded file with its column matching isn't saved until Import: the dialog
+    // around this (Setup, Import) keeps it from a stray backdrop click.
+    <div {...{ [UNSAVED_ATTR]: file ? '' : undefined }}>
       {fileInput}
       <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '0 0 10px' }}>
         Bring in transactions from a bank or another app. You match the columns and check every row first; nothing is saved until you press Import.

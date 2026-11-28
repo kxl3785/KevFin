@@ -5,7 +5,10 @@ import TopNav, { type View } from '../components/TopNav.tsx';
 import MerchantIcon from '../components/MerchantIcon.tsx';
 import { parseNumOrNull } from '../lib/parseNum.ts';
 import { fmtMoney } from '../lib/format.ts';
-import { fmtTxnDate, rowProps, useEscapeKey } from '../lib/budgetUi.ts';
+import { fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps } from '../lib/modalStack.ts';
+import DialogCloseButton from '../components/DialogCloseButton.tsx';
 import { nextChargeDate, lastChargeRise } from '../lib/recurringSchedule.ts';
 
 interface RecurringItem {
@@ -415,12 +418,13 @@ function EntryDetail({ entry: e, money, onClose, children }: {
   const sub = e.occurrences
     ? `${e.category} · ${e.occurrences} ${e.occurrences === 1 ? 'month' : 'months'} · ${rate}`
     : `${e.category} · added manually · ${rate}`;
-  useEscapeKey(onClose);
+  // Focus kept inside, page behind held still, Esc closes, focus back on the row.
+  const dialogRef = useModalDialog(true, onClose);
   return createPortal(
-    <div onClick={onClose}
+    <div {...backdropProps(onClose)}
       style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 5000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div onClick={ev => ev.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Recurring: ${e.payee}`}
-        ref={el => { if (el && !el.contains(document.activeElement)) el.focus(); }} tabIndex={-1}
+        ref={dialogRef} tabIndex={-1}
         style={{ outline: 'none', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, width: 480, maxWidth: '100%', maxHeight: '85vh', overflowY: 'auto', boxShadow: 'var(--shadow-modal)' }}>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '18px 20px', borderBottom: '1px solid var(--border)' }}>
@@ -436,6 +440,7 @@ function EntryDetail({ entry: e, money, onClose, children }: {
               border: `1px solid ${sugg.confidence === 'medium' ? 'var(--amber)' : 'var(--border)'}`,
             }}>{sugg.confidence === 'medium' ? 'likely' : 'maybe'}</span>
           )}
+          <DialogCloseButton onClick={onClose} style={{ marginTop: 0, marginRight: -8 }} />
         </div>
 
         {/* Why it's a suggestion (suggestions only) */}
