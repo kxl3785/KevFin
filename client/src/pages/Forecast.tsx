@@ -3,6 +3,7 @@ import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Respon
 import { useApi } from '../hooks/useApi.ts';
 import { usePersistentState, writePersistent } from '../hooks/usePersistentState.ts';
 import TopNav, { type View } from '../components/TopNav.tsx';
+import { ssMonthlyPia, ssEstimateWageBase } from '../lib/taxTables.ts';
 import { MONTE_CARLO_RUNS, DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, MARKET_PRESET_DATA, MAX_VOLATILITY, padEarners, type Assumptions, type Earner } from '../lib/forecastConfig.ts';
 import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, medianGrowth, presetAverageReturn, GLIDE_EQUITY_START, GLIDE_EQUITY_END, DEFAULT_REPEAT_EVERY_YEARS, repeatEveryYears, rmdStartAge, birthYearFor, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
 import { startingPools, grossFromTakeHome, looksLikeTakeHome, type TakeHomeTax } from '../lib/forecastInputs.ts';
@@ -258,13 +259,13 @@ function ssFactor(age: number): number {
   }
   return 1 + (age - FRA) * 0.08;
 }
-// PIA from current gross income (proxy for the 35-yr indexed average), via the
-// 2025 wage base and bend points; scaled to the claim age. Returns today's $/yr.
+// PIA from current gross income (proxy for the 35-yr indexed average), via this
+// year's wage base and bend points (lib/taxTables.ts); scaled to the claim age.
+// Returns today's $/yr.
 function ssAnnualBenefit(income: number, claimAge: number): number {
-  const WAGE_BASE = 176100, B1 = 1226, B2 = 7391;
-  const aime = Math.min(Math.max(0, income), WAGE_BASE) / 12;
-  const pia = 0.9 * Math.min(aime, B1) + 0.32 * Math.max(0, Math.min(aime, B2) - B1) + 0.15 * Math.max(0, aime - B2);
-  return Math.round(pia * ssFactor(claimAge) * 12 / 100) * 100;
+  const year = new Date().getFullYear();
+  const aime = Math.min(Math.max(0, income), ssEstimateWageBase(year)) / 12;
+  return Math.round(ssMonthlyPia(aime, year) * ssFactor(claimAge) * 12 / 100) * 100;
 }
 // Claim age that maximizes lifetime benefit given the plan-to (longevity) age,
 // plus the contiguous range within 2% of that maximum.
