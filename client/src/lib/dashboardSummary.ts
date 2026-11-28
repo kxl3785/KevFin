@@ -84,13 +84,25 @@ export function sparkValues(history: Snapshot[], c: Composition, days = 90): num
   return asc.filter(s => s.date.slice(0, 10) >= from).map(s => composedValue(s, c));
 }
 
+/**
+ * The one name for each account category, in sentence case: the Accounts list's
+ * group headings and the "Accounts & assets" card's mix legend both use these,
+ * so the same money never goes by two names.
+ */
+export const ACCOUNT_CATEGORY_LABELS: Record<Account['category'], string> = {
+  brokerage: 'Brokerage',
+  banking: 'Cash & banking',
+  credit: 'Credit cards',
+  other: 'Other',
+};
+
 export type MixKey = 'investing' | 'cash' | 'other';
 export interface MixSlice { key: MixKey; label: string; value: number; share: number }
 
 const MIX: { key: MixKey; label: string; categories: string[] }[] = [
-  { key: 'investing', label: 'Investing', categories: ['brokerage'] },
-  { key: 'cash', label: 'Cash', categories: ['banking'] },
-  { key: 'other', label: 'Other', categories: ['other'] },
+  { key: 'investing', label: ACCOUNT_CATEGORY_LABELS.brokerage, categories: ['brokerage'] },
+  { key: 'cash', label: ACCOUNT_CATEGORY_LABELS.banking, categories: ['banking'] },
+  { key: 'other', label: ACCOUNT_CATEGORY_LABELS.other, categories: ['other'] },
 ];
 
 /**

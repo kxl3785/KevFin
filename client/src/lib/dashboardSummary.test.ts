@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Account, ManualAsset, Snapshot } from '@shared/apiTypes';
 import {
-  accountMix, headlineChanges, isoDaysBefore, payoffMonth, snapshotOnOrBefore, sparkValues, ascending,
+  ACCOUNT_CATEGORY_LABELS, accountMix, headlineChanges, isoDaysBefore, payoffMonth, snapshotOnOrBefore, sparkValues, ascending,
 } from './dashboardSummary.ts';
 
 const both = { accounts: true, realEstate: true };
@@ -104,6 +104,14 @@ describe('accountMix', () => {
 
   it('is empty with nothing positive', () => {
     expect(accountMix([acct('credit', -5)], [])).toEqual([]);
+  });
+
+  it('names each slice as the Accounts list names its category', () => {
+    const mix = accountMix([acct('brokerage', 1), acct('banking', 1)], [asset('other', 1)]);
+    expect(mix.map(m => m.label)).toEqual([
+      ACCOUNT_CATEGORY_LABELS.brokerage, ACCOUNT_CATEGORY_LABELS.banking, ACCOUNT_CATEGORY_LABELS.other,
+    ]);
+    expect(mix.map(m => m.label)).toEqual(['Brokerage', 'Cash & banking', 'Other']);
   });
 });
 

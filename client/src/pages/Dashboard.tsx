@@ -14,7 +14,7 @@ import { RANGES, rangeCutoff, type RangeKey } from '../lib/dateRange.ts';
 import { sinceLabel, visitTitle } from '../lib/sinceLabel.ts';
 import { fmtMoney, fmtMoneyCompact, fmtDate, fmtMonth } from '../lib/format.ts';
 import {
-  accountMix, composedValue, headlineChanges, payoffMonth, sparkValues, type MixKey,
+  ACCOUNT_CATEGORY_LABELS, accountMix, composedValue, headlineChanges, payoffMonth, sparkValues, type MixKey,
 } from '../lib/dashboardSummary.ts';
 import { institutionLogo } from '../lib/institutionLogo.ts';
 import { relTime, newestTimestamp } from '../lib/relTime.ts';
@@ -50,12 +50,8 @@ let visitAt: string | null = null;
 
 type Category = AccountCategory;
 
-const CATEGORY_LABELS: Record<Category, string> = {
-  banking: 'Cash & Banking',
-  brokerage: 'Brokerage',
-  credit: 'Credit Cards',
-  other: 'Other Accounts',
-};
+// Shared with the "Accounts & assets" card's mix legend (lib/dashboardSummary.ts).
+const CATEGORY_LABELS = ACCOUNT_CATEGORY_LABELS;
 const CATEGORY_ORDER: Category[] = ['brokerage', 'banking', 'credit', 'other'];
 
 // Small text-link actions (edit / hide / close …) use the shared .link-btn
@@ -219,7 +215,6 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
 
   const preview = estimateMortgageBalance(parseNum(principal), parseNum(rate), start, Math.round(parseNum(term)) || 30);
 
-  const fieldLabel = { fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase' as const, letterSpacing: 0.3 };
   const fieldInput = { padding: '5px 8px', fontSize: 13 };
 
   // Card figures. LTV and the equity bar need a value; payoff needs loan terms.
@@ -361,19 +356,19 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span style={fieldLabel}>Original loan</span>
+              <span className="section-label">Original loan</span>
               <input className="money-input" value={principal} onChange={e => setPrincipal(e.target.value)} placeholder="500000" style={fieldInput} autoFocus />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span style={fieldLabel}>Interest rate %</span>
+              <span className="section-label">Interest rate %</span>
               <input value={rate} onChange={e => setRate(e.target.value)} placeholder="6.5" style={fieldInput} />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span style={fieldLabel}>Start date</span>
+              <span className="section-label">Start date</span>
               <input type="date" value={start} onChange={e => setStart(e.target.value)} style={fieldInput} />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span style={fieldLabel}>Term (years)</span>
+              <span className="section-label">Term (years)</span>
               <input value={term} onChange={e => setTerm(e.target.value)} placeholder="30" style={fieldInput} />
             </label>
           </div>
@@ -430,7 +425,7 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
         // and every total is the sum of the lines above it.
         <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={statementEyebrow}>{incomeYearly > 0 ? 'Cash in and out' : 'You pay'} · per year</span>
+            <span className="section-label">{incomeYearly > 0 ? 'Cash in and out' : 'You pay'} · per year</span>
             <button className="link-btn" onClick={() => setCostsOpen(false)} aria-expanded>Done</button>
           </span>
           {incomeYearly > 0 && <RentSplit income={incomeYearly} costs={costsYearly} principal={principalYearly} />}
@@ -462,7 +457,7 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
                   ? 'What actually lands in (or leaves) your account after the full mortgage payment'
                   : 'Rent less property tax, insurance and HOA. Add loan terms to include the mortgage payment'}
                 value={cashFlowYearly} />
-              <span style={{ ...statementEyebrow, marginTop: 6 }}>You keep</span>
+              <span className="section-label" style={{ marginTop: 6 }}>You keep</span>
               {paysPrincipal && (
                 <StatementRow label="Equity from principal" dot={EQUITY_COLOR}
                   title="The same principal as above, now counted as equity you own. It cancels the payment, so it never changes your wealth"
@@ -640,7 +635,7 @@ function ValueHistory({ propertyId, address, onChanged, onClose }: {
   return (
     <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-        <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.3, color: 'var(--muted)' }}>Value history</span>
+        <span className="section-label">Value history</span>
         <button className="link-btn" onClick={onClose}>Close</button>
       </div>
 
@@ -680,7 +675,7 @@ function ValueHistory({ propertyId, address, onChanged, onClose }: {
 
       {points.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 10 }}>
-          <span style={{ fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+          <span className="section-label">
             {points.length} saved point{points.length > 1 ? 's' : ''}
           </span>
           {points.map(pt => (
@@ -732,7 +727,6 @@ function fmt(n: number | null) {
 // Principal and the equity it becomes share one colour everywhere in a property
 // card (statement lines and the rent bar), so the two read as the same money.
 const EQUITY_COLOR = 'var(--accent)';
-const statementEyebrow: React.CSSProperties = { fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.3 };
 
 // One read-only line of the carrying-costs statement. `total` rows sit under a
 // rule and are bold, like the subtotals on a bank statement; the `grand` total
@@ -851,12 +845,8 @@ function Sparkline({ values, blurred }: { values: number[]; blurred: boolean }) 
   );
 }
 
-const CAT_OPTIONS: { value: Category; label: string }[] = [
-  { value: 'brokerage', label: 'Brokerage' },
-  { value: 'banking', label: 'Cash & Banking' },
-  { value: 'credit', label: 'Credit Cards' },
-  { value: 'other', label: 'Other' },
-];
+const CAT_OPTIONS: { value: Category; label: string }[] =
+  (['brokerage', 'banking', 'credit', 'other'] as const).map(value => ({ value, label: CATEGORY_LABELS[value] }));
 
 // "Fidelity" → "Fi", "Bilt Rewards" → "BR".
 function monogram(org: string): string {
@@ -1021,7 +1011,6 @@ function AccountGroups({ accounts, byInstitution, editMode, onRecategorize, onRe
   const zeros = visible.filter(isZero);
   const listed = editMode || showZero ? visible : visible.filter(a => !isZero(a));
   const subtotalOf = (cat: Category) => visible.filter(a => a.category === cat).reduce((s, a) => s + a.balance, 0);
-  const positiveTotal = CATEGORY_ORDER.reduce((s, cat) => s + Math.max(0, subtotalOf(cat)), 0);
 
   return (
     <div style={{ marginTop: 4 }}>
@@ -1030,7 +1019,6 @@ function AccountGroups({ accounts, byInstitution, editMode, onRecategorize, onRe
         // Empty sections are only drop targets, so they appear only while editing.
         if (!editMode && rows.length === 0) return null;
         const subtotal = subtotalOf(cat);
-        const share = subtotal > 0 && positiveTotal > 0 ? Math.round((subtotal / positiveTotal) * 100) : null;
         const orgs = byInstitution ? [...new Set(rows.map(r => r.org_name))].sort() : [null];
         const isOver = overCat === cat;
         const isCollapsed = collapsed.has(cat);
@@ -1054,17 +1042,16 @@ function AccountGroups({ accounts, byInstitution, editMode, onRecategorize, onRe
             }}
           >
             <button className="acct-group-head" onClick={() => toggleCollapse(cat)} aria-expanded={!isCollapsed}>
-              <span className="acct-group-name">
+              <span className="acct-group-name section-label">
                 <span style={{ display: 'inline-block', width: 12, opacity: 0.7 }} aria-hidden>{isCollapsed ? '▸' : '▾'}</span>
                 {CATEGORY_LABELS[cat]}
                 {isCollapsed && rows.length > 0 && (
                   <span style={{ opacity: 0.6, fontWeight: 400, marginLeft: 6 }}>({rows.length})</span>
                 )}
               </span>
-              <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
-                {share != null && <span className="db-sub">{share}%</span>}
-                <span style={{ fontSize: 13, fontWeight: 600, color: subtotal < 0 ? 'var(--red)' : 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{fmt(subtotal)}</span>
-              </span>
+              {/* No share of the total here: the "Accounts & assets" card's mix
+                  (which counts manual assets too) is the one place for that. */}
+              <span style={{ fontSize: 13, fontWeight: 600, color: subtotal < 0 ? 'var(--red)' : 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{fmt(subtotal)}</span>
             </button>
             {isCollapsed ? null : rows.length === 0 ? (
               <p style={{ fontSize: 12, color: 'var(--muted)', padding: '6px 4px' }}>
@@ -1885,7 +1872,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
                 },
               ].filter(g => g.rows.length > 0).map((g, gi) => (
                 <div key={g.provider} style={{ marginTop: gi > 0 ? 12 : 0 }}>
-                  <p style={{ fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 2 }}>
+                  <p className="section-label" style={{ marginBottom: 2 }}>
                     {g.provider}
                   </p>
                   {g.rows.map(r => (
