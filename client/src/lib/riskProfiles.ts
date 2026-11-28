@@ -12,15 +12,30 @@ export type AssetClassKey =
   | 'Domestic Stock' | 'Foreign Stock' | 'Bonds' | 'Short Term' | 'Commodities' | 'Crypto';
 
 // Canonical display labels + colors for the comparison chart. Order here is the
-// order rows render in.
+// order rows render in. Colours are the theme's asset-class tokens (--cls-1 …
+// --cls-6 in index.css), so they follow Midnight, Mist and Ember.
 export const ASSET_CLASS_META: { key: AssetClassKey; label: string; color: string }[] = [
-  { key: 'Domestic Stock', label: 'U.S. Stocks', color: '#6c8fff' },
-  { key: 'Foreign Stock', label: 'Intl. Stocks', color: '#4ade80' },
-  { key: 'Bonds', label: 'Bonds', color: '#f472b6' },
-  { key: 'Short Term', label: 'Cash & Short-Term', color: '#38bdf8' },
-  { key: 'Commodities', label: 'Commodities', color: '#fbbf24' },
-  { key: 'Crypto', label: 'Crypto', color: '#a78bfa' },
+  { key: 'Domestic Stock', label: 'U.S. stocks', color: 'var(--cls-1)' },
+  { key: 'Foreign Stock', label: 'Intl. stocks', color: 'var(--cls-2)' },
+  { key: 'Bonds', label: 'Bonds', color: 'var(--cls-3)' },
+  { key: 'Short Term', label: 'Cash & short-term', color: 'var(--cls-4)' },
+  { key: 'Commodities', label: 'Commodities', color: 'var(--cls-5)' },
+  { key: 'Crypto', label: 'Crypto', color: 'var(--cls-6)' },
 ];
+
+// The kinds the allocation service emits outside the targeted six (real
+// estate, a private fund, an option…), in the same sentence case.
+const OTHER_CLASS_LABELS: Record<string, string> = {
+  'Real Estate': 'Real estate', 'Private Equity': 'Private equity', Alternatives: 'Alternatives',
+  Options: 'Options', Uncategorized: 'Uncategorized',
+};
+
+// The one display name for an asset class, wherever the page shows one (the
+// allocation bars, the worksheet, Positions' Class column, the classify
+// dialog). The stored keys ("Domestic Stock", "Short Term") never change.
+export function assetClassLabel(key: string): string {
+  return ASSET_CLASS_META.find(m => m.key === key)?.label ?? OTHER_CLASS_LABELS[key] ?? key;
+}
 
 export type ProfileId = 'conservative' | 'moderately-conservative' | 'moderate' | 'growth' | 'aggressive';
 
@@ -41,14 +56,14 @@ export const RISK_PROFILES: Record<ProfileId, RiskProfile> = {
   },
   'moderately-conservative': {
     id: 'moderately-conservative',
-    name: 'Moderately Conservative',
+    name: 'Moderately conservative',
     blurb: 'Income with a little growth. Still bond-tilted, but more equity than a pure preservation mix.',
     model: { 'Domestic Stock': 28, 'Foreign Stock': 17, 'Bonds': 42, 'Short Term': 10, 'Commodities': 3, 'Crypto': 0 },
   },
   moderate: {
     id: 'moderate',
     name: 'Moderate',
-    blurb: 'A balanced 60/40-style mix — growth and stability roughly in step.',
+    blurb: 'A balanced 60/40-style mix, with growth and stability roughly in step.',
     model: { 'Domestic Stock': 38, 'Foreign Stock': 22, 'Bonds': 30, 'Short Term': 6, 'Commodities': 4, 'Crypto': 0 },
   },
   growth: {
@@ -85,7 +100,7 @@ export const QUESTIONS: Question[] = [
     id: 'goal',
     prompt: 'What is your primary goal for this portfolio?',
     options: [
-      { label: 'Preserve capital — avoid losses', points: 1 },
+      { label: 'Preserve capital and avoid losses', points: 1 },
       { label: 'Generate income with some growth', points: 2 },
       { label: 'Balanced growth and stability', points: 3 },
       { label: 'Maximize long-term growth', points: 4 },
@@ -94,7 +109,7 @@ export const QUESTIONS: Question[] = [
   {
     id: 'reaction',
     prompt: 'Your portfolio drops 20% in a year. What do you do?',
-    help: 'There are no wrong answers — this gauges how you behave under stress.',
+    help: 'There are no wrong answers: this gauges how you behave under stress.',
     options: [
       { label: 'Sell everything to stop further losses', points: 1 },
       { label: 'Sell some and move to safer assets', points: 2 },
@@ -106,10 +121,10 @@ export const QUESTIONS: Question[] = [
     id: 'experience',
     prompt: 'How would you describe your investing experience?',
     options: [
-      { label: 'None — this is new to me', points: 1 },
-      { label: 'Limited — mostly cash and CDs', points: 2 },
-      { label: 'Good — I own stocks and funds', points: 3 },
-      { label: 'Extensive — I actively manage a diversified portfolio', points: 4 },
+      { label: 'None: this is new to me', points: 1 },
+      { label: 'Limited: mostly cash and CDs', points: 2 },
+      { label: 'Good: I own stocks and funds', points: 3 },
+      { label: 'Extensive: I actively manage a diversified portfolio', points: 4 },
     ],
   },
   {
@@ -139,8 +154,8 @@ export const QUESTIONS: Question[] = [
     help: 'A proxy for how long your money can stay invested.',
     options: [
       { label: '65 or older', points: 1 },
-      { label: '50 – 64', points: 2 },
-      { label: '35 – 49', points: 3 },
+      { label: '50 to 64', points: 2 },
+      { label: '35 to 49', points: 3 },
       { label: 'Under 35', points: 4 },
     ],
   },

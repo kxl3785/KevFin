@@ -5,7 +5,8 @@
 // Positions table's sort, and the saved card layout. Dependency-free so the
 // rules are unit-tested (investments.test.ts); the components only format.
 
-import type { RebalanceResult, RebalanceRow } from './rebalance.ts';
+import { roundToSum, type RebalanceResult, type RebalanceRow } from './rebalance.ts';
+import { assetClassLabel } from './riskProfiles.ts';
 
 // ---- Invested money vs other assets ---------------------------------------
 
@@ -82,19 +83,27 @@ export function unrealizedGain(rows: Pick<PositionLike, 'value' | 'costBasis' | 
 
 // ---- Allocation against targets --------------------------------------------
 
-// The pill beside each bar: "+15 pts" / "−7 pts" when outside the band, "in
-// band" otherwise. Whole points normally; a row just past the band edge would
-// round to the edge ("5 pts" on a ±5 band, yet flagged outside), so it gets one
-// decimal ("+5.2 pts"), and a drift too small even for that reads "just over".
+// How far a kind sits outside the band, as text: one decimal ("5.5"), the
+// page's drift format; two when one decimal would land on the band's edge
+// ("5.04" on ±5, which would otherwise read as inside); null when even two
+// would (5.001), for the caller's "just over". Without a band, one decimal.
+export function outsidePts(driftPts: number, band?: number): string | null {
+  const abs = Math.abs(Number.isFinite(driftPts) ? driftPts : 0);
+  const one = abs.toFixed(1);
+  if (band == null || Number(one) > band) return one;
+  const two = abs.toFixed(2);
+  return Number(two) > band ? two : null;
+}
+
+// The pill beside each bar: "+15.0 pts" / "−7.2 pts" when outside the band,
+// "in band" otherwise; a drift too small to show past the edge reads "just
+// over ±5".
 export function driftPill(r: Pick<RebalanceRow, 'driftPts' | 'inBand'>, band: number): { text: string; out: boolean } {
   if (r.inBand) return { text: 'in band', out: false };
   const d = Number.isFinite(r.driftPts) ? r.driftPts : 0;
-  const sign = d > 0 ? '+' : '−';
-  const whole = Math.round(Math.abs(d));
-  const one = Number(Math.abs(d).toFixed(1));
-  const n = whole > band ? whole : one > band ? one : null;
+  const n = outsidePts(d, band);
   if (n == null) return { text: `just over ±${band}`, out: true };
-  return { text: `${sign}${n} ${n === 1 ? 'pt' : 'pts'}`, out: true };
+  return { text: `${d > 0 ? '+' : '−'}${n} pts`, out: true };
 }
 
 export interface OffTarget {
@@ -113,11 +122,16 @@ export function offTarget(result: RebalanceResult | null): OffTarget | null {
   return { out: outRows.length, total: result.rows.length, worst: worst ? { key: worst.key, driftPts: worst.driftPts } : null };
 }
 
-// "15 pts over" / "7 pts under" for the worst kind on the headline tile.
-export function driftWords(driftPts: number): string {
-  const n = Math.round(Math.abs(driftPts));
-  const pts = `${n} ${n === 1 ? 'pt' : 'pts'}`;
-  return n === 0 ? 'just off target' : `${pts} ${driftPts > 0 ? 'over' : 'under'}`;
+// "15.2 pts over" / "5.5 pts under" for the worst kind on the headline tile,
+// the same figure as its pill. With the band given, a kind outside it never
+// rounds onto the edge: 5.5 on ±5 is "5.5 pts under", not "5 pts" (which read
+// as in band), 5.04 is "5.04 pts", and 5.001 is "just over ±5 pts".
+export function driftWords(driftPts: number, band?: number): string {
+  const d = Number.isFinite(driftPts) ? driftPts : 0;
+  const dir = d > 0 ? 'over' : 'under';
+  const n = outsidePts(d, band);
+  if (n == null) return `just over ±${band} pts ${dir}`;
+  return Number(n) === 0 ? 'just off target' : `${n} pts ${dir}`;
 }
 
 // Round an "about" amount so the sentence doesn't pretend to the dollar:
@@ -214,6 +228,25 @@ export function topConcentration(
   };
 }
 
+// ---- Shares of a whole, as text ----------------------------------------------
+
+// Shares of one whole (fractions, 0..1) as text that adds up as it should:
+// whole percents by the largest-remainder method ("60%", "40%"); when any share
+// is under 1%, every share takes one decimal instead, so a 99.9% / 0.1% split
+// reads that way and never "100%" beside "0.1%". A share too small even for
+// that reads "<0.1%" (or "<1%"). Used by Bond quality's "Held in" and grades
+// and Fund fees' list, whose shares are each of their own total.
+export function sharesText(shares: number[]): string[] {
+  const pos = shares.map(s => (Number.isFinite(s) && s > 0 ? s : 0));
+  const fine = pos.some(s => s > 0 && s < 0.01);
+  const scale = fine ? 10 : 1;
+  const raw = pos.map(s => s * 100 * scale);
+  const rounded = roundToSum(raw, Math.round(raw.reduce((t, v) => t + v, 0)));
+  return rounded.map((v, i) => (pos[i] > 0 && v === 0
+    ? (fine ? '<0.1%' : '<1%')
+    : `${(v / scale).toFixed(fine ? 1 : 0)}%`));
+}
+
 // ---- Positions table sort -----------------------------------------------------
 
 export type PositionSortKey = 'name' | 'class' | 'value' | 'cost' | 'gain' | 'fee' | 'feeCost';
@@ -229,7 +262,8 @@ export function sortValue(
 ): number | string | null {
   switch (key) {
     case 'name': return (h.symbol || h.name).toLowerCase();
-    case 'class': return h.assetClass.toLowerCase();
+    // By the name on screen ("U.S. stocks"), not the stored key.
+    case 'class': return assetClassLabel(h.assetClass).toLowerCase();
     case 'value': return h.value;
     case 'cost': return h.costBasis;
     case 'gain': return h.costBasis != null ? h.costBasisCoveredValue - h.costBasis : null;
@@ -261,6 +295,19 @@ export function sortPositions<T extends Pick<PositionLike, 'symbol' | 'name' | '
 export const defaultSortDir = (key: PositionSortKey): 'asc' | 'desc' => (key === 'name' || key === 'class' ? 'asc' : 'desc');
 
 // ---- Saved card layout ----------------------------------------------------------
+
+// Which half-width card sits beside which, row by row, by the same walk as
+// cardsFillingRow below: a half card starts a row and the next half card (if
+// no full one comes first) shares it. Both directions are in the map.
+export function rowPartners(keys: string[], isFull: (k: string) => boolean): Map<string, string> {
+  const out = new Map<string, string>();
+  let waiting: string | null = null;
+  for (const k of keys) {
+    if (isFull(k)) { waiting = null; continue; }
+    if (waiting) { out.set(waiting, k); out.set(k, waiting); waiting = null; } else waiting = k;
+  }
+  return out;
+}
 
 export type CardWidth = 'half' | 'full';
 // Default order. "Fund fees" sits beside "Where your investments sit" (both

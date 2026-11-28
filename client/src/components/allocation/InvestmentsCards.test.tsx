@@ -70,8 +70,8 @@ describe('PositionsCard', () => {
 
   it('shows one "no results" message, and the class by its display name', () => {
     const html = positions({ selectedClass: 'Short Term' });
-    expect(html).toContain('Cash &amp; Short-Term <span');
-    expect(html).toContain('No positions classified as Cash &amp; Short-Term.');
+    expect(html).toContain('Cash &amp; short-term <span');
+    expect(html).toContain('No positions classified as Cash &amp; short-term.');
     expect(html).not.toContain('No investments match.');
     const searched = positions({ selectedClass: null });
     expect(searched).not.toContain('No positions match');
@@ -163,7 +163,7 @@ describe('HeadlineTiles', () => {
   });
   it('makes the Fund fees tile a link to Positions, where the fees are', () => {
     const html = tiles();
-    expect(html).toMatch(/<button[^>]*class="inv-kpi"[^>]*title="[^"]*each holding&#x27;s fee in Positions[^"]*"/);
+    expect(html).toMatch(/each holding&#x27;s fee in Positions\..*?<button[^>]*class="inv-kpi-hit"[^>]*title="Go to Positions"/);
   });
 });
 

@@ -6,9 +6,9 @@
 
 import InfoTip from './InfoTip.tsx';
 
-/** The card box every Investments card uses. */
+/** The card box every Investments card uses: the app's card shell (.db-card's radius). */
 export const CARD: React.CSSProperties = {
-  background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20,
+  background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20,
   minWidth: 0,
 };
 
@@ -44,7 +44,7 @@ function CollapseTitle({ title, open, onToggle, controls, ariaLabel }: {
           background: 'none', border: 'none', padding: 0, borderRadius: 4, color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer',
         }}>
         <span>{title}</span>
-        <span aria-hidden="true" style={{ fontSize: 13, fontWeight: 400, color: 'var(--muted)', userSelect: 'none', whiteSpace: 'nowrap' }}>{open ? '▾ Hide' : '▸ Show'}</span>
+        <span aria-hidden="true" style={{ fontSize: 12, fontWeight: 400, color: 'var(--muted)', userSelect: 'none', whiteSpace: 'nowrap' }}>{open ? '▾ Hide' : '▸ Show'}</span>
       </button>
     </h2>
   );
@@ -98,8 +98,9 @@ export function SubHeading({ children, tip, tipLabel, style }: {
 }
 
 /**
- * One headline figure: small muted label (wraps, never cut off), big tabular
- * value with an optional unit beside it, one muted line under it.
+ * One headline figure, in the headline tiles' type scale (.inv-kpi): small
+ * muted label with its info tip right after it, big tabular value with an
+ * optional unit beside it, one muted line under it.
  */
 export function StatTile({ label, tip, tipLabel, value, unit, sub, color = 'var(--text)' }: {
   label: string;
@@ -112,16 +113,15 @@ export function StatTile({ label, tip, tipLabel, value, unit, sub, color = 'var(
   color?: string;
 }) {
   return (
-    <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10, padding: '12px 14px', minWidth: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6, fontSize: 12, lineHeight: 1.35, color: 'var(--muted)' }}>
-        <span style={{ minWidth: 0 }}>{label}</span>
+    <div className="inv-kpi">
+      <span className="inv-kpi-label">
+        <span>{label}</span>
         {tip && <InfoTip label={tipLabel === undefined ? label : tipLabel || undefined}>{tip}</InfoTip>}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.15, letterSpacing: '-0.3px', fontVariantNumeric: 'tabular-nums', color }}>{value}</span>
-        {unit && <span style={{ fontSize: 12, color: 'var(--muted)' }}>{unit}</span>}
-      </div>
-      {sub && <div style={{ fontSize: 12, lineHeight: 1.4, color: 'var(--muted)', marginTop: 4 }}>{sub}</div>}
+      </span>
+      <span className="inv-kpi-value" style={{ color }}>
+        {value}{unit && <span className="inv-kpi-unit">{unit}</span>}
+      </span>
+      {sub && <span className="inv-kpi-sub">{sub}</span>}
     </div>
   );
 }
@@ -140,8 +140,8 @@ export function DisclosureButton({ open, onToggle, controls, children }: {
 }) {
   return (
     <button type="button" className="btn-ghost btn-sm" aria-expanded={open} aria-controls={controls} onClick={onToggle}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, background: open ? 'var(--surface-2)' : undefined }}>
-      <span aria-hidden="true" style={{ fontSize: 10, color: 'var(--muted)' }}>{open ? '▾' : '▸'}</span>
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: open ? 'var(--surface-2)' : undefined }}>
+      <span aria-hidden="true" className="inv-marker">{open ? '▾' : '▸'}</span>
       {children}
     </button>
   );

@@ -42,17 +42,17 @@ describe('RebalanceWorksheet', () => {
 
   it('shows two decimals for a row just past the band edge (RB-2)', () => {
     // Moderate: Domestic 38% and Bonds 30% of the compared total. 43,040 / 56,960
-    // puts Domestic at 43.04%, 5.04 points above a ±5 band.
+    // puts Domestic at 43.04%, 5.04 pts above a ±5 band.
     const html = body([{ name: 'Domestic Stock', value: 43_040 }, { name: 'Bonds', value: 56_960 }]);
     expect(html).toContain('43.04% now');
-    expect(html).toContain('5.04 points above');
+    expect(html).toContain('5.04 pts above');
   });
 });
 
 describe('TargetsEditor', () => {
   it('names each target box after its kind (COORD-4)', () => {
     const html = renderToStaticMarkup(<TargetsEditor initial={{}} riskProfile={null} onSave={() => {}} onCancel={() => {}} />);
-    expect(html).toContain('aria-label="U.S. Stocks target, in percent"');
+    expect(html).toContain('aria-label="U.S. stocks target, in percent"');
     expect((html.match(/target, in percent"/g) ?? []).length).toBe(6);
   });
 });

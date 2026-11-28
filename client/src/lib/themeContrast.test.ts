@@ -64,6 +64,7 @@ function check(id: string, pairs: [fg: string, bg: string, min: number][]) {
   expect(misses).toEqual([]);
 }
 
+const CLASS_TOKENS = ['cls-1', 'cls-2', 'cls-3', 'cls-4', 'cls-5', 'cls-6'];
 const TEXT_ON = (fg: string, surfaces: string[], min = 4.5) => surfaces.map(s => [fg, s, min] as [string, string, number]);
 
 // The one set of floors every theme is held to.
@@ -80,10 +81,27 @@ const FLOORS: [fg: string, bg: string, min: number][] = [
   ['accent-fill', 'surface', 3], ['accent-fill-hover', 'surface', 3],
   // Chart lines and fills against the card and the ground.
   ...['accent', 'green', 'red', 'amber', 'cf-spend', 'accent-2', 'teal', 'scn-1', 'scn-2', 'scn-3', 'scn-4'].flatMap(k => TEXT_ON(k, ['bg', 'surface'], 3)),
+  // The Investments page's asset-class bars and swatches.
+  ...CLASS_TOKENS.flatMap(k => TEXT_ON(k, ['bg', 'surface', 'surface-2'], 3)),
 ];
 
 describe('theme contrast', () => {
   it.each(['midnight', 'mist', 'ember'])('%s meets every floor', id => check(id, FLOORS));
+
+  // The asset classes sit side by side (the rebalance worksheet's bars), so
+  // each must read apart from the others and from the colours that carry a
+  // meaning on the same page: gains, losses, the warning, and the accent where
+  // the theme's accent is orange (Ember), as it would pass for a class.
+  // Distance is plain RGB, which is enough to catch a near-duplicate.
+  it.each(['midnight', 'mist', 'ember'])('%s asset-class colours stay apart', id => {
+    const t = theme(id);
+    const dist = (a: string, b: string) => Math.hypot(...rgb(t, t[a]).map((c, i) => c - rgb(t, t[b])[i]));
+    const near: string[] = [];
+    CLASS_TOKENS.forEach((a, i) => CLASS_TOKENS.slice(i + 1).forEach(b => { if (dist(a, b) < 60) near.push(`${a}~${b}`); }));
+    const semantic = ['green', 'red', 'amber', ...(id === 'ember' ? ['accent'] : [])];
+    for (const a of CLASS_TOKENS) for (const b of semantic) if (dist(a, b) < 60) near.push(`${a}~${b}`);
+    expect(near).toEqual([]);
+  });
 
   it('the button fills follow the accent and the red unless a theme deepens them', () => {
     // Ember and Mist carry white on their own accent, so their primary buttons

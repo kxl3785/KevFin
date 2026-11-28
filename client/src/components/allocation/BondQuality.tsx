@@ -1,5 +1,7 @@
 import { useId, useState } from 'react';
 import { namedList } from '../../lib/fundFees.ts';
+import { displayName } from '../../lib/nameCase.ts';
+import { sharesText } from '../../lib/investments.ts';
 import { CARD, CardHeader, NOTE, SubHeading } from './ui.tsx';
 
 // Credit quality of the bonds inside the user's funds (Investments page),
@@ -55,6 +57,9 @@ export default function BondQuality({ bonds, money, reserveRight = 0, initialGra
   initialGrade?: string | null;
 }) {
   const rated = bonds.byRating.filter(r => r.pct > 0.0005).sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
+  // The grades' shares as text, adding up to 100% between them.
+  const gradeText = new Map(sharesText(rated.map(r => r.pct)).map((t, i) => [rated[i].name, t]));
+  const shareOf = (r: BondRating) => gradeText.get(r.name) ?? share(r.pct);
   const ig = rated.filter(r => INVESTMENT_GRADE.has(r.name)).reduce((s, r) => s + r.pct, 0);
   // One grade at a time; choosing it again goes back to all of them. A stored
   // result from before grades listed their funds leaves them as plain labels.
@@ -83,9 +88,9 @@ export default function BondQuality({ bonds, money, reserveRight = 0, initialGra
               use, so the bar stays one described picture. The chosen grade is
               outlined and the others fade, in both. */}
           <span className={'db-bar' + (choosable ? ' bq-bar' : '')} style={{ height: 12 }} role="img"
-            aria-label={`Bonds by credit rating: ${rated.map(r => `${r.name} ${share(r.pct)}`).join(', ')}`}>
+            aria-label={`Bonds by credit rating: ${rated.map(r => `${r.name} ${shareOf(r)}`).join(', ')}`}>
             {rated.map(r => (
-              <i key={r.name} title={`${r.name} · ${share(r.pct)} · ${money(r.value)}${choosable ? (chosen?.name === r.name ? ' · click to show every grade' : ' · click for the funds behind it') : ''}`}
+              <i key={r.name} title={`${r.name} · ${shareOf(r)} · ${money(r.value)}${choosable ? (chosen?.name === r.name ? ' · click to show every grade' : ' · click for the funds behind it') : ''}`}
                 className={chosen ? (chosen.name === r.name ? 'on' : 'off') : undefined}
                 onClick={choosable ? () => toggle(r.name) : undefined}
                 style={{ width: `${r.pct * 100}%`, background: swatch(r.name) }} />
@@ -98,13 +103,13 @@ export default function BondQuality({ bonds, money, reserveRight = 0, initialGra
                   aria-pressed={chosen?.name === r.name} onClick={() => toggle(r.name)}>
                   {/* The dollars on hover sit on the content, not the button, so
                       the button's name stays "AA 73%". */}
-                  <span title={money(r.value)}><GradeLabel r={r} dim={!!chosen && chosen.name !== r.name} /></span>
+                  <span title={money(r.value)}><GradeLabel r={r} text={shareOf(r)} dim={!!chosen && chosen.name !== r.name} /></span>
                 </button>
               ))}
             </span>
           ) : (
             <span className="db-legend">
-              {rated.map(r => <span key={r.name} title={money(r.value)}><GradeLabel r={r} /></span>)}
+              {rated.map(r => <span key={r.name} title={money(r.value)}><GradeLabel r={r} text={shareOf(r)} /></span>)}
             </span>
           )}
         </div>
@@ -132,11 +137,11 @@ export default function BondQuality({ bonds, money, reserveRight = 0, initialGra
 // investment grade (the swatch's amber is never the only sign).
 // Dimmed (another grade is chosen): the swatch fades and the share drops to
 // the muted text colour, so the words keep their contrast.
-function GradeLabel({ r, dim = false }: { r: BondRating; dim?: boolean }) {
+function GradeLabel({ r, text, dim = false }: { r: BondRating; text: string; dim?: boolean }) {
   return (
     <>
       <span className="db-swatch" style={{ background: swatch(r.name), opacity: dim ? 0.35 : 1 }} />
-      {r.name} <strong style={{ color: dim ? 'var(--muted)' : 'var(--text)', fontWeight: dim ? 500 : 600 }}>{share(r.pct)}</strong>
+      {r.name} <strong style={{ color: dim ? 'var(--muted)' : 'var(--text)', fontWeight: dim ? 500 : 600 }}>{text}</strong>
       {!INVESTMENT_GRADE.has(r.name) && r.name !== 'Not rated' && <span> (below investment grade)</span>}
     </>
   );
@@ -156,6 +161,8 @@ function HeldIn({ rows, total, money, grade, onClear, note }: {
   const folds = rows.length > HELD_LIMIT + 1;
   const shown = folds && !all ? rows.slice(0, HELD_LIMIT) : rows;
   const of = grade ? `${grade} ` : '';
+  // Each row's share of the total, as text that adds up across the whole list.
+  const texts = sharesText(rows.map(r => (total > 0 ? r.value / total : 0)));
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', margin: '18px 0 6px' }}>
@@ -170,17 +177,17 @@ function HeldIn({ rows, total, money, grade, onClear, note }: {
       </div>
       {note && <p style={{ ...NOTE, margin: '0 0 6px' }}>{note}</p>}
       <ul id={listId} className="inv-held">
-        {shown.map(r => {
+        {shown.map((r, i) => {
           const pct = total > 0 ? r.value / total : 0;
           const label = r.symbol || r.name;
           return (
             <li key={label} className="inv-held-row">
-              <span className="inv-rank-label" title={r.symbol && r.name ? `${r.symbol} · ${r.name}` : label}>
+              <span className="inv-rank-label" title={r.symbol && r.name ? `${r.symbol} · ${displayName(r.name)}` : label}>
                 <strong style={{ fontWeight: 600 }}>{label}</strong>
-                {r.symbol && r.name && r.name !== r.symbol && <small>{r.name}</small>}
+                {r.symbol && r.name && r.name !== r.symbol && <small>{displayName(r.name)}</small>}
               </span>
               <span className="inv-rank-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, pct * 100)}%` }} /></span>
-              <span className="inv-rank-pct">{share(pct)}</span>
+              <span className="inv-rank-pct">{texts[i]}</span>
               <span className="inv-rank-amt">{money(r.value)}</span>
               {r.accounts.length > 0 && (
                 <span className="inv-held-accts">
@@ -196,7 +203,7 @@ function HeldIn({ rows, total, money, grade, onClear, note }: {
       </ul>
       {folds && (
         <button type="button" className="inv-link" aria-expanded={all} aria-controls={listId} onClick={() => setAll(a => !a)} style={{ marginTop: 4 }}>
-          {all ? 'Show fewer' : `Show all ${rows.length}`}
+          {all ? 'Show fewer' : `Show all ${rows.length.toLocaleString('en-US')}`}
         </button>
       )}
     </>

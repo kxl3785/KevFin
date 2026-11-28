@@ -65,7 +65,7 @@ const tiles = (over: Partial<Parameters<typeof HeadlineTiles>[0]> = {}) => rende
 );
 // The Fund fees tile's value and sub-line, as text.
 function feeTile(html: string): string {
-  const m = html.match(/<button[^>]*class="inv-kpi"[^>]*>(?:(?!<button).)*?Fund fees.*?<\/button>/);
+  const m = html.match(/<div class="inv-kpi inv-kpi-go"><span class="inv-kpi-label"><span[^>]*>Fund fees<\/span>.*?<button[^>]*class="inv-kpi-hit".*?<\/button>/);
   return (m?.[0] ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 }
 
@@ -77,9 +77,9 @@ describe('FundFeesCard', () => {
     const drag = tile.match(/(\$[\d,]+) over (\d+) yrs/);
     expect(drag).toBeTruthy();
     expect(tile).toContain('$320');
-    expect(tile).toContain('0.061% average');
+    expect(tile).toContain('0.06% average');
     expect(html).toContain('$320');
-    expect(html).toContain('0.061%');
+    expect(html).toContain('0.06%');
     expect(html).toContain(drag![1]);
     expect(html).toContain(`Over ${drag![2]} yrs`);
     expect(html).toContain('Forecast’s defaults');
@@ -169,10 +169,18 @@ describe('Where the fees go: the accounts behind a row', () => {
     const html = list(withAccounts, { initialOpen: 'VTI' });
     expect(html).toMatch(/aria-expanded="true"[^>]*>.*?VTI/);
     const t = text(html);
-    // $300k × 0.03% = $90 and $100k × 0.03% = $30, to the cent: the row's $120.
-    expect(t).toContain('Held in Joint Brokerage at a Very Long Institution Name $90.00 a year on $300,000 Roth IRA $30.00 a year on $100,000');
+    // $300k × 0.03% = $90 and $100k × 0.03% = $30, whole dollars: the row's $120.
+    expect(t).toContain('Held in Joint Brokerage at a Very Long Institution Name $90 a year on $300,000 Roth IRA $30 a year on $100,000');
     expect(t).toContain('$120');
     expect((html.match(/class="inv-held-detail"/g) ?? []).length).toBe(1);
+  });
+
+  it('splits a fee in whole dollars that add up to the row exactly', () => {
+    const rows = [fee('VTI', 94_900, 0.0003, 'provider', { accounts: [{ name: 'A', value: 52_000 }, { name: 'B', value: 42_900 }] })];
+    const t = text(list(rows, { initialOpen: 'VTI' }));
+    // 52,000 × 0.03% = 15.60 and 42,900 × 0.03% = 12.87: $15 + $13 = the row's $28.
+    expect(t).toContain('$28');
+    expect(t).toContain('A $15 a year on $52,000 B $13 a year on $42,900');
   });
 
   it('privacy mode masks the accounts’ dollars, keeps their names', () => {
@@ -191,7 +199,7 @@ describe('Where the fees go: the accounts behind a row', () => {
 
 describe('Fund fees tile', () => {
   it('leads to the Fund fees card when it is on the page, else to Positions', () => {
-    expect(tiles({ feesJump: 'inv-fees' })).toMatch(/<button[^>]*class="inv-kpi"[^>]*title="[^"]*Click for the Fund fees card\.[^"]*"/);
-    expect(tiles()).toMatch(/<button[^>]*class="inv-kpi"[^>]*title="[^"]*each holding&#x27;s fee in Positions[^"]*"/);
+    expect(tiles({ feesJump: 'inv-fees' })).toMatch(/Click the tile for the Fund fees card\..*?<button[^>]*class="inv-kpi-hit"[^>]*title="Go to the Fund fees card"/);
+    expect(tiles()).toMatch(/each holding&#x27;s fee in Positions\..*?<button[^>]*class="inv-kpi-hit"[^>]*title="Go to Positions"/);
   });
 });

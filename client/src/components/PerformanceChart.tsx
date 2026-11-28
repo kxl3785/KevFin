@@ -4,6 +4,7 @@ import {
   ResponsiveContainer, ReferenceLine,
 } from 'recharts';
 import { usePersistentState } from '../hooks/usePersistentState.ts';
+import InfoTip from './allocation/InfoTip.tsx';
 import { fmtDate } from '../lib/format.ts';
 import { tipRows } from '../lib/chartTooltip.ts';
 import { ChartTip, tipProps } from './ChartTooltip.tsx';
@@ -311,12 +312,15 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
   };
 
   return (
-    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20, minWidth: 0 }}>
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20, minWidth: 0 }}>
 
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12, flexWrap: 'wrap', gap: 12 }}>
         <div style={{ minWidth: 0 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 600 }}>Performance</h2>
+          <h2 style={{ fontSize: 16, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            Performance
+            <InfoTip label="Performance" text="How today's holdings would have done over the range you pick, as if you had held them the whole time: contributions, withdrawals and trades are left out, so it isn't your account's own history. The dashed line is the S&P 500 over the same dates. Use the chips under the chart to show or hide a line." />
+          </h2>
           <p style={{ color: 'var(--muted)', fontSize: 12, lineHeight: 1.5, marginTop: 2, maxWidth: '96ch' }}>
             What today's holdings would have returned · ignores contributions
             and trades · brokerage accounts only
@@ -328,11 +332,11 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
           <div className="seg scroll-row" role="group" aria-label="Chart period" style={{ flexWrap: 'wrap', maxWidth: '100%' }}>
             {PRESETS.map(r => (
               <button key={r.key} type="button" onClick={() => onSel({ ...sel, range: r.key })} aria-pressed={range === r.key}
-                className={'seg-btn' + (range === r.key ? ' active' : '')} style={{ minHeight: 30 }}
+                className={'seg-btn' + (range === r.key ? ' active' : '')}
                 title={r.key === 'ALL' ? 'All fetched history (capped at 5 years)' : undefined}>{r.label}</button>
             ))}
             <button type="button" onClick={openCustom} aria-pressed={range === 'custom'}
-              className={'seg-btn' + (range === 'custom' ? ' active' : '')} style={{ minHeight: 30 }}>Custom</button>
+              className={'seg-btn' + (range === 'custom' ? ' active' : '')}>Custom</button>
           </div>
           {range === 'custom' && data && (
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, color: 'var(--muted)', flexWrap: 'wrap' }}>

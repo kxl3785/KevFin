@@ -3,7 +3,7 @@ import {
   splitPositions, investedSummary, unrealizedGain, driftPill, offTarget, driftWords, movesText, roundAbout,
   topConcentration, isDirectSource, isPseudoStock, isRealSector, aliasCue, aliasWords, sortPositions, migrateOrder, migrateWidths, cardWidth, cardsFillingRow,
   jumpLinks, feesJumpTarget, INV_ANCHORS, INV_CARDS, measuredTableWidth, locationFit,
-  type PositionLike,
+  type PositionLike, sharesText, rowPartners,
 } from './investments.ts';
 import { rebalance } from './rebalance.ts';
 
@@ -52,20 +52,30 @@ describe('allocation against targets', () => {
   const label = (k: string) => ({ 'Domestic Stock': 'U.S. stocks', 'Foreign Stock': 'Intl. stocks' } as Record<string, string>)[k] ?? k;
   const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 
-  it('pills: signed whole points outside the band, "in band" inside', () => {
-    expect(driftPill(result.rows[0], 5)).toEqual({ text: '+15 pts', out: true });
-    expect(driftPill(result.rows[1], 5)).toEqual({ text: '−7 pts', out: true });
+  it('pills: signed points to one decimal outside the band, "in band" inside', () => {
+    expect(driftPill(result.rows[0], 5)).toEqual({ text: '+15.0 pts', out: true });
+    expect(driftPill(result.rows[1], 5)).toEqual({ text: '−7.0 pts', out: true });
     expect(driftPill(result.rows[2], 5)).toEqual({ text: 'in band', out: false });
   });
   it('pills: a decimal just past the band edge, never "+5 pts" on ±5', () => {
     expect(driftPill({ driftPts: 5.2, inBand: false }, 5).text).toBe('+5.2 pts');
-    expect(driftPill({ driftPts: 5.01, inBand: false }, 5).text).toBe('just over ±5');
+    expect(driftPill({ driftPts: -5.04, inBand: false }, 5).text).toBe('−5.04 pts');
+    expect(driftPill({ driftPts: 5.001, inBand: false }, 5).text).toBe('just over ±5');
   });
   it('counts kinds outside the band and names the furthest out', () => {
     expect(offTarget(result)).toEqual({ out: 2, total: 4, worst: { key: 'Domestic Stock', driftPts: result.rows[0].driftPts } });
     expect(offTarget(null)).toBeNull();
-    expect(driftWords(15.2)).toBe('15 pts over');
-    expect(driftWords(-1)).toBe('1 pt under');
+    expect(driftWords(15.2)).toBe('15.2 pts over');
+    expect(driftWords(-1)).toBe('1.0 pts under');
+  });
+  it('the tile never rounds a kind outside the band onto its edge', () => {
+    // The bug: 5.5 under on a ±5 band read "5 pts under", as if in band.
+    expect(driftWords(-5.5, 5)).toBe('5.5 pts under');
+    expect(driftWords(-5.04, 5)).toBe('5.04 pts under');
+    expect(driftWords(5.001, 5)).toBe('just over ±5 pts over');
+    expect(driftWords(12.34, 5)).toBe('12.3 pts over');
+    // The tile and the pill agree on the figure.
+    expect(driftPill({ driftPts: -5.5, inBand: false }, 5).text).toBe('−5.5 pts');
   });
   it('says what to move, from the worksheet amounts, rounded', () => {
     expect(movesText(result, usd, label, 5)).toBe('To get back on target: move about $15,000 out of U.S. stocks, with $7,000 of it into Intl. stocks.');
@@ -217,5 +227,34 @@ describe('asset-location table fit', () => {
   });
   it('shows the full figures in a scroll area until the card is measured', () => {
     expect(locationFit(null, W)).toEqual({ layout: 'full', scroll: true });
+  });
+});
+
+describe('sharesText', () => {
+  it('adds up: one decimal when a share is under 1%, never 100% beside 0.1%', () => {
+    // The bug: BND 99.9% read "100%" beside DFEMX "0.1%".
+    expect(sharesText([0.999, 0.001])).toEqual(['99.9%', '0.1%']);
+    expect(sharesText([0.9996, 0.0004])).toEqual(['100.0%', '<0.1%']);
+  });
+  it('whole percents by largest remainder otherwise', () => {
+    expect(sharesText([0.6, 0.4])).toEqual(['60%', '40%']);
+    expect(sharesText([1 / 3, 1 / 3, 1 / 3])).toEqual(['34%', '33%', '33%']);
+    expect(sharesText([0.425, 0.425, 0.15])).toEqual(['43%', '42%', '15%']);
+  });
+  it('is safe on nothing', () => {
+    expect(sharesText([])).toEqual([]);
+    expect(sharesText([0, Number.NaN])).toEqual(['0%', '0%']);
+  });
+});
+
+describe('rowPartners', () => {
+  it('pairs half cards that share a row', () => {
+    const full = (k: string) => k === 'positions';
+    const p = rowPartners(['assets', 'exposure', 'positions', 'location', 'fees', 'bonds'], full);
+    expect(p.get('assets')).toBe('exposure');
+    expect(p.get('exposure')).toBe('assets');
+    expect(p.get('location')).toBe('fees');
+    expect(p.has('bonds')).toBe(false);
+    expect(p.has('positions')).toBe(false);
   });
 });

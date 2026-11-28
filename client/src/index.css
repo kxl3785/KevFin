@@ -64,6 +64,19 @@
   --scn-2: #fdba74;
   --scn-3: #f9a8d4;
   --scn-4: #bef264;
+  /* Asset classes drawn side by side on the Investments page (the rebalance
+     worksheet's bars, the targets editor's swatches, the risk questionnaire's
+     result), in ASSET_CLASS_META order (lib/riskProfiles.ts): U.S. stocks, intl.
+     stocks, bonds, cash & short-term, commodities, crypto. Each stays 3:1 off
+     the card and the ground and away from the gain, loss and warning colours;
+     every bar is also named, so colour is never the only cue. Restated for each
+     theme below. */
+  --cls-1: #6c8fff;
+  --cls-2: #22d3ee;
+  --cls-3: #c084fc;
+  --cls-4: #cbd5e1;
+  --cls-5: #f472b6;
+  --cls-6: #bef264;
   /* Behind and around a modal dialog: the dimmed page and the dialog's shadow.
      Black on the dark theme; the light themes use a tint of their own text
      colour, lighter, so the page behind doesn't go muddy. Every dialog uses
@@ -134,6 +147,12 @@
   --scn-2: #c2410c;
   --scn-3: #be185d;
   --scn-4: #4d7c0f;
+  --cls-1: #2563eb;
+  --cls-2: #0891b2;
+  --cls-3: #9333ea;
+  --cls-4: #64748b;
+  --cls-5: #db2777;
+  --cls-6: #4d7c0f;
   --scrim: rgba(20, 32, 43, 0.32);
   --shadow-modal: 0 12px 32px rgba(20, 32, 43, 0.16);
   --shadow-pop: 0 1px 2px rgba(20, 32, 43, 0.06), 0 6px 16px rgba(20, 32, 43, 0.12);
@@ -185,6 +204,16 @@
   --scn-2: #0284c7;
   --scn-3: #db2777;
   --scn-4: #1e3a8a;
+  /* Mist's steps, apart from two that would sit too near a warm semantic here:
+     commodities moves off pink (beside the crimson loss colour) to fuchsia, so
+     bonds take a deeper violet to stay clear of it, and crypto moves off olive
+     (beside the dark-gold warning) to indigo. */
+  --cls-1: #2563eb;
+  --cls-2: #0891b2;
+  --cls-3: #6d28d9;
+  --cls-4: #64748b;
+  --cls-5: #c026d3;
+  --cls-6: #3730a3;
   --scrim: rgba(35, 32, 28, 0.3);
   --shadow-modal: 0 12px 32px rgba(35, 32, 28, 0.14);
   --shadow-pop: 0 1px 2px rgba(35, 32, 28, 0.06), 0 6px 16px rgba(35, 32, 28, 0.11);
@@ -1504,14 +1533,34 @@ body.chart-page-open { overflow: hidden; }
    less-used detail folded away. Theme tokens only, so all three themes follow.
    The sticky jump row reuses the Forecast's .fc-jump / .fc-anchor. */
 .inv-page { --fc-jump-h: 60px; }
+/* The page's small buttons all stand 32px tall, at every width ("Arrange", the
+   targets editor's Save, the inline fee editor's Cancel …), so a row of them
+   lines up. */
+.inv-page .btn-sm { min-height: 32px; }
+/* The page's text inputs (search, new money, a target, a fee, a cost basis):
+   the global input at 30px. */
+.inv-input { width: auto; padding: 5px 10px; font-size: 13px; line-height: 18px; border-radius: 8px; background: var(--surface); }
+.inv-input[aria-invalid="true"] { border-color: var(--red); }
 .inv-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin-bottom: 20px; }
 .inv-kpi {
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
   display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left;
   font-family: inherit; font-size: inherit; font-weight: inherit; color: inherit;
 }
-button.inv-kpi { cursor: pointer; transition: border-color 0.15s; }
-button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
+/* A tile that leads somewhere (.inv-kpi-go): its figure is a button whose hit
+   area stretches over the whole tile; the label row sits above it, letting
+   clicks through except on the info tip. */
+.inv-kpi-go { position: relative; transition: border-color 0.15s; }
+.inv-kpi-go:hover { border-color: var(--muted); }
+.inv-kpi-hit {
+  display: flex; flex-direction: column; gap: 4px; align-items: stretch; min-width: 0; padding: 0; border-radius: 0;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.inv-kpi-hit::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
+.inv-kpi-hit:focus-visible { outline: none; }
+.inv-kpi-hit:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.inv-kpi-go .inv-kpi-label { position: relative; z-index: 1; pointer-events: none; }
+.inv-kpi-go .inv-kpi-label button { pointer-events: auto; }
 .inv-kpi-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .inv-kpi-value { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .inv-kpi-unit { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
@@ -1600,6 +1649,9 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
 .inv-rank-pct { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .inv-rank-amt { color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .inv-rank-row.muted .inv-rank-bar > i { background: var(--muted); }
+/* The disclosure marker (▸ closed, ▾ open) before a row that opens, at the
+   page's one size. */
+.inv-marker { display: inline-block; flex-shrink: 0; width: 14px; color: var(--muted); font-size: 12px; font-weight: 400; }
 /* Bond quality → "Held in": the same ranked columns as a static list, with the
    accounts holding each fund on a muted line under it. */
 .inv-held { list-style: none; margin: 0; padding: 0; }
@@ -1646,7 +1698,9 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
   .inv-rank-bar { display: none; }
 }
 
-/* Positions table: a real table, scrolling sideways inside its card on a phone. */
+/* Positions table: a real table, scrolling sideways inside its card when a
+   desktop window is too narrow for it; on a phone its rows reflow (below). */
+.inv-pos-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .inv-pos { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .inv-pos th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); text-align: right; padding: 0 8px 8px; white-space: nowrap; border-bottom: 1px solid var(--border); }
 .inv-pos th.l, .inv-pos td.l { text-align: left; }
@@ -1663,13 +1717,59 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
 .inv-pos-holding > .nm { min-width: 0; white-space: nowrap; }
 .inv-cell-btn { background: transparent; border: none; padding: 2px 0; color: inherit; font: inherit; cursor: pointer; border-radius: 3px; }
 .inv-cell-btn.edit { border-bottom: 1px dashed var(--border); border-radius: 0; }
+/* An opened row's accounts: account, value, cost, gain. */
+.inv-pos-accts { display: grid; grid-template-columns: minmax(0, 1fr) 96px 110px 120px; max-width: 560px; }
+
+/* Phone: no sideways scroll to read Positions. Each row is two lines, like
+   the page's other lists: the opener, the holding (its name truncating) and
+   its value; then the other figures, each with a small label, wrapping as
+   needed. The column headings become a wrapping row of sort buttons. */
+@media (max-width: 680px) {
+  .inv-pos-wrap { overflow: visible; }
+  .inv-pos, .inv-pos thead, .inv-pos tbody { display: block; }
+  .inv-pos thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; border-bottom: 1px solid var(--border); padding-bottom: 2px; }
+  .inv-pos th { padding: 0; border: none; }
+  .inv-pos th:first-child, .inv-pos th:nth-child(5) { display: none; }
+  .inv-pos tbody tr { display: block; }
+  .inv-pos tbody td { display: block; padding: 8px 0; text-align: left; }
+  .inv-pos tbody tr.row {
+    display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 2px;
+    padding: 4px 0 8px; border-bottom: 1px solid var(--border);
+  }
+  .inv-pos tbody tr.row > td { padding: 0; border: none; white-space: nowrap; font-size: 12px; line-height: 24px; color: var(--muted); display: inline-flex; align-items: baseline; gap: 4px; }
+  .inv-pos tbody tr.row > td.x { order: 1; width: 32px; flex: none; min-height: 32px; align-items: center; }
+  .inv-pos tbody tr.row > td.h { order: 2; flex: 1 1 0; min-width: 0; font-size: 13px; color: var(--text); }
+  .inv-pos tbody tr.row > td.v { order: 3; font-size: 13px; font-weight: 600; color: var(--text); }
+  /* The break between the two lines. */
+  .inv-pos tbody tr.row::after { content: ''; order: 4; flex-basis: 100%; height: 0; }
+  .inv-pos tbody tr.row > td[data-label] { order: 5; color: var(--text); }
+  .inv-pos tbody tr.row > td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 11px; }
+  .inv-pos-holding { max-width: none; width: 100%; }
+  .inv-pos-holding > .tk { flex: none; }
+  .inv-pos tr.detail > td { padding: 8px 10px 10px 16px; }
+  .inv-pos-accts { grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 10px; }
+  /* 32px tap targets for the page's own small controls. */
+  .inv-pos th button { min-height: 32px; }
+  /* A cell's editor keeps its dashed underline under the text; its tap area
+     grows around it instead. */
+  .inv-cell-btn { position: relative; }
+  .inv-cell-btn::before { content: ''; position: absolute; inset: -7px -4px; }
+  .inv-pos .x .inv-cell-btn { width: 32px !important; min-height: 32px; }
+  .inv-alloc-name { min-height: 32px; }
+  .inv-rank-row, .inv-held-toggle, .bq-grade { min-height: 32px; }
+  .inv-chip > button:first-child, .inv-chip-x { min-height: 32px; }
+  .inv-page .bud-fchip { min-height: 32px; }
+  /* The info tip keeps its small circle; its tap area grows around it. */
+  .inv-tip { position: relative; }
+  .inv-tip::before { content: ''; position: absolute; inset: -8px; }
+}
 
 /* Arrange mode: the drag / resize handles only show after "Arrange". */
 .inv-handles { position: absolute; top: 14px; right: 5px; display: flex; flex-direction: column; gap: 7px; z-index: 5; }
 .inv-handles button { background: transparent; color: var(--muted); font-size: 15px; line-height: 1; padding: 2px; min-height: 0; }
 .inv-handles .grab { cursor: grab; user-select: none; font-size: 16px; color: var(--muted); line-height: 1; padding: 2px; border-radius: 3px; }
 .inv-handles .grab:hover, .inv-handles .grab:focus-visible { color: var(--text); }
-.inv-arranging > .inv-cell { outline: 1px dashed var(--border); outline-offset: 3px; border-radius: 12px; }
+.inv-arranging > .inv-cell { outline: 1px dashed var(--border); outline-offset: 3px; border-radius: 14px; }
 
 /* Welcome guide (components/Welcome.tsx): one screen, sized to fit a laptop
    window with the help folded. On a short or narrow screen the overlay scrolls. */
