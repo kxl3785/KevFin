@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  drawnOnly,
   TIP_BOX, TIP_CURSOR_LINE, TIP_CURSOR_BAR, TIP_MAX_WIDTH, tipMaxWidth, tipRows, type TipPayloadItem,
 } from './chartTooltip.ts';
 import { fmtMoney } from './format.ts';
@@ -20,6 +21,15 @@ describe('tipMaxWidth', () => {
     expect(tipMaxWidth({ width: 0 })).toBe(TIP_MAX_WIDTH);
     expect(tipMaxWidth({ width: Number.NaN })).toBe(TIP_MAX_WIDTH);
     expect(tipMaxWidth(undefined, 180)).toBe(180);
+  });
+});
+
+describe('drawnOnly', () => {
+  it('drops a line switched off while the tooltip is open, and leaves nothing when all are off', () => {
+    const payload = [{ dataKey: 'total', value: 5 }, { dataKey: 'SPY', value: 7 }];
+    expect(drawnOnly(payload, k => k === 'total').map(i => i.dataKey)).toEqual(['total']);
+    expect(tipRows(drawnOnly(payload, () => false), v => ({ value: String(v) }))).toEqual([]);
+    expect(drawnOnly(undefined, () => true)).toEqual([]);
   });
 });
 

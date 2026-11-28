@@ -6,7 +6,7 @@ import {
 import { usePersistentState } from '../hooks/usePersistentState.ts';
 import InfoTip from './allocation/InfoTip.tsx';
 import { fmtDate } from '../lib/format.ts';
-import { tipRows } from '../lib/chartTooltip.ts';
+import { tipRows, drawnOnly } from '../lib/chartTooltip.ts';
 import { ChartTip, tipProps } from './ChartTooltip.tsx';
 import { periodLabel, isShortSpan, fmtFullDate } from '../lib/periodLabel.ts';
 import {
@@ -391,14 +391,21 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
               {/* Best return first. Privacy mode hides returns everywhere, the tooltip included. */}
               <Tooltip
                 {...tipProps('line')}
-                content={p => (
-                  <ChartTip active={p.active} viewBox={p.viewBox}
-                    title={typeof p.label === 'string' ? fmtDate(p.label) : undefined}
-                    rows={tipRows([...(p.payload ?? [])].sort((a, b) => Number(b.value) - Number(a.value)), (v, item) => {
-                      const s = allSeries.find(x => x.id === item.dataKey);
-                      return { value: privacy ? '••••' : fmtReturn(v / 100), name: s ? seriesName(s) : String(item.dataKey) };
-                    })} />
-                )}
+                content={p => {
+                  // Only lines still drawn: a line switched off while the
+                  // tooltip is open must not linger in it, and with every
+                  // line off there is no tooltip at all.
+                  const shown = drawnOnly(p.payload, id => active.has(id) && !!view?.map.has(id));
+                  const rows = tipRows(shown.sort((a, b) => Number(b.value) - Number(a.value)), (v, item) => {
+                    const s = allSeries.find(x => x.id === item.dataKey);
+                    return { value: privacy ? '••••' : fmtReturn(v / 100), name: s ? seriesName(s) : String(item.dataKey) };
+                  });
+                  return (
+                    <ChartTip active={p.active && rows.length > 0} viewBox={p.viewBox}
+                      title={typeof p.label === 'string' ? fmtDate(p.label) : undefined}
+                      rows={rows} />
+                  );
+                }}
               />
               {benchmarksAll.map(s =>
                 active.has(s.id) && view.map.has(s.id) ? (

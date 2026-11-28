@@ -91,6 +91,16 @@ export function tipRows(
 }
 
 /**
+ * The payload items for lines still drawn. Recharts keeps the last payload
+ * until the pointer moves, so a line switched off while the tooltip is open
+ * would go on showing its value (with every line off, a tooltip for a chart
+ * with nothing on it). The chart says which series are drawn.
+ */
+export function drawnOnly<T extends TipPayloadItem>(payload: readonly T[] | undefined, isDrawn: (key: string) => boolean): T[] {
+  return (payload ?? []).filter(item => isDrawn(String(item.dataKey ?? '')));
+}
+
+/**
  * Wrapper props every chart's <Tooltip> shares. The outline is dropped because
  * the box is only a readout (Recharts' wrapper is not focusable), and it sits
  * above the plot's own layers.
