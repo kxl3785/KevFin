@@ -373,3 +373,18 @@ describe('what-if levers', () => {
     expect(leversAgainstPlan(moved, { retireAge: 65, investReturn: 0.07 })).toBe(moved);
   });
 });
+
+describe('unsaved changes that are not changes', () => {
+  it('a $0 contribution matches no contribution', () => {
+    const a = settings({ accountContribs: { a1: 20000 } });
+    expect(planFingerprint({ ...a, accountContribs: { a1: 20000, a3: 0 } })).toBe(planFingerprint(a));
+  });
+  it('switching an event’s type and back leaves no trace', () => {
+    const ev = { id: 'e1', label: 'Car', icon: '🚗', type: 'oneTime', age: 50, amount: 30000 };
+    const a = settings({ events: [ev] });
+    const back = settings({ events: [{ ...ev, everyYears: 5, untilAge: 70, isPct: false }] });
+    expect(planFingerprint(back)).toBe(planFingerprint(a));
+    // A real change still shows.
+    expect(planFingerprint(settings({ events: [{ ...ev, amount: 31000 }] }))).not.toBe(planFingerprint(a));
+  });
+});

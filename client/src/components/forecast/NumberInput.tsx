@@ -76,6 +76,7 @@ export default function NumberInput({ value, onCommit, mul = 1, step, width = 10
   const allowed = (n: number) => signed || kind !== 'money' || n >= 0;
   const atFocus = useRef(value); // what Escape goes back to
   return (
+    <span className="fc-num-field">
     <span className="fc-num-wrap" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
       {required && empty && <span style={{ fontSize: 10, color: 'var(--red)' }}>required</span>}
       {imported && !saved && <span title="Imported from a document" style={{ fontSize: 10, color: 'var(--imported)' }}>●</span>}
@@ -166,6 +167,7 @@ export default function NumberInput({ value, onCommit, mul = 1, step, width = 10
       {outsideSuffix && <span style={{ fontSize: 12, color: 'var(--muted)' }}>{outsideSuffix}</span>}
       {/* Reserved slot so the ✓ never shifts layout when it appears. */}
       <span title="Saved" style={{ width: 12, fontSize: 12, fontWeight: 700, color: 'var(--green)', opacity: saved ? 1 : 0, transition: 'opacity 0.3s ease', pointerEvents: 'none' }}>✓</span>
+    </span>
       {/* What `limit` changed, or the standing note: its own line under the box. */}
       {(limitNote || note) && <span className="fc-num-note" role="status">{limitNote ?? note}</span>}
     </span>

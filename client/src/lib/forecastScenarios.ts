@@ -262,7 +262,27 @@ function stableJson(v: unknown): string {
     : val));
 }
 
+// A life event as the comparison sees it: only the fields its type uses. Switching
+// an event's type and back used to leave the other type's field behind (an
+// "every N years" on a one-time cost) and read as an unsaved change.
+const EVENT_TYPE_FIELDS: Record<string, string[]> = {
+  oneTime: ['isSale'], recurring: ['untilAge'], recurringEvery: ['untilAge', 'everyYears'], income: ['isPct'], kid: [],
+};
+function eventForFingerprint(e: SimEvent): Record<string, unknown> {
+  const keep = EVENT_TYPE_FIELDS[e.type];
+  if (!keep) return e as unknown as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(e)) {
+    if (['untilAge', 'everyYears', 'isPct', 'isSale'].includes(k) && !keep.includes(k)) continue;
+    if (v === false && (k === 'isPct' || k === 'isSale')) continue; // false is the same as unset
+    out[k] = v;
+  }
+  return out;
+}
+
 // A scenario's plan as comparable text (null for settings that can't be read).
+// A $0 contribution is the same as none (typing 0 into a box used to read as an
+// unsaved change).
 export function planFingerprint(settings: unknown): string | null {
   const n = normalizeSettings(settings);
   if (!n) return null;
@@ -270,6 +290,8 @@ export function planFingerprint(settings: unknown): string | null {
   return stableJson({
     ...n, assumptions, kidAges: null,
     earners: n.earners.map(e => { const { currentAge: _a, ...rest } = e; return rest; }),
+    events: n.events.map(eventForFingerprint),
+    accountContribs: Object.fromEntries(Object.entries(n.accountContribs).filter(([, v]) => v !== 0)),
   });
 }
 
