@@ -4,6 +4,7 @@
 // Kept free of React so the date and money edges are covered by tests.
 
 import type { Account, ManualAsset, Snapshot } from '@shared/apiTypes';
+import { fmtDate } from './format.ts';
 
 /** Which series the user has left switched on (the KPI cards toggle them). */
 export interface Composition { accounts: boolean; realEstate: boolean }
@@ -122,6 +123,21 @@ export function accountMix(accounts: Account[], manualAssets: ManualAsset[]): Mi
   })).filter(s => s.value > 0);
   const total = slices.reduce((s, x) => s + x.value, 0);
   return slices.map(s => ({ ...s, share: total > 0 ? s.value / total : 0 }));
+}
+
+/**
+ * The two "as of" notes on the Dashboard mean different things, so each says
+ * which it is. The hero's date is the latest daily net-worth point ("recorded
+ * Nov 26"; the year only when it isn't this year); the top bar's note is when
+ * balances last came in from the banks ("Balances synced 3d ago"). A point is
+ * recorded every day from the balances on hand, so it can be newer than the sync.
+ */
+export function recordedLabel(pointDate: string, now: Date = new Date()): string {
+  const sameYear = Number(pointDate.slice(0, 4)) === now.getFullYear();
+  return `recorded ${fmtDate(pointDate, { year: !sameYear })}`;
+}
+export function syncedLabel(relative: string): string {
+  return `Balances synced ${relative}`;
 }
 
 /** "YYYY-MM" of the final scheduled payment, or null without usable loan terms. */

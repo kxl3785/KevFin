@@ -14,7 +14,8 @@ import { RANGES, rangeCutoff, type RangeKey } from '../lib/dateRange.ts';
 import { sinceLabel, visitTitle } from '../lib/sinceLabel.ts';
 import { fmtMoney, fmtDate, fmtMonth } from '../lib/format.ts';
 import {
-  ACCOUNT_CATEGORY_LABELS, accountMix, composedValue, headlineChanges, payoffMonth, sparkValues, type MixKey,
+  ACCOUNT_CATEGORY_LABELS, accountMix, composedValue, headlineChanges, payoffMonth, recordedLabel, sparkValues, syncedLabel,
+  type MixKey,
 } from '../lib/dashboardSummary.ts';
 import { institutionLogo } from '../lib/institutionLogo.ts';
 import { relTime, newestTimestamp } from '../lib/relTime.ts';
@@ -1621,7 +1622,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
         onTogglePrivacy={onTogglePrivacy}
         onRefresh={triggerRefresh}
         refreshing={refreshing}
-        status={syncedAt ? `Synced ${relTime(syncedAt)}` : undefined}
+        status={syncedAt ? syncedLabel(relTime(syncedAt)) : undefined}
         statusStale={syncStale}
       />
 
@@ -1647,13 +1648,14 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
                 One line, short wording and a link-style "Show all": a longer or
                 taller label used to push the sparkline onto a second row, which
                 grew every card in the row (156px → 231px) on each toggle. */}
-            <span className="db-label db-hero-label">
+            <span className="db-label db-hero-label"
+              title={latest ? `The latest daily net-worth point, recorded from the balances on hand${syncedAt ? `. ${syncedLabel(relTime(syncedAt))}` : ''}` : undefined}>
               <span className="db-hero-label-text">
                 {!showAccounts && !showRealEstate ? 'Net worth: nothing selected'
                   : !showRealEstate ? 'Net worth: accounts only'
                   : !showAccounts ? 'Net worth: home equity only'
                   : 'Net worth'}
-                {latest && ` · ${fmtDate(latest.date)}`}
+                {latest && ` · ${recordedLabel(latest.date)}`}
               </span>
               {(!showAccounts || !showRealEstate) && (
                 <button className="link-btn" onClick={() => setExcluded([])} style={{ flex: 'none' }}>Show all</button>

@@ -303,7 +303,7 @@ export function ClaudeLoginPrompt({ command, noBinary, off, onRecheck, compact }
   return (
     <div>
       <p style={{ fontSize: compact ? 13.5 : 14, color: 'var(--text)', lineHeight: 1.4, marginBottom: 4, fontWeight: 600 }}>
-        Turn on the AI assistant
+        Sign in to Claude
       </p>
       <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 12 }}>
         It runs on your own Claude subscription, so there is no API key and no extra charge. Sign in once{way === 'window' ? '' : ' with a setup token'}:
@@ -348,7 +348,7 @@ export function ClaudeLoginPrompt({ command, noBinary, off, onRecheck, compact }
                 style={{ flex: 1, minWidth: 0, padding: '6px 8px' }} />
               <button className="btn-primary" onClick={saveToken} disabled={savingToken || !token.trim()}
                 style={{ flexShrink: 0 }}>
-                {savingToken ? 'Saving…' : 'Turn on'}
+                {savingToken ? 'Saving…' : 'Sign in'}
               </button>
             </div>
             {tokenMsg && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{tokenMsg}</div>}
