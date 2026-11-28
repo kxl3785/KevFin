@@ -1,7 +1,21 @@
 import { useEffect, type KeyboardEvent } from 'react';
-import { fmtDate } from './format.ts';
+import { fmtDate, fmtMoney } from './format.ts';
 
 // Small UI helpers shared by the Budget page and its popups.
+
+// A transaction's amount the way every Budget row shows it: signed and with
+// cents, "−$45.10" for money out and "+$3,120.44" for money in. Totals stay
+// unsigned (fmtMoney); only individual transactions carry the sign.
+export function fmtTxnAmount(n: number): string {
+  return fmtMoney(n, { cents: true, sign: true });
+}
+
+// The colour of a category's group, as the server supplies it in the budget
+// taxonomy. Every category pill on the Budget page tints itself with it, so a
+// category is the same colour on every tab. Unknown categories are muted.
+export function categoryColor(groups: { color?: string; categories: { name: string }[] }[] | undefined, category: string): string {
+  return groups?.find(g => g.categories.some(c => c.name === category))?.color ?? 'var(--muted)';
+}
 
 // A transaction date the way every Budget list shows it: "Jun 18" within the
 // current year, "Jun 18, 2025" otherwise. Never ISO ("2026-06-18") or "6/18/26".
