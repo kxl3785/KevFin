@@ -5,6 +5,7 @@ import { SecLookThroughNotice } from '../SecContactEmail.tsx';
 import { isGeographic } from '../../lib/countryExposure.ts';
 import { aliasCue, aliasWords, isPseudoStock, isRealSector, topConcentration } from '../../lib/investments.ts';
 import { CARD, CardHeader } from './ui.tsx';
+import { TIP_BOX } from '../../lib/chartTooltip.ts';
 
 // "What you own" on the Investments page: the three look-through lists of the
 // earlier page (country / region, sector, stock) as tabs of one card. In each
@@ -79,10 +80,10 @@ function RankList({ rows, extra, money, label, showExtra }: { rows: Row[]; extra
                 <span className="inv-rank-amt">{money(r.value)}</span>
               </button>
               {hover === r.key && hasAccts && !isOpen && (
+                // The chart tooltip's surface; never wider than the row it hangs from.
                 <div style={{
-                  position: 'absolute', left: 18, top: '100%', zIndex: 20,
-                  background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8,
-                  padding: '8px 12px', boxShadow: 'var(--shadow-pop)', minWidth: 220, maxWidth: 'calc(100% - 18px)',
+                  ...TIP_BOX, position: 'absolute', left: 18, top: '100%', zIndex: 20,
+                  minWidth: 'min(220px, calc(100% - 18px))', maxWidth: 'calc(100% - 18px)',
                 }}>
                   <p style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Held in</p>
                   {r.accounts!.map(a => (

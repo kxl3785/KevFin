@@ -6,6 +6,8 @@ import MerchantIcon from './MerchantIcon.tsx';
 import { openTxnDetail } from './TransactionDetail.tsx';
 import CategoryPicker, { type PickerGroup } from './CategoryPicker.tsx';
 import { fmtMoney, fmtMoneyCompact } from '../lib/format.ts';
+import { tipRows } from '../lib/chartTooltip.ts';
+import { ChartTip, tipProps } from './ChartTooltip.tsx';
 import { fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
 import { inOutMortgage, needsCategory } from '../lib/budgetView.ts';
 
@@ -190,17 +192,24 @@ export default function CashFlowTrend({ privacy, version = 0, cats, groups, onRe
                     );
                   }} />
                 <YAxis tickFormatter={moneyK} tick={{ fill: MUTED, fontSize: 11 }} tickLine={false} axisLine={false} width={48} />
-                <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8 }}
-                  labelFormatter={(ym: string) => ymLong(ym) + (ym === thisMonth ? ' (month to date)' : ym === view.forecastMonth ? ' (forecast)' : '')}
-                  formatter={(v: number, n: string, item: { payload?: { month?: string } }) => {
-                    const isNet = n === 'net' || n === 'netF';
-                    // The dashed forecast line starts on the last actual month so the
-                    // two lines join; there it only repeats that month's real net.
-                    if (n === 'netF' && item?.payload?.month !== view.forecastMonth) return [null, null] as unknown as [string, string];
-                    if (n === 'mortgage') return [money(v) + ' (not in spending)', 'Mortgage'];
-                    const label = n === 'income' || n === 'incomeF' ? 'Income' : n === 'spending' || n === 'spendingF' ? 'Spending' : 'Net after mortgage';
-                    // Spending is plotted below zero, so show its size; net keeps its sign (a deficit reads as −$).
-                    return [(isNet ? (privacy ? '••••' : fmtMoney(v, { sign: true })) : money(Math.abs(v))) + (n.endsWith('F') ? ' (forecast)' : ''), label];
+                <Tooltip {...tipProps('bar')}
+                  content={p => {
+                    const ym = typeof p.label === 'string' ? p.label : '';
+                    return (
+                      <ChartTip active={p.active} viewBox={p.viewBox}
+                        title={ym && ymLong(ym) + (ym === thisMonth ? ' (month to date)' : ym === view.forecastMonth ? ' (forecast)' : '')}
+                        rows={tipRows(p.payload, (v, item) => {
+                          const n = String(item.dataKey);
+                          const isNet = n === 'net' || n === 'netF';
+                          // The dashed forecast line starts on the last actual month so the
+                          // two lines join; there it only repeats that month's real net.
+                          if (n === 'netF' && item.payload?.month !== view.forecastMonth) return null;
+                          if (n === 'mortgage') return { value: money(v) + ' (not in spending)', name: 'Mortgage' };
+                          const name = n === 'income' || n === 'incomeF' ? 'Income' : n === 'spending' || n === 'spendingF' ? 'Spending' : 'Net after mortgage';
+                          // Spending is plotted below zero, so show its size; net keeps its sign (a deficit reads as −$).
+                          return { value: (isNet ? (privacy ? '••••' : fmtMoney(v, { sign: true })) : money(Math.abs(v))) + (n.endsWith('F') ? ' (forecast)' : ''), name };
+                        })} />
+                    );
                   }} />
                 <ReferenceLine y={0} stroke="var(--border)" />
                 {view.boundaries.map(b => (

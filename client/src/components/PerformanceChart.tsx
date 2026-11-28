@@ -4,6 +4,9 @@ import {
   ResponsiveContainer, ReferenceLine,
 } from 'recharts';
 import { usePersistentState } from '../hooks/usePersistentState.ts';
+import { fmtDate } from '../lib/format.ts';
+import { tipRows } from '../lib/chartTooltip.ts';
+import { ChartTip, tipProps } from './ChartTooltip.tsx';
 import { periodLabel, isShortSpan, fmtFullDate, fmtMonthYear } from '../lib/periodLabel.ts';
 import {
   rangeBounds, windowSeries, commonStart, firstDateIn, fmtReturn, percentTicks, fmtTick,
@@ -378,21 +381,17 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
               />
               {/* The zero line: above it you've gained since the window began. */}
               <ReferenceLine y={0} stroke="var(--muted)" strokeWidth={1} ifOverflow="extendDomain" />
+              {/* Best return first. Privacy mode hides returns everywhere, the tooltip included. */}
               <Tooltip
-                contentStyle={{
-                  background: 'var(--bg)', border: '1px solid var(--border)',
-                  borderRadius: 8, fontSize: 12, padding: '8px 12px',
-                }}
-                itemSorter={item => -(item.value as number)}
-                labelFormatter={label =>
-                  new Date(label + 'T00:00:00').toLocaleDateString('en-US', {
-                    month: 'long', day: 'numeric', year: 'numeric',
-                  })
-                }
-                formatter={(value: number, id: string) => {
-                  const s = allSeries.find(x => x.id === id);
-                  return [privacy ? '••••' : fmtReturn(value / 100), s ? seriesName(s) : id];
-                }}
+                {...tipProps('line')}
+                content={p => (
+                  <ChartTip active={p.active} viewBox={p.viewBox}
+                    title={typeof p.label === 'string' ? fmtDate(p.label) : undefined}
+                    rows={tipRows([...(p.payload ?? [])].sort((a, b) => Number(b.value) - Number(a.value)), (v, item) => {
+                      const s = allSeries.find(x => x.id === item.dataKey);
+                      return { value: privacy ? '••••' : fmtReturn(v / 100), name: s ? seriesName(s) : String(item.dataKey) };
+                    })} />
+                )}
               />
               {benchmarksAll.map(s =>
                 active.has(s.id) && view.map.has(s.id) ? (

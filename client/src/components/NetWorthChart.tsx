@@ -7,6 +7,8 @@ import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerE
 import { useIsMobile } from '../hooks/useIsMobile.ts';
 import { axisScale, fmtAxisMoney, dateTicks } from '../lib/axis.ts';
 import { fmtMoney, fmtDate } from '../lib/format.ts';
+import { tipRows } from '../lib/chartTooltip.ts';
+import { ChartTip, tipProps } from './ChartTooltip.tsx';
 import {
   measureSpan, direction, fmtSpanChange, fmtSpanDates, fmtPctChange, describeMeasurement,
   type Measurement,
@@ -349,12 +351,14 @@ export default function NetWorthChart({
           tickMargin={6}
           tickFormatter={v => fmtAxisMoney(v, y.step)}
         />
+        {/* The chart is blurred and inert in privacy mode, so its tooltip never shows then. */}
         <Tooltip
-          contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, boxShadow: 'var(--shadow-pop)', fontSize: 13 }}
-          cursor={{ stroke: 'var(--muted)', strokeDasharray: '3 3' }}
-          labelStyle={{ color: 'var(--text)', marginBottom: 4 }}
-          labelFormatter={(d: string) => fmtDate(d)}
-          formatter={(val: number, name: string) => [fmtMoney(val), name]}
+          {...tipProps('line')}
+          content={p => (
+            <ChartTip active={p.active} viewBox={p.viewBox}
+              title={typeof p.label === 'string' ? fmtDate(p.label) : undefined}
+              rows={tipRows(p.payload, v => ({ value: fmtMoney(v) }))} />
+          )}
         />
         <Legend
           wrapperStyle={{ fontSize: 13, color: 'var(--muted)', cursor: 'pointer' }}

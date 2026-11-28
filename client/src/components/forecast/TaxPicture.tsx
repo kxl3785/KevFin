@@ -4,6 +4,8 @@ import { restateFlow, type SimResult, type SimTaxYear } from '../../lib/forecast
 import { CONVERSION_RATES, taxYearDetail, type TaxPlan } from '../../lib/taxPlan.ts';
 import { FIRST_TABLE_YEAR, LAST_TABLE_YEAR, IRMAA_TABLES, IRMAA_LOOKBACK_YEARS, type FilingStatus } from '../../lib/taxTables.ts';
 import { fmtMoneyCompact } from '../../lib/format.ts';
+import { tipRows } from '../../lib/chartTooltip.ts';
+import { ChartTip, tipProps } from '../ChartTooltip.tsx';
 import { usePersistentState } from '../../hooks/usePersistentState.ts';
 import { FitTip } from './FitTip.tsx';
 import { CardHead, CardMeta, InlineTip, StatTile, Tiles } from './ui.tsx';
@@ -376,12 +378,13 @@ export default function TaxPicture({
                 <XAxis dataKey="label" tick={{ fill: 'var(--muted)', fontSize: 12 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={4} />
                 <YAxis tick={{ fill: 'var(--muted)', fontSize: 12 }} tickLine={false} axisLine={false} width={privacy ? 20 : 52}
                   tickFormatter={(v: number) => (privacy ? '' : fmtMoneyCompact(v))} />
+                {/* `money` is the page's, which masks amounts in privacy mode. */}
                 <Tooltip
-                  cursor={{ fill: 'var(--muted)', fillOpacity: 0.12 }}
-                  contentStyle={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12, padding: '8px 12px' }}
-                  labelStyle={{ color: 'var(--text)' }}
-                  labelFormatter={(l: string) => `Age ${l}`}
-                  formatter={(value: number) => [money(value), 'Converted']}
+                  {...tipProps('bar')}
+                  content={p => (
+                    <ChartTip active={p.active} viewBox={p.viewBox} title={p.label != null ? `Age ${p.label}` : undefined}
+                      rows={tipRows(p.payload, v => ({ value: money(v), name: 'Converted' }))} />
+                  )}
                 />
                 <Bar dataKey="amount" fill="var(--accent)" isAnimationActive={false} />
               </BarChart>
