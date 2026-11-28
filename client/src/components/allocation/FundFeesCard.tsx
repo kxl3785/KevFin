@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { fmtRatio } from '../../lib/feeDrag.ts';
 import { fmtMoney } from '../../lib/format.ts';
 import { displayName } from '../../lib/nameCase.ts';
+import { sharesText } from '../../lib/investments.ts';
 import { feeGroups, foldList, freeLine, holdingLabel, namedList } from '../../lib/fundFees.ts';
 import { feeDragOver, fineMoney, sourceLabel, useForecastRates, type FeeCheckupData, type FeeRow, type Money } from './FeeCheckup.tsx';
 import { CARD, CardHeader, NOTE, StatTile, SubHeading } from './ui.tsx';
@@ -17,9 +18,6 @@ import { CARD, CardHeader, NOTE, StatTile, SubHeading } from './ui.tsx';
 // One headline figure's slot: grows to fill its row, wraps below ~140px.
 const FIGURE: React.CSSProperties = { flex: '1 1 140px', minWidth: 0, display: 'grid' };
 const SR_ONLY: React.CSSProperties ={ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' };
-
-// "12%" / "0.4%" / "<0.1%": whole percents unless that would hide a sliver.
-const share = (p: number) => (p >= 0.01 ? `${Math.round(p * 100)}%` : p >= 0.001 ? `${(p * 100).toFixed(1)}%` : '<0.1%');
 
 export default function FundFeesCard({ fees, money, privacy, onShowPositions, reserveRight = 0 }: {
   fees: { data: FeeCheckupData | null; loading: boolean; error: string | null; refetch: () => unknown };
@@ -118,6 +116,8 @@ export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
   const cents: Money = n => (privacy ? '••••••' : fmtMoney(n, { cents: true }));
   const { shown, folds } = foldList(rows, all);
   const opens = rows.some(({ row }) => row.accounts?.length);
+  // Each holding's share of the fees, as text that adds up across the list.
+  const texts = sharesText(rows.map(x => x.share));
   return (
     <>
       <SubHeading tipLabel="Where the fees go" style={{ margin: '18px 0 6px' }}
@@ -131,7 +131,7 @@ export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
         <span style={{ textAlign: 'right' }}>Cost / yr</span>
       </div>
       <ul id={listId} className="inv-held">
-        {shown.map(({ row: r, share: s }) => {
+        {shown.map(({ row: r, share: s }, i) => {
           const label = holdingLabel(r);
           const accounts = r.accounts?.length ? r.accounts : null;
           const isOpen = !!accounts && open === r.id;
@@ -149,7 +149,7 @@ export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
                 <span style={SR_ONLY}> a year ({sourceLabel(r)}), </span>
               </span>
               <span className="inv-rank-amt">
-                {fine(r.annualCost ?? 0)}<span style={SR_ONLY}> a year, {share(s)} of your fund fees</span>
+                {fine(r.annualCost ?? 0)}<span style={SR_ONLY}> a year, {texts[i]} of your fund fees</span>
               </span>
             </>
           );

@@ -3,7 +3,7 @@ import {
   splitPositions, investedSummary, unrealizedGain, driftPill, offTarget, driftWords, movesText, roundAbout,
   topConcentration, isDirectSource, isPseudoStock, isRealSector, aliasCue, aliasWords, sortPositions, migrateOrder, migrateWidths, cardWidth, cardsFillingRow,
   jumpLinks, feesJumpTarget, INV_ANCHORS, INV_CARDS, measuredTableWidth, locationFit,
-  type PositionLike,
+  type PositionLike, sharesText, rowPartners,
 } from './investments.ts';
 import { rebalance } from './rebalance.ts';
 
@@ -227,5 +227,34 @@ describe('asset-location table fit', () => {
   });
   it('shows the full figures in a scroll area until the card is measured', () => {
     expect(locationFit(null, W)).toEqual({ layout: 'full', scroll: true });
+  });
+});
+
+describe('sharesText', () => {
+  it('adds up: one decimal when a share is under 1%, never 100% beside 0.1%', () => {
+    // The bug: BND 99.9% read "100%" beside DFEMX "0.1%".
+    expect(sharesText([0.999, 0.001])).toEqual(['99.9%', '0.1%']);
+    expect(sharesText([0.9996, 0.0004])).toEqual(['100.0%', '<0.1%']);
+  });
+  it('whole percents by largest remainder otherwise', () => {
+    expect(sharesText([0.6, 0.4])).toEqual(['60%', '40%']);
+    expect(sharesText([1 / 3, 1 / 3, 1 / 3])).toEqual(['34%', '33%', '33%']);
+    expect(sharesText([0.425, 0.425, 0.15])).toEqual(['43%', '42%', '15%']);
+  });
+  it('is safe on nothing', () => {
+    expect(sharesText([])).toEqual([]);
+    expect(sharesText([0, Number.NaN])).toEqual(['0%', '0%']);
+  });
+});
+
+describe('rowPartners', () => {
+  it('pairs half cards that share a row', () => {
+    const full = (k: string) => k === 'positions';
+    const p = rowPartners(['assets', 'exposure', 'positions', 'location', 'fees', 'bonds'], full);
+    expect(p.get('assets')).toBe('exposure');
+    expect(p.get('exposure')).toBe('assets');
+    expect(p.get('location')).toBe('fees');
+    expect(p.has('bonds')).toBe(false);
+    expect(p.has('positions')).toBe(false);
   });
 });

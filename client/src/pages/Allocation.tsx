@@ -21,7 +21,7 @@ import { DEFAULT_RANGE, type PerfRange } from '../lib/perfWindow.ts';
 import { isCompleteTargets } from '../lib/allocationTargets.ts';
 import { combineServed, updatedLabel } from '../lib/served.ts';
 import {
-  investedSummary, unrealizedGain, splitPositions, offTarget, migrateOrder, migrateWidths, cardWidth, cardsFillingRow, jumpLinks, feesJumpTarget, INV_ANCHORS, type CardWidth,
+  investedSummary, unrealizedGain, splitPositions, offTarget, migrateOrder, migrateWidths, cardWidth, cardsFillingRow, rowPartners, jumpLinks, feesJumpTarget, INV_ANCHORS, type CardWidth,
 } from '../lib/investments.ts';
 
 // The Investments page: headline figures, the performance chart, the
@@ -397,6 +397,11 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
   };
   const keys = order.filter(k => sectionNodes[k]);
   const fillsRow = cardsFillingRow(keys, isFull);
+  // Cards in a row stretch to the taller one, so a row's bottoms line up. Not
+  // while the allocation card has its worksheet open: it runs far longer than
+  // the card beside it, which would otherwise stand mostly empty.
+  const partners = rowPartners(keys, isFull);
+  const ownHeight = new Set(worksheetOpen && partners.has('assets') ? ['assets', partners.get('assets')!] : []);
   const jumps = jumpLinks(keys);
 
   return (
@@ -482,6 +487,7 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
                 // A jump-row link focuses the card; no ring for that (as on the Forecast).
                 outline: dragOver === key ? '2px dashed var(--accent)' : arranging ? undefined : 'none',
                 ...(isFull(key) || fillsRow.has(key) ? { gridColumn: '1 / -1' } : {}),
+                ...(ownHeight.has(key) ? { alignSelf: 'start' } : {}),
               }}
             >
               {/* Reorder / resize controls sit in the card's right padding strip,
@@ -497,7 +503,7 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
                     onKeyDown={e => moveByKey(e, key, keys)}
                     title="Drag, or use the arrow keys, to reorder">⠿</span>
                   <button type="button" onClick={() => toggleWidth(key)}
-                    aria-label={isFull(key) ? 'Shrink to half width' : 'Expand to full width'}
+                    aria-label={isFull(key) ? 'Shrink to half width' : fillsRow.has(key) ? 'Keep at full width' : 'Expand to full width'}
                     title={isFull(key) ? 'Shrink to half width'
                       : fillsRow.has(key) ? 'Full width because nothing sits beside it. Click to keep it full width.'
                       : 'Expand to full width'}>

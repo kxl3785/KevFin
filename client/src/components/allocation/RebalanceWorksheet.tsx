@@ -20,9 +20,10 @@ import { FOOTER, NOTE, NUM } from './ui.tsx';
 //
 // Like the bars on the allocation card, only the investable classes
 // the targets cover are compared (renormalised to 100% of themselves); real
-// estate and other assets sit outside the targets and are listed in a note.
-// Homes switched off on the allocation card are not counted at all, because the server
-// already leaves them out of byAssetClass.
+// estate and other assets sit outside the targets, and the card's own footnote
+// ("Not in your targets: …") names them once, under the worksheet. Homes
+// switched off on the allocation card are not counted at all, because the
+// server already leaves them out of byAssetClass.
 
 type Money = (n: number) => string;
 interface ClassSlice { name: string; value: number }
@@ -97,8 +98,10 @@ function Amount({ value, caption, strong = true, muted = false }: { value: React
   );
 }
 
-export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskProfile, compact = false }: {
-  classes: ClassSlice[]; homes: HomeLot[]; money: Money;
+export function WorksheetBody({ classes, money, riskProfile, onOpenRiskProfile, compact = false }: {
+  classes: ClassSlice[]; money: Money;
+  /** Not read: the allocation card's footnote covers the homes. */
+  homes?: HomeLot[];
   riskProfile: RiskProfile | null; onOpenRiskProfile: () => void;
   /** Narrow container (the card at half width): use the stacked phone rows. */
   compact?: boolean;
@@ -138,7 +141,6 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
     for (const c of classes) if (META_KEYS.includes(c.name)) v[c.name] = (v[c.name] ?? 0) + c.value;
     return v;
   }, [classes]);
-  const outside = classes.filter(c => !META_KEYS.includes(c.name) && c.value > 0.5);
   // Kinds that net below zero (e.g. a margin balance): counted as $0 here.
   const negatives = negativeClasses(values, META_KEYS);
 
@@ -330,22 +332,6 @@ export function WorksheetBody({ classes, homes, money, riskProfile, onOpenRiskPr
             </p>
           )}
 
-          {(outside.length > 0 || homes.some(h => h.excluded)) && (
-            <p style={{ ...NOTE, marginTop: 12 }}>
-              {outside.length > 0 && (
-                <>
-                  {outside.map((c, i) => (
-                    <span key={c.name}>
-                      {i > 0 ? (i === outside.length - 1 ? ' and ' : ', ') : ''}
-                      {labelOf(c.name)} ({money(c.value)})
-                    </span>
-                  ))}
-                  {' '}{outside.length === 1 ? 'sits' : 'sit'} outside the targets, so the worksheet leaves {outside.length === 1 ? 'it' : 'them'} out, the same as the bars above.{' '}
-                </>
-              )}
-              {homes.some(h => h.excluded) && 'Homes switched off under “Show them” are not counted at all.'}
-            </p>
-          )}
         </>
       )}
 

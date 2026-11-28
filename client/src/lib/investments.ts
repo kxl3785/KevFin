@@ -5,7 +5,7 @@
 // Positions table's sort, and the saved card layout. Dependency-free so the
 // rules are unit-tested (investments.test.ts); the components only format.
 
-import type { RebalanceResult, RebalanceRow } from './rebalance.ts';
+import { roundToSum, type RebalanceResult, type RebalanceRow } from './rebalance.ts';
 import { assetClassLabel } from './riskProfiles.ts';
 
 // ---- Invested money vs other assets ---------------------------------------
@@ -228,6 +228,25 @@ export function topConcentration(
   };
 }
 
+// ---- Shares of a whole, as text ----------------------------------------------
+
+// Shares of one whole (fractions, 0..1) as text that adds up as it should:
+// whole percents by the largest-remainder method ("60%", "40%"); when any share
+// is under 1%, every share takes one decimal instead, so a 99.9% / 0.1% split
+// reads that way and never "100%" beside "0.1%". A share too small even for
+// that reads "<0.1%" (or "<1%"). Used by Bond quality's "Held in" and grades
+// and Fund fees' list, whose shares are each of their own total.
+export function sharesText(shares: number[]): string[] {
+  const pos = shares.map(s => (Number.isFinite(s) && s > 0 ? s : 0));
+  const fine = pos.some(s => s > 0 && s < 0.01);
+  const scale = fine ? 10 : 1;
+  const raw = pos.map(s => s * 100 * scale);
+  const rounded = roundToSum(raw, Math.round(raw.reduce((t, v) => t + v, 0)));
+  return rounded.map((v, i) => (pos[i] > 0 && v === 0
+    ? (fine ? '<0.1%' : '<1%')
+    : `${(v / scale).toFixed(fine ? 1 : 0)}%`));
+}
+
 // ---- Positions table sort -----------------------------------------------------
 
 export type PositionSortKey = 'name' | 'class' | 'value' | 'cost' | 'gain' | 'fee' | 'feeCost';
@@ -276,6 +295,19 @@ export function sortPositions<T extends Pick<PositionLike, 'symbol' | 'name' | '
 export const defaultSortDir = (key: PositionSortKey): 'asc' | 'desc' => (key === 'name' || key === 'class' ? 'asc' : 'desc');
 
 // ---- Saved card layout ----------------------------------------------------------
+
+// Which half-width card sits beside which, row by row, by the same walk as
+// cardsFillingRow below: a half card starts a row and the next half card (if
+// no full one comes first) shares it. Both directions are in the map.
+export function rowPartners(keys: string[], isFull: (k: string) => boolean): Map<string, string> {
+  const out = new Map<string, string>();
+  let waiting: string | null = null;
+  for (const k of keys) {
+    if (isFull(k)) { waiting = null; continue; }
+    if (waiting) { out.set(waiting, k); out.set(k, waiting); waiting = null; } else waiting = k;
+  }
+  return out;
+}
 
 export type CardWidth = 'half' | 'full';
 // Default order. "Fund fees" sits beside "Where your investments sit" (both
