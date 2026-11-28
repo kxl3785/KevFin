@@ -105,6 +105,21 @@ describe('getFeeCheckup', () => {
     expect(lookups.sort()).toEqual(['BND', 'GBTC', 'MYST', 'VTI']);
   });
 
+  it('carries each holding\'s accounts, as the allocation splits it, so the fee can be placed', async () => {
+    const { getFeeCheckup } = await import('./feeCheckup.js');
+    const r = await getFeeCheckup(alloc(holdings()));
+    const vti = r.rows.find(x => x.id === 'VTI')!;
+    expect(vti.accounts).toEqual([{ name: 'Individual', value: 30_000 }, { name: 'Rollover IRA', value: 30_000 }]);
+    // The accounts add up to the row, so their fees (value × ratio) add up to its yearly cost.
+    for (const row of r.rows) {
+      expect((row.accounts ?? []).reduce((s, a) => s + a.value, 0)).toBeCloseTo(row.value);
+      if (row.annualCost != null) expect((row.accounts ?? []).reduce((s, a) => s + a.value * row.expenseRatio!, 0)).toBeCloseTo(row.annualCost);
+    }
+    // Unknown rows keep theirs too; a cost basis isn't copied across.
+    expect(r.rows.find(x => x.id === 'MYST')!.accounts).toEqual([{ name: 'Rollover IRA', value: 10_000 }]);
+    expect(Object.keys(vti.accounts![0])).toEqual(['name', 'value']);
+  });
+
   it('never prices an untickered fund by its proxy ticker', async () => {
     ratios.ITOT = 0.0003;
     quoteTypes.ITOT = 'ETF';

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { broadNonEquity, fallbackSector, looksInternational, looksDomesticEquityFund, lookThroughNotice, bondHolding, sortBondHoldings } from './allocation.js';
+import { broadNonEquity, fallbackSector, looksInternational, looksDomesticEquityFund, lookThroughNotice, bondHolding, sortBondHoldings, bondRatings, type RatedBondFund } from './allocation.js';
 
 describe('allocation name classification', () => {
   // "Treasury Wine Estates" still matches by name; getAllocation guards that by
@@ -63,5 +63,68 @@ describe('bond card "Held in" list', () => {
       bondHolding('C', 'c', 20, 20, accts({ x: 20 })),
     ]);
     expect(list.map(h => h.symbol)).toEqual(['B', 'C', 'A']);
+  });
+});
+
+describe('bond card grades and the funds behind each', () => {
+  const accts = (o: Record<string, number>) => new Map(Object.entries(o).map(([k, v]) => [k, { value: v }]));
+  const fund = (symbol: string, bondValue: number, positionValue: number, accounts: Record<string, number>, ratings: Record<string, number> | null): RatedBondFund =>
+    ({ symbol, name: `${symbol} Fund`, bondValue, positionValue, accounts: accts(accounts), ratings });
+  const sum = (xs: { value: number }[]) => xs.reduce((s, x) => s + x.value, 0);
+
+  // BND: $60k, all bonds, 70% AAA / 30% AA, held $40k + $20k in two accounts.
+  // VBIAX: a $100k 60/40 fund ($40k bonds), 50% AA / 50% BBB, in one account.
+  const BND = fund('BND', 60_000, 60_000, { Brokerage: 40_000, Roth: 20_000 }, { AAA: 0.7, AA: 0.3 });
+  const VBIAX = fund('VBIAX', 40_000, 100_000, { '401k': 100_000 }, { AA: 0.5, BBB: 0.5 });
+
+  it('lists each grade\'s funds with their dollars at that grade, largest first', () => {
+    const grades = bondRatings([BND, VBIAX], 100_000);
+    expect(grades.map(g => g.name)).toEqual(['AAA', 'AA', 'BBB']);
+    const aa = grades.find(g => g.name === 'AA')!;
+    // BND 60k × 30% = 18k; VBIAX 40k × 50% = 20k.
+    expect(aa.contributors.map(c => [c.symbol, c.value])).toEqual([['VBIAX', 20_000], ['BND', 18_000]]);
+    expect(aa.value).toBeCloseTo(38_000);
+    expect(aa.pct).toBeCloseTo(0.38);
+    expect(aa.contributors[1].name).toBe('BND Fund');
+  });
+
+  it('adds up: contributors to their grade, grades to the total, accounts to each contribution', () => {
+    const grades = bondRatings([BND, VBIAX], 100_000);
+    for (const g of grades) {
+      expect(sum(g.contributors)).toBeCloseTo(g.value);
+      for (const c of g.contributors) expect(sum(c.accounts)).toBeCloseTo(c.value);
+    }
+    expect(sum(grades)).toBeCloseTo(100_000);
+    expect(grades.reduce((s, g) => s + g.pct, 0)).toBeCloseTo(1);
+    // BND's AAA part, split 2:1 like the position.
+    const aaa = grades.find(g => g.name === 'AAA')!.contributors[0];
+    expect(aaa.accounts).toEqual([{ name: 'Brokerage', value: 28_000 }, { name: 'Roth', value: 14_000 }]);
+    // VBIAX's BBB part: its bond dollars at BBB, all in its one account.
+    expect(grades.find(g => g.name === 'BBB')!.contributors[0].accounts).toEqual([{ name: '401k', value: 20_000 }]);
+  });
+
+  it('leaves a fund with no published ratings out of every grade, and scales the rest up to all bonds', () => {
+    // $25k more in a fund that publishes nothing: rated $100k of $125k.
+    const NONE = fund('AOR', 25_000, 60_000, { IRA: 60_000 }, null);
+    const EMPTY = fund('XYZ', 5_000, 5_000, { IRA: 5_000 }, {});
+    const grades = bondRatings([BND, VBIAX, NONE, EMPTY], 130_000);
+    for (const g of grades) {
+      expect(g.contributors.some(c => c.symbol === 'AOR' || c.symbol === 'XYZ')).toBe(false);
+      expect(sum(g.contributors)).toBeCloseTo(g.value);
+      for (const c of g.contributors) expect(sum(c.accounts)).toBeCloseTo(c.value);
+    }
+    // The bar still covers all $130k, in the rated funds' proportions.
+    expect(sum(grades)).toBeCloseTo(130_000);
+    expect(grades.find(g => g.name === 'AA')!.pct).toBeCloseTo(0.38);
+    expect(grades.find(g => g.name === 'AA')!.value).toBeCloseTo(38_000 * 1.3);
+    // "Not rated" only appears when a fund itself reports unrated bonds.
+    expect(grades.some(g => g.name === 'Not rated')).toBe(false);
+    const own = bondRatings([fund('HYG', 10_000, 10_000, { IRA: 10_000 }, { BB: 0.9, 'Not rated': 0.1 })], 10_000);
+    expect(own.find(g => g.name === 'Not rated')!.contributors.map(c => [c.symbol, c.value])).toEqual([['HYG', 1_000]]);
+  });
+
+  it('has no grades when no fund publishes ratings, or there are no bonds', () => {
+    expect(bondRatings([fund('AOR', 25_000, 60_000, { IRA: 60_000 }, null)], 25_000)).toEqual([]);
+    expect(bondRatings([], 0)).toEqual([]);
   });
 });

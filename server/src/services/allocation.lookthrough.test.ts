@@ -116,6 +116,11 @@ describe('getAllocation look-through', () => {
     expect(aa.pct).toBeCloseTo((5000 * 0.7 + 800) / 5800);
     expect(a.bonds!.byRating.map(r => r.name)).toEqual(['AAA', 'AA', 'A']);
     expect(a.bonds!.avgDuration).toBeCloseTo((5000 * 6 + 800 * 7) / 5800);
+    // Each grade lists its funds (AOR, unrated, is in none), and they add up.
+    expect(aa.contributors.map(c => c.symbol || c.name)).toEqual(['BND', 'BJC 401k Trust 2055']);
+    for (const g of a.bonds!.byRating) expect(g.contributors.reduce((s, c) => s + c.value, 0)).toBeCloseTo(g.value);
+    expect(a.bonds!.byRating.reduce((s, g) => s + g.value, 0)).toBeCloseTo(9800);
+    expect(a.bonds!.heldIn!.filter(h => h.unrated).map(h => h.symbol)).toEqual(['AOR']);
   });
 
   it('lets a description beat the name: a "bond"-named holding described as mostly stock', async () => {
