@@ -56,14 +56,14 @@ export const RISK_PROFILES: Record<ProfileId, RiskProfile> = {
   },
   'moderately-conservative': {
     id: 'moderately-conservative',
-    name: 'Moderately Conservative',
+    name: 'Moderately conservative',
     blurb: 'Income with a little growth. Still bond-tilted, but more equity than a pure preservation mix.',
     model: { 'Domestic Stock': 28, 'Foreign Stock': 17, 'Bonds': 42, 'Short Term': 10, 'Commodities': 3, 'Crypto': 0 },
   },
   moderate: {
     id: 'moderate',
     name: 'Moderate',
-    blurb: 'A balanced 60/40-style mix — growth and stability roughly in step.',
+    blurb: 'A balanced 60/40-style mix, with growth and stability roughly in step.',
     model: { 'Domestic Stock': 38, 'Foreign Stock': 22, 'Bonds': 30, 'Short Term': 6, 'Commodities': 4, 'Crypto': 0 },
   },
   growth: {
@@ -100,7 +100,7 @@ export const QUESTIONS: Question[] = [
     id: 'goal',
     prompt: 'What is your primary goal for this portfolio?',
     options: [
-      { label: 'Preserve capital — avoid losses', points: 1 },
+      { label: 'Preserve capital and avoid losses', points: 1 },
       { label: 'Generate income with some growth', points: 2 },
       { label: 'Balanced growth and stability', points: 3 },
       { label: 'Maximize long-term growth', points: 4 },
@@ -109,7 +109,7 @@ export const QUESTIONS: Question[] = [
   {
     id: 'reaction',
     prompt: 'Your portfolio drops 20% in a year. What do you do?',
-    help: 'There are no wrong answers — this gauges how you behave under stress.',
+    help: 'There are no wrong answers: this gauges how you behave under stress.',
     options: [
       { label: 'Sell everything to stop further losses', points: 1 },
       { label: 'Sell some and move to safer assets', points: 2 },
@@ -121,10 +121,10 @@ export const QUESTIONS: Question[] = [
     id: 'experience',
     prompt: 'How would you describe your investing experience?',
     options: [
-      { label: 'None — this is new to me', points: 1 },
-      { label: 'Limited — mostly cash and CDs', points: 2 },
-      { label: 'Good — I own stocks and funds', points: 3 },
-      { label: 'Extensive — I actively manage a diversified portfolio', points: 4 },
+      { label: 'None: this is new to me', points: 1 },
+      { label: 'Limited: mostly cash and CDs', points: 2 },
+      { label: 'Good: I own stocks and funds', points: 3 },
+      { label: 'Extensive: I actively manage a diversified portfolio', points: 4 },
     ],
   },
   {
@@ -154,8 +154,8 @@ export const QUESTIONS: Question[] = [
     help: 'A proxy for how long your money can stay invested.',
     options: [
       { label: '65 or older', points: 1 },
-      { label: '50 – 64', points: 2 },
-      { label: '35 – 49', points: 3 },
+      { label: '50 to 64', points: 2 },
+      { label: '35 to 49', points: 3 },
       { label: 'Under 35', points: 4 },
     ],
   },
