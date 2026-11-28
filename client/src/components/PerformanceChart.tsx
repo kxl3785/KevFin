@@ -332,11 +332,11 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
           <div className="seg scroll-row" role="group" aria-label="Chart period" style={{ flexWrap: 'wrap', maxWidth: '100%' }}>
             {PRESETS.map(r => (
               <button key={r.key} type="button" onClick={() => onSel({ ...sel, range: r.key })} aria-pressed={range === r.key}
-                className={'seg-btn' + (range === r.key ? ' active' : '')} style={{ minHeight: 30 }}
+                className={'seg-btn' + (range === r.key ? ' active' : '')}
                 title={r.key === 'ALL' ? 'All fetched history (capped at 5 years)' : undefined}>{r.label}</button>
             ))}
             <button type="button" onClick={openCustom} aria-pressed={range === 'custom'}
-              className={'seg-btn' + (range === 'custom' ? ' active' : '')} style={{ minHeight: 30 }}>Custom</button>
+              className={'seg-btn' + (range === 'custom' ? ' active' : '')}>Custom</button>
           </div>
           {range === 'custom' && data && (
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, color: 'var(--muted)', flexWrap: 'wrap' }}>

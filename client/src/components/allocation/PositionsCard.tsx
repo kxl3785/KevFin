@@ -116,15 +116,15 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
 
   return (
     <>
-      <tr>
-        <td className="l" style={{ width: 18, paddingRight: 0 }}>
+      <tr className="row">
+        <td className="l x" style={{ width: 18, paddingRight: 0 }}>
           {expandable && (
             <button type="button" className="inv-cell-btn" onClick={() => setExpanded(e => !e)} aria-expanded={expanded}
               aria-label={`${expanded ? 'Hide' : 'Show'} accounts holding ${h.symbol || h.name}`}
               style={{ color: 'var(--muted)', fontSize: 12, width: 16 }}>{expanded ? '▾' : '▸'}</button>
           )}
         </td>
-        <td className="l">
+        <td className="l h">
           <span className="inv-pos-holding">
             {h.symbol && <span className="tk">{h.symbol}</span>}
             <span className="nm" title={displayName(h.name)} style={!h.symbol ? { color: 'var(--text)' } : undefined}>
@@ -134,17 +134,17 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
             </span>
           </span>
         </td>
-        <td className="l">
+        <td className="l" data-label="Class">
           <button type="button" className="inv-cell-btn edit" onClick={() => onClassify(id)}
             title={h.overridden ? 'Set by you: click to change the asset class' : 'Click to change the asset class'}
             style={{ fontSize: 12 }}>
             {classLabel(h.assetClass)}{h.overridden && <span style={{ color: 'var(--accent)' }} title="Your choice"> •</span>}
-            {' '}<span aria-hidden="true" style={{ color: 'var(--muted)' }}>✎</span>
+            <span aria-hidden="true" style={{ color: 'var(--muted)', marginLeft: 4 }}>✎</span>
           </button>
         </td>
-        <td>{money(h.value)}</td>
-        <td style={{ color: 'var(--muted)' }}>{invested && investedTotal > 0 ? `${(h.value / investedTotal * 100).toFixed(1)}%` : <small>n/a</small>}</td>
-        <td>
+        <td className="v">{money(h.value)}</td>
+        <td data-label="Share" style={{ color: 'var(--muted)' }}>{invested && investedTotal > 0 ? `${(h.value / investedTotal * 100).toFixed(1)}%` : <small>n/a</small>}</td>
+        <td data-label="Cost">
           {editable ? (
             <button type="button" className={'inv-cell-btn' + (cb != null ? ' edit' : '')} onClick={() => onEditBasis(id)} title={costTitle}
               style={{ color: cb == null ? 'var(--accent)' : estimated ? 'var(--muted)' : 'var(--text)', fontSize: cb == null ? 12 : 13 }}>
@@ -160,7 +160,7 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
             </button>
           ) : <span style={{ color: 'var(--muted)' }} title={costTitle}>{cb != null ? money(cb) : '—'}</span>}
         </td>
-        <td style={{ color: gainColor }} title={partial ? 'Gain on the portion with a known basis only' : undefined}>
+        <td data-label="Gain" style={{ color: gainColor }} title={partial ? 'Gain on the portion with a known basis only' : undefined}>
           {gain == null ? '—' : (
             <>
               {partial && (
@@ -171,8 +171,8 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
             </>
           )}
         </td>
-        <td>{feeCell}</td>
-        <td>{feeCostCell}</td>
+        <td data-label="Fee">{feeCell}</td>
+        <td data-label="Cost/yr">{feeCostCell}</td>
       </tr>
 
       {editingFee && fee && (
@@ -192,7 +192,7 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
                 {describable && <HoldingProfileEditor id={h.profileId ?? id} name={h.name} mix={h.profile ?? null} onSaved={onProfileSaved} />}
               </div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 96px 110px 120px', maxWidth: 560, fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.4, padding: '2px 0 4px' }}>
+            <div className="inv-pos-accts" style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.4, padding: '2px 0 4px' }}>
               <span>Account</span><span style={{ textAlign: 'right' }}>Value</span><span style={{ textAlign: 'right' }}>Cost</span><span style={{ textAlign: 'right' }}>Gain / loss</span>
             </div>
             {h.accounts.map(a => {
@@ -200,7 +200,7 @@ function PositionRow({ h, invested, investedTotal, money, moneyFine, privacy, ed
               const ag = acb != null ? a.value - acb : null;
               const agColor = gainTone(ag, privacy, 'var(--text)');
               return (
-                <div key={a.name} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 96px 110px 120px', maxWidth: 560, fontSize: 12, padding: '3px 0' }}>
+                <div key={a.name} className="inv-pos-accts" style={{ fontSize: 12, padding: '3px 0' }}>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingRight: 8 }}>{a.name}</span>
                   <span style={{ textAlign: 'right' }}>{money(a.value)}</span>
                   <span style={{ textAlign: 'right', color: 'var(--muted)' }} title={acb == null ? 'No cost basis reported for this account' : undefined}>{acb != null ? money(acb) : '—'}</span>
@@ -329,8 +329,11 @@ export default function PositionsCard({
             </label>
           </div>
 
-          {/* Wider than a phone: it scrolls sideways inside the card. */}
-          <div className="scroll-x"><div className="tbl-scroll" style={{ ['--tbl-min']: '820px' } as React.CSSProperties}>
+          {/* A real table, scrolling sideways inside the card on a narrow
+              desktop window; on a phone each row reflows instead (index.css):
+              holding and value on the first line, the other figures,
+              labelled, on the next, as the page's other lists read. */}
+          <div className="inv-pos-wrap">
             <table className="inv-pos">
               <caption style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Your positions</caption>
               <thead>
@@ -383,7 +386,7 @@ export default function PositionsCard({
                 )}
               </tbody>
             </table>
-          </div></div>
+          </div>
 
           {anyPartial && (
             <p style={{ ...NOTE, marginTop: 10 }}>

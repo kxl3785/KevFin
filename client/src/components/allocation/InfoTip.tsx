@@ -31,7 +31,7 @@ export default function InfoTip({ label, text, children, width = 260 }: {
       onMouseLeave={() => setOpen(false)}
     >
       <button
-        type="button"
+        type="button" className="inv-tip"
         aria-label={label ? `More about ${label}` : 'More info'}
         aria-expanded={open}
         aria-describedby={id}

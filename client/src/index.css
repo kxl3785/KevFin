@@ -1517,7 +1517,9 @@ body.chart-page-open { overflow: hidden; }
   .inv-rank-bar { display: none; }
 }
 
-/* Positions table: a real table, scrolling sideways inside its card on a phone. */
+/* Positions table: a real table, scrolling sideways inside its card when a
+   desktop window is too narrow for it; on a phone its rows reflow (below). */
+.inv-pos-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .inv-pos { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .inv-pos th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); text-align: right; padding: 0 8px 8px; white-space: nowrap; border-bottom: 1px solid var(--border); }
 .inv-pos th.l, .inv-pos td.l { text-align: left; }
@@ -1534,6 +1536,52 @@ body.chart-page-open { overflow: hidden; }
 .inv-pos-holding > .nm { min-width: 0; white-space: nowrap; }
 .inv-cell-btn { background: transparent; border: none; padding: 2px 0; color: inherit; font: inherit; cursor: pointer; border-radius: 3px; }
 .inv-cell-btn.edit { border-bottom: 1px dashed var(--border); border-radius: 0; }
+/* An opened row's accounts: account, value, cost, gain. */
+.inv-pos-accts { display: grid; grid-template-columns: minmax(0, 1fr) 96px 110px 120px; max-width: 560px; }
+
+/* Phone: no sideways scroll to read Positions. Each row is two lines, like
+   the page's other lists: the opener, the holding (its name truncating) and
+   its value; then the other figures, each with a small label, wrapping as
+   needed. The column headings become a wrapping row of sort buttons. */
+@media (max-width: 680px) {
+  .inv-pos-wrap { overflow: visible; }
+  .inv-pos, .inv-pos thead, .inv-pos tbody { display: block; }
+  .inv-pos thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; border-bottom: 1px solid var(--border); padding-bottom: 2px; }
+  .inv-pos th { padding: 0; border: none; }
+  .inv-pos th:first-child, .inv-pos th:nth-child(5) { display: none; }
+  .inv-pos tbody tr { display: block; }
+  .inv-pos tbody td { display: block; padding: 8px 0; text-align: left; }
+  .inv-pos tbody tr.row {
+    display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 2px;
+    padding: 4px 0 8px; border-bottom: 1px solid var(--border);
+  }
+  .inv-pos tbody tr.row > td { padding: 0; border: none; white-space: nowrap; font-size: 12px; line-height: 24px; color: var(--muted); display: inline-flex; align-items: baseline; gap: 4px; }
+  .inv-pos tbody tr.row > td.x { order: 1; width: 32px; flex: none; min-height: 32px; align-items: center; }
+  .inv-pos tbody tr.row > td.h { order: 2; flex: 1 1 0; min-width: 0; font-size: 13px; color: var(--text); }
+  .inv-pos tbody tr.row > td.v { order: 3; font-size: 13px; font-weight: 600; color: var(--text); }
+  /* The break between the two lines. */
+  .inv-pos tbody tr.row::after { content: ''; order: 4; flex-basis: 100%; height: 0; }
+  .inv-pos tbody tr.row > td[data-label] { order: 5; color: var(--text); }
+  .inv-pos tbody tr.row > td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 11px; }
+  .inv-pos-holding { max-width: none; width: 100%; }
+  .inv-pos-holding > .tk { flex: none; }
+  .inv-pos tr.detail > td { padding: 8px 10px 10px 16px; }
+  .inv-pos-accts { grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 10px; }
+  /* 32px tap targets for the page's own small controls. */
+  .inv-pos th button { min-height: 32px; }
+  /* A cell's editor keeps its dashed underline under the text; its tap area
+     grows around it instead. */
+  .inv-cell-btn { position: relative; }
+  .inv-cell-btn::before { content: ''; position: absolute; inset: -7px -4px; }
+  .inv-pos .x .inv-cell-btn { width: 32px !important; min-height: 32px; }
+  .inv-alloc-name { min-height: 32px; }
+  .inv-rank-row, .inv-held-toggle, .bq-grade { min-height: 32px; }
+  .inv-chip > button:first-child, .inv-chip-x { min-height: 32px; }
+  .inv-page .bud-fchip { min-height: 32px; }
+  /* The info tip keeps its small circle; its tap area grows around it. */
+  .inv-tip { position: relative; }
+  .inv-tip::before { content: ''; position: absolute; inset: -8px; }
+}
 
 /* Arrange mode: the drag / resize handles only show after "Arrange". */
 .inv-handles { position: absolute; top: 14px; right: 5px; display: flex; flex-direction: column; gap: 7px; z-index: 5; }
