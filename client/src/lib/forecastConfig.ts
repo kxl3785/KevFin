@@ -8,6 +8,22 @@ export const MONTE_CARLO_RUNS = 400;
 // assistant may propose; the Forecast's volatility box clamps to the same value.
 export const MAX_VOLATILITY = 0.6;
 
+// --- Market presets ------------------------------------------------------------
+// Approx S&P 500 nominal annualized return & volatility over trailing windows,
+// with matching CPI inflation and home-price growth. These are hard-coded rounded
+// figures (added mid-2026), NOT live data and with no exact as-of date — the UI
+// labels them "historical, approximate". Rough, for quick scenarios.
+// `annualized` is a compound rate, but the return box is the AVERAGE yearly return
+// the model draws around, and with volatility the median path grows more slowly
+// than the average. So a preset enters the average whose median path compounds at
+// the annualized rate (presetAverageReturn in forecastSim.ts).
+export interface MarketPreset { label: string; annualized: number; volatility: number; inflation: number; realEstateGrowth: number }
+export const MARKET_PRESET_DATA: MarketPreset[] = [
+  { label: 'Trailing 5y', annualized: 0.14, volatility: 0.18, inflation: 0.04, realEstateGrowth: 0.06 },
+  { label: 'Trailing 10y', annualized: 0.125, volatility: 0.15, inflation: 0.03, realEstateGrowth: 0.05 },
+  { label: 'Trailing 20y', annualized: 0.10, volatility: 0.16, inflation: 0.025, realEstateGrowth: 0.05 },
+];
+
 // --- The saved plan's inputs ---------------------------------------------------
 // The shapes and defaults of the Forecast inputs, persisted in the browser under
 // `mon.fcAssumptions` and `mon.fcEarners`. They live here rather than in the

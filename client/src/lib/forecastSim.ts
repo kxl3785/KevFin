@@ -82,6 +82,31 @@ export function runSeed(s: number) {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
+// --- Average vs typical (median) growth ---------------------------------------------
+// The model draws each year's return around an AVERAGE (arithmetic mean). With
+// returns that vary, the typical (median) path compounds more slowly than that
+// average: its yearly growth is about exp(E[ln(1 + r)]) − 1, with
+// E[ln(1 + r)] ≈ ln(1 + mean) − vol² / (2 (1 + mean)²) (second-order). That is
+// about 6.0% a year for a 7% average at 15% volatility.
+export function medianGrowth(mean: number, vol: number): number {
+  const m = Math.max(-0.99, mean), v = Math.max(0, vol);
+  return Math.exp(Math.log1p(m) - (v * v) / (2 * (1 + m) * (1 + m))) - 1;
+}
+// The average yearly return whose median path compounds at `annualized` (a
+// compound, "annualized" historical figure) at this volatility: the inverse of
+// medianGrowth, by bisection (medianGrowth rises with the mean). Roughly the
+// annualized rate plus half the variance; this is the exact inverse of the
+// approximation above, which keeps the median within a tenth of a point.
+export function averageForAnnualized(annualized: number, vol: number): number {
+  let lo = annualized - 0.01, hi = annualized + vol * vol + 0.01;
+  for (let k = 0; k < 80; k++) { const mid = (lo + hi) / 2; if (medianGrowth(mid, vol) < annualized) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+
+// The average a market preset enters (see MARKET_PRESET_DATA), to a tenth of a point.
+export const presetAverageReturn = (p: { annualized: number; volatility: number }) =>
+  Math.round(averageForAnnualized(p.annualized, p.volatility) * 1000) / 1000;
+
 // --- Within-year timing: the mid-year convention --------------------------------
 // Money that moves during a plan year (pay, contributions, spending, taxes,
 // withdrawals, one-off events, required withdrawals) is treated as moving at the

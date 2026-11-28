@@ -3,8 +3,8 @@ import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Respon
 import { useApi } from '../hooks/useApi.ts';
 import { usePersistentState, writePersistent } from '../hooks/usePersistentState.ts';
 import TopNav, { type View } from '../components/TopNav.tsx';
-import { MONTE_CARLO_RUNS, DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, padEarners, type Assumptions, type Earner } from '../lib/forecastConfig.ts';
-import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, GLIDE_EQUITY_START, GLIDE_EQUITY_END, DEFAULT_REPEAT_EVERY_YEARS, repeatEveryYears, rmdStartAge, birthYearFor, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
+import { MONTE_CARLO_RUNS, DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, MARKET_PRESET_DATA, MAX_VOLATILITY, padEarners, type Assumptions, type Earner } from '../lib/forecastConfig.ts';
+import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, medianGrowth, presetAverageReturn, GLIDE_EQUITY_START, GLIDE_EQUITY_END, DEFAULT_REPEAT_EVERY_YEARS, repeatEveryYears, rmdStartAge, birthYearFor, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
 import { startingPools, grossFromTakeHome, looksLikeTakeHome, type TakeHomeTax } from '../lib/forecastInputs.ts';
 import { fmtMoney, fmtMoneyCompact, fmtDate, MINUS } from '../lib/format.ts';
 import { DEFAULT_TAX_PLAN, normalizeTaxPlan, resolveFiling, simTaxFor, type TaxPlan } from '../lib/taxPlan.ts';
@@ -127,15 +127,9 @@ const COLLEGE_PRESETS: { label: string; value: number }[] = [
   { label: 'Private · tuition', value: 43000 },
   { label: 'Private · all-in', value: 62000 },
 ];
-// Approx S&P 500 nominal annualized return & volatility over trailing windows,
-// with matching CPI inflation and home-price growth. These are hard-coded rounded
-// figures (added mid-2026), NOT live data and with no exact as-of date — the UI
-// labels them "historical, approximate". Rough, for quick scenarios.
-const MARKET_PRESETS: { label: string; investReturn: number; volatility: number; inflation: number; realEstateGrowth: number }[] = [
-  { label: 'Trailing 5y', investReturn: 0.14, volatility: 0.18, inflation: 0.04, realEstateGrowth: 0.06 },
-  { label: 'Trailing 10y', investReturn: 0.125, volatility: 0.15, inflation: 0.03, realEstateGrowth: 0.05 },
-  { label: 'Trailing 20y', investReturn: 0.10, volatility: 0.16, inflation: 0.025, realEstateGrowth: 0.05 },
-];
+// Market presets (lib/forecastConfig.ts): each enters the average yearly return
+// whose median path compounds at the preset's annualized rate.
+const MARKET_PRESETS = MARKET_PRESET_DATA.map(p => ({ ...p, investReturn: presetAverageReturn(p) }));
 
 // Official IRS contribution limits by calendar year (today's $). Refreshed
 // yearly by .github/workflows/update-irs-limits.yml after the IRS publishes its
@@ -2426,14 +2420,14 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         {planTab === 'rates' && (<>
           <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             Market
-            <FitTip label="About the market rates" width={300} text="Returns are nominal (before inflation); spending grows with inflation, income at each earner’s raise rate. Presets use approximate historical S&P 500 returns & volatility, U.S. CPI inflation and Case-Shiller home-price growth over each window. They are hard-coded rounded figures, not live data." />
+            <FitTip label="About the market rates" width={300} text={`Returns are nominal (before inflation); spending grows with inflation, income at each earner’s raise rate. With returns that vary, the typical (median) path grows more slowly than the average return: about ${(Math.round(medianGrowth(A.investReturn, Math.min(MAX_VOLATILITY, A.volatility)) * 1000) / 10).toFixed(1)}% a year at the current settings. Presets use approximate historical S&P 500 returns & volatility, U.S. CPI inflation and Case-Shiller home-price growth over each window. They are hard-coded rounded figures, not live data. Each preset’s annualized return is entered as the average whose median path grows at that rate.`} />
           </span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '10px 0 6px' }}>
             {MARKET_PRESETS.map(p => (
               <button key={p.label} className="btn-ghost btn-sm"
-                title={`S&P 500 ${p.label.toLowerCase()} (historical, approximate): ${Math.round(p.investReturn * 1000) / 10}% return, ${Math.round(p.volatility * 100)}% volatility, ${Math.round(p.inflation * 1000) / 10}% inflation, ${Math.round(p.realEstateGrowth * 1000) / 10}% home-price growth`}
+                title={`S&P 500 ${p.label.toLowerCase()} (historical, approximate): annualized ${Math.round(p.annualized * 1000) / 10}%, entered as an average of ${Math.round(p.investReturn * 1000) / 10}%; ${Math.round(p.volatility * 100)}% volatility, ${Math.round(p.inflation * 1000) / 10}% inflation, ${Math.round(p.realEstateGrowth * 1000) / 10}% home-price growth`}
                 onClick={() => setA(prev => ({ ...DEFAULT_ASSUMPTIONS, ...prev, investReturn: p.investReturn, volatility: p.volatility, inflation: p.inflation, realEstateGrowth: p.realEstateGrowth }))}>
-                {p.label} · {Math.round(p.investReturn * 1000) / 10}%
+                {p.label} · {Math.round(p.annualized * 1000) / 10}% a year
               </button>
             ))}
           </div>

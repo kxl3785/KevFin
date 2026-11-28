@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
-  runForecastSim, completeHistoricalStarts, backcastHistory, randn, rmdFactor, rmdStartAge, birthYearFor, repeatEveryYears, DEFAULT_REPEAT_EVERY_YEARS, runSeed, mulberry32, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, restateFlow,
+  runForecastSim, completeHistoricalStarts, backcastHistory, randn, medianGrowth, averageForAnnualized, presetAverageReturn, rmdFactor, rmdStartAge, birthYearFor, repeatEveryYears, DEFAULT_REPEAT_EVERY_YEARS, runSeed, mulberry32, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, restateFlow,
   type SimInput, type SimRealEstate, type SimResult,
 } from './forecastSim.ts';
 import { monthlyMortgagePayment, amortizeYear } from './mortgage.ts';
 import { HISTORICAL_RETURNS, type HistoricalYear } from './historicalReturns.ts';
 import { taxYearDetail } from './taxPlan.ts';
-import { MAX_VOLATILITY } from './forecastConfig.ts';
+import { MAX_VOLATILITY, MARKET_PRESET_DATA } from './forecastConfig.ts';
 
 // A neutral baseline: one non-working earner, a single taxable pool, no income,
 // no spending, no inflation, no taxes, no kids/education. Individual tests turn
@@ -1443,5 +1443,28 @@ describe('a plan year is taxed with the tables of the calendar year most of it f
     // Ages and the bands' own year labels are unchanged.
     expect(late[0].age).toBe(40);
     expect(worker(2027).bands[0].year).toBe(2026);
+  });
+});
+
+// --- Market presets: annualized returns entered as averages (maths F4) --------
+describe('market presets', () => {
+  it('the median path of each preset compounds within 0.2 points of its labelled annualized rate', () => {
+    for (const p of MARKET_PRESET_DATA) {
+      const avg = presetAverageReturn(p);
+      expect(avg).toBeGreaterThan(p.annualized); // an average sits above the compound rate
+      const r = runForecastSim(baseInput({
+        A: { ...baseInput().A, endAge: 69, investReturn: avg, volatility: p.volatility },
+        runs: 10000,
+      }));
+      const growth = Math.pow(r.bands[29].p50 / 100000, 1 / 30) - 1;
+      expect(Math.abs(growth - p.annualized)).toBeLessThan(0.002);
+    }
+    expect(MARKET_PRESET_DATA.map(presetAverageReturn)).toEqual([0.154, 0.135, 0.111]);
+  });
+
+  it('states the typical growth at the default settings (7% average, 15% volatility): about 6.0%', () => {
+    expect(medianGrowth(0.07, 0.15)).toBeCloseTo(0.0595, 3);
+    expect(medianGrowth(0.07, 0)).toBeCloseTo(0.07, 12);
+    expect(averageForAnnualized(medianGrowth(0.09, 0.2), 0.2)).toBeCloseTo(0.09, 9);
   });
 });
