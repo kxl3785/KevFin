@@ -52,20 +52,30 @@ describe('allocation against targets', () => {
   const label = (k: string) => ({ 'Domestic Stock': 'U.S. stocks', 'Foreign Stock': 'Intl. stocks' } as Record<string, string>)[k] ?? k;
   const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 
-  it('pills: signed whole points outside the band, "in band" inside', () => {
-    expect(driftPill(result.rows[0], 5)).toEqual({ text: '+15 pts', out: true });
-    expect(driftPill(result.rows[1], 5)).toEqual({ text: '−7 pts', out: true });
+  it('pills: signed points to one decimal outside the band, "in band" inside', () => {
+    expect(driftPill(result.rows[0], 5)).toEqual({ text: '+15.0 pts', out: true });
+    expect(driftPill(result.rows[1], 5)).toEqual({ text: '−7.0 pts', out: true });
     expect(driftPill(result.rows[2], 5)).toEqual({ text: 'in band', out: false });
   });
   it('pills: a decimal just past the band edge, never "+5 pts" on ±5', () => {
     expect(driftPill({ driftPts: 5.2, inBand: false }, 5).text).toBe('+5.2 pts');
-    expect(driftPill({ driftPts: 5.01, inBand: false }, 5).text).toBe('just over ±5');
+    expect(driftPill({ driftPts: -5.04, inBand: false }, 5).text).toBe('−5.04 pts');
+    expect(driftPill({ driftPts: 5.001, inBand: false }, 5).text).toBe('just over ±5');
   });
   it('counts kinds outside the band and names the furthest out', () => {
     expect(offTarget(result)).toEqual({ out: 2, total: 4, worst: { key: 'Domestic Stock', driftPts: result.rows[0].driftPts } });
     expect(offTarget(null)).toBeNull();
-    expect(driftWords(15.2)).toBe('15 pts over');
-    expect(driftWords(-1)).toBe('1 pt under');
+    expect(driftWords(15.2)).toBe('15.2 pts over');
+    expect(driftWords(-1)).toBe('1.0 pts under');
+  });
+  it('the tile never rounds a kind outside the band onto its edge', () => {
+    // The bug: 5.5 under on a ±5 band read "5 pts under", as if in band.
+    expect(driftWords(-5.5, 5)).toBe('5.5 pts under');
+    expect(driftWords(-5.04, 5)).toBe('5.04 pts under');
+    expect(driftWords(5.001, 5)).toBe('just over ±5 pts over');
+    expect(driftWords(12.34, 5)).toBe('12.3 pts over');
+    // The tile and the pill agree on the figure.
+    expect(driftPill({ driftPts: -5.5, inBand: false }, 5).text).toBe('−5.5 pts');
   });
   it('says what to move, from the worksheet amounts, rounded', () => {
     expect(movesText(result, usd, label, 5)).toBe('To get back on target: move about $15,000 out of U.S. stocks, with $7,000 of it into Intl. stocks.');

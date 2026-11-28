@@ -83,8 +83,9 @@ export function sourceLabel(r: FeeRow): string {
   return SOURCE_LABEL[r.source];
 }
 
-// Per-row costs are often small; show cents under $10 so "$0" never hides a real fee.
-export const fineMoney = (privacy: boolean): Money => n => (privacy ? '••••••' : fmtMoney(n, { cents: n > 0 && n < 10 }));
+// A yearly fee in a money column: whole dollars, as every money column on the
+// page; a real fee under a dollar reads "<$1" so "$0" never hides it.
+export const fineMoney = (privacy: boolean): Money => n => (privacy ? '••••••' : n > 0 && n < 0.5 ? '<$1' : fmtMoney(n));
 
 // PUT JSON and surface failures (fetch only rejects on network errors).
 async function putJson(url: string, body: unknown): Promise<void> {

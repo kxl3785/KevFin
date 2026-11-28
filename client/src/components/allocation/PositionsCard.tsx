@@ -1,6 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState.ts';
-import { fmtMoneyCompact } from '../../lib/format.ts';
 import { fmtRatio } from '../../lib/feeDrag.ts';
 import { displayName } from '../../lib/nameCase.ts';
 import type { MixPart } from '../../lib/holdingProfile.ts';
@@ -239,7 +238,6 @@ export default function PositionsCard({
   const [sort, setSort] = useState<PositionSort>({ key: 'value', dir: 'desc' });
   const bodyId = useId();
   const moneyFine = fineMoney(privacy);
-  const compactMoney = (n: number) => (privacy ? '••••••' : fmtMoneyCompact(n));
 
   const { invested, other } = useMemo(() => splitPositions(holdings), [holdings]);
   const investedTotal = invested.reduce((s, h) => s + h.value, 0);
@@ -292,7 +290,7 @@ export default function PositionsCard({
               {signedGain(g.gain, money, privacy)}
               {g.pct != null && !privacy && <span style={{ opacity: 0.8, fontWeight: 400, marginLeft: 5 }}>{signedPct(g.pct)}</span>}
             </span>
-            {' '}unrealized on investments · covers {g.withCost} of {g.count} ({compactMoney(g.coveredValue)} of {compactMoney(g.allValue)})
+            {' '}unrealized on investments · covers {g.withCost} of {g.count} ({money(g.coveredValue)} of {money(g.allValue)})
             {g.anyEstimated && estimateBasis ? ' · includes estimated basis' : ''}
             {' '}· click a column to sort
           </>

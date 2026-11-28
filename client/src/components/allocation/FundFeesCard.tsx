@@ -180,7 +180,7 @@ export function FeeList({ rows, total, money, privacy, initialOpen = null }: {
       </ul>
       {folds && (
         <button type="button" className="inv-link" aria-expanded={all} aria-controls={listId} onClick={() => setAll(a => !a)} style={{ marginTop: 4 }}>
-          {all ? 'Show fewer' : `Show all ${rows.length}`}
+          {all ? 'Show fewer' : `Show all ${rows.length.toLocaleString('en-US')}`}
         </button>
       )}
     </>

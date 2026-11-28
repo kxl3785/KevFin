@@ -118,15 +118,16 @@ export function collapsedFeeRows<T extends { expenseRatio: number | null }>(rows
   return rows.filter((r, i) => i < limit || r.expenseRatio == null);
 }
 
-// Expense ratio as a short percent for display: 0.0003 → "0.03%", 0.0125 →
-// "1.25%", 0.00015 → "0.015%" (an extra digit only when two would round away
-// a real figure).
+// Expense ratio as a short percent for display, two decimals so a column of
+// them lines up: 0.0003 → "0.03%", 0.0125 → "1.25%", 0.00079 → "0.08%". An
+// extra digit only when two would round a real figure away to nothing:
+// 0.00004 → "0.004%".
 export function fmtRatio(ratio: number | null | undefined): string {
   if (ratio == null || !Number.isFinite(ratio)) return '—';
   const pct = ratio * 100;
   if (pct === 0) return '0%';
-  // Under 0.1% keep a third decimal, dropping it when it's a trailing zero.
-  return (Math.abs(pct) < 0.1 ? pct.toFixed(3).replace(/0$/, '') : pct.toFixed(2)) + '%';
+  const two = pct.toFixed(2);
+  return (Number(two) !== 0 ? two : pct.toFixed(3)) + '%';
 }
 
 // Parse what the user typed as a percent ("0.03", "0.03%", " 1 ") into a ratio

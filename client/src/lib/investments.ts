@@ -83,19 +83,27 @@ export function unrealizedGain(rows: Pick<PositionLike, 'value' | 'costBasis' | 
 
 // ---- Allocation against targets --------------------------------------------
 
-// The pill beside each bar: "+15 pts" / "−7 pts" when outside the band, "in
-// band" otherwise. Whole points normally; a row just past the band edge would
-// round to the edge ("5 pts" on a ±5 band, yet flagged outside), so it gets one
-// decimal ("+5.2 pts"), and a drift too small even for that reads "just over".
+// How far a kind sits outside the band, as text: one decimal ("5.5"), the
+// page's drift format; two when one decimal would land on the band's edge
+// ("5.04" on ±5, which would otherwise read as inside); null when even two
+// would (5.001), for the caller's "just over". Without a band, one decimal.
+export function outsidePts(driftPts: number, band?: number): string | null {
+  const abs = Math.abs(Number.isFinite(driftPts) ? driftPts : 0);
+  const one = abs.toFixed(1);
+  if (band == null || Number(one) > band) return one;
+  const two = abs.toFixed(2);
+  return Number(two) > band ? two : null;
+}
+
+// The pill beside each bar: "+15.0 pts" / "−7.2 pts" when outside the band,
+// "in band" otherwise; a drift too small to show past the edge reads "just
+// over ±5".
 export function driftPill(r: Pick<RebalanceRow, 'driftPts' | 'inBand'>, band: number): { text: string; out: boolean } {
   if (r.inBand) return { text: 'in band', out: false };
   const d = Number.isFinite(r.driftPts) ? r.driftPts : 0;
-  const sign = d > 0 ? '+' : '−';
-  const whole = Math.round(Math.abs(d));
-  const one = Number(Math.abs(d).toFixed(1));
-  const n = whole > band ? whole : one > band ? one : null;
+  const n = outsidePts(d, band);
   if (n == null) return { text: `just over ±${band}`, out: true };
-  return { text: `${sign}${n} ${n === 1 ? 'pt' : 'pts'}`, out: true };
+  return { text: `${d > 0 ? '+' : '−'}${n} pts`, out: true };
 }
 
 export interface OffTarget {
@@ -114,11 +122,16 @@ export function offTarget(result: RebalanceResult | null): OffTarget | null {
   return { out: outRows.length, total: result.rows.length, worst: worst ? { key: worst.key, driftPts: worst.driftPts } : null };
 }
 
-// "15 pts over" / "7 pts under" for the worst kind on the headline tile.
-export function driftWords(driftPts: number): string {
-  const n = Math.round(Math.abs(driftPts));
-  const pts = `${n} ${n === 1 ? 'pt' : 'pts'}`;
-  return n === 0 ? 'just off target' : `${pts} ${driftPts > 0 ? 'over' : 'under'}`;
+// "15.2 pts over" / "5.5 pts under" for the worst kind on the headline tile,
+// the same figure as its pill. With the band given, a kind outside it never
+// rounds onto the edge: 5.5 on ±5 is "5.5 pts under", not "5 pts" (which read
+// as in band), 5.04 is "5.04 pts", and 5.001 is "just over ±5 pts".
+export function driftWords(driftPts: number, band?: number): string {
+  const d = Number.isFinite(driftPts) ? driftPts : 0;
+  const dir = d > 0 ? 'over' : 'under';
+  const n = outsidePts(d, band);
+  if (n == null) return `just over ±${band} pts ${dir}`;
+  return Number(n) === 0 ? 'just off target' : `${n} pts ${dir}`;
 }
 
 // Round an "about" amount so the sentence doesn't pretend to the dollar:

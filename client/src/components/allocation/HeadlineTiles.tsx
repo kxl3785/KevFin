@@ -113,7 +113,7 @@ export default function HeadlineTiles({ invested, accounts, gain, off, band, has
       {hasTargets && off ? (
         <Tile label="Off target"
           value={`${off.out} of ${off.total}`} color={off.out > 0 ? 'var(--amber)' : undefined}
-          sub={off.worst ? `${classLabel(off.worst.key)} ${driftWords(off.worst.driftPts)}` : `All within ±${band} pts`}
+          sub={off.worst ? `${classLabel(off.worst.key)} ${driftWords(off.worst.driftPts, band)}` : `All within ±${band} pts`}
           onClick={() => onJump('inv-allocation')}
           title={`Kinds of investment outside the ±${band}-point band around their targets. Click to see the allocation.`} />
       ) : (

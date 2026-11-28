@@ -77,9 +77,9 @@ describe('FundFeesCard', () => {
     const drag = tile.match(/(\$[\d,]+) over (\d+) yrs/);
     expect(drag).toBeTruthy();
     expect(tile).toContain('$320');
-    expect(tile).toContain('0.061% average');
+    expect(tile).toContain('0.06% average');
     expect(html).toContain('$320');
-    expect(html).toContain('0.061%');
+    expect(html).toContain('0.06%');
     expect(html).toContain(drag![1]);
     expect(html).toContain(`Over ${drag![2]} yrs`);
     expect(html).toContain('Forecast’s defaults');
