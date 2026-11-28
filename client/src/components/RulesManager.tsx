@@ -239,8 +239,8 @@ export default function RulesManager({ privacy, cats, groups, onChanged }: {
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', padding: '10px 12px', marginBottom: 12, borderRadius: 8, border: `1px solid ${attentionShown ? 'var(--accent)' : 'var(--amber)'}`, background: attentionShown ? 'var(--accent-dim)' : 'transparent' }}>
               <p style={{ flex: '1 1 260px', fontSize: 13, lineHeight: 1.5, margin: 0 }}>
                 {attentionShown
-                  ? <>Showing the <strong>{plural(attentionCount, 'rule')}</strong> that decide no transactions.</>
-                  : <><strong>{plural(attentionCount, 'rule')}</strong> decide no transactions
+                  ? <>Showing the <strong>{plural(attentionCount, 'rule')}</strong> that {attentionCount === 1 ? 'decides' : 'decide'} no transactions.</>
+                  : <><strong>{plural(attentionCount, 'rule')}</strong> {attentionCount === 1 ? 'decides' : 'decide'} no transactions
                     {attention.shadowed.length > 0 && <>: {attention.shadowed.length} never {attention.shadowed.length === 1 ? 'applies' : 'apply'} because another rule always wins</>}
                     {attention.unused.length > 0 && <>{attention.shadowed.length > 0 ? ', ' : ': '}{attention.unused.length} {attention.unused.length === 1 ? 'matches' : 'match'} nothing in your history</>}.</>}
               </p>
