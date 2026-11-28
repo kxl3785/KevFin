@@ -112,7 +112,7 @@ export function leverPhrases(l: {
 }, money: Money): string[] {
   const out: string[] = [];
   if (l.retire && l.retire.now !== l.retire.plan) out.push(`retiring at ${l.retire.now} instead of ${l.retire.plan}`);
-  if (l.spend && l.spend.pct !== 0) out.push(`spending ${Math.abs(l.spend.pct)}% ${l.spend.pct > 0 ? 'more' : 'less'} (${money(l.spend.amount)} a year)`);
+  if (l.spend && l.spend.pct !== 0) out.push(`living spending ${Math.abs(l.spend.pct)}% ${l.spend.pct > 0 ? 'more' : 'less'} (${money(l.spend.amount)} a year)`);
   if (l.extraSave > 0) out.push(`saving ${money(l.extraSave)} more a year`);
   if (l.ret && Math.abs(l.ret.now - l.ret.plan) > 1e-9) out.push(`a ${pctTxt(l.ret.now)} return instead of ${pctTxt(l.ret.plan)}`);
   return out;

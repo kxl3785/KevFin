@@ -80,7 +80,7 @@ describe('plan tabs footer', () => {
 describe('what-if', () => {
   it('names each moved slider', () => {
     expect(leverPhrases({ retire: { plan: 65, now: 62 }, spend: { pct: -10, amount: 17453 }, extraSave: 5000, ret: { plan: 0.07, now: 0.06 } }, money))
-      .toEqual(['retiring at 62 instead of 65', 'spending 10% less ($17,453 a year)', 'saving $5,000 more a year', 'a 6% return instead of 7%']);
+      .toEqual(['retiring at 62 instead of 65', 'living spending 10% less ($17,453 a year)', 'saving $5,000 more a year', 'a 6% return instead of 7%']);
     expect(leverPhrases({ retire: { plan: 65, now: 65 }, spend: { pct: 0, amount: 19392 }, extraSave: 0, ret: null }, money)).toEqual([]);
   });
   it('states the combined effect on chance and retirement value', () => {
