@@ -163,7 +163,7 @@ describe('HeadlineTiles', () => {
   });
   it('makes the Fund fees tile a link to Positions, where the fees are', () => {
     const html = tiles();
-    expect(html).toMatch(/<button[^>]*class="inv-kpi"[^>]*title="[^"]*each holding&#x27;s fee in Positions[^"]*"/);
+    expect(html).toMatch(/each holding&#x27;s fee in Positions\..*?<button[^>]*class="inv-kpi-hit"[^>]*title="Go to Positions"/);
   });
 });
 

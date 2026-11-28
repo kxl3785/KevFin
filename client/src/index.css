@@ -1366,8 +1366,20 @@ body.chart-page-open { overflow: hidden; }
   display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left;
   font-family: inherit; font-size: inherit; font-weight: inherit; color: inherit;
 }
-button.inv-kpi { cursor: pointer; transition: border-color 0.15s; }
-button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
+/* A tile that leads somewhere (.inv-kpi-go): its figure is a button whose hit
+   area stretches over the whole tile; the label row sits above it, letting
+   clicks through except on the info tip. */
+.inv-kpi-go { position: relative; transition: border-color 0.15s; }
+.inv-kpi-go:hover { border-color: var(--muted); }
+.inv-kpi-hit {
+  display: flex; flex-direction: column; gap: 4px; align-items: stretch; min-width: 0; padding: 0; border-radius: 0;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.inv-kpi-hit::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
+.inv-kpi-hit:focus-visible { outline: none; }
+.inv-kpi-hit:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.inv-kpi-go .inv-kpi-label { position: relative; z-index: 1; pointer-events: none; }
+.inv-kpi-go .inv-kpi-label button { pointer-events: auto; }
 .inv-kpi-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .inv-kpi-value { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .inv-kpi-unit { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
@@ -1528,7 +1540,7 @@ button.inv-kpi:hover:not(:disabled) { border-color: var(--muted); }
 .inv-handles button { background: transparent; color: var(--muted); font-size: 15px; line-height: 1; padding: 2px; min-height: 0; }
 .inv-handles .grab { cursor: grab; user-select: none; font-size: 16px; color: var(--muted); line-height: 1; padding: 2px; border-radius: 3px; }
 .inv-handles .grab:hover, .inv-handles .grab:focus-visible { color: var(--text); }
-.inv-arranging > .inv-cell { outline: 1px dashed var(--border); outline-offset: 3px; border-radius: 12px; }
+.inv-arranging > .inv-cell { outline: 1px dashed var(--border); outline-offset: 3px; border-radius: 14px; }
 
 /* Welcome guide (components/Welcome.tsx): one screen, sized to fit a laptop
    window with the help folded. On a short or narrow screen the overlay scrolls. */

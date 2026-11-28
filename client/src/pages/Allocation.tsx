@@ -478,7 +478,7 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
               onDragLeave={arranging ? () => setDragOver(d => (d === key ? null : d)) : undefined}
               onDrop={arranging ? e => { e.preventDefault(); const from = e.dataTransfer.getData('text/plain'); setDragOver(null); if (from) reorder(from, key, keys); } : undefined}
               style={{
-                position: 'relative', borderRadius: 12, minWidth: 0, outlineOffset: 4,
+                position: 'relative', borderRadius: 14, minWidth: 0, outlineOffset: 4,
                 // A jump-row link focuses the card; no ring for that (as on the Forecast).
                 outline: dragOver === key ? '2px dashed var(--accent)' : arranging ? undefined : 'none',
                 ...(isFull(key) || fillsRow.has(key) ? { gridColumn: '1 / -1' } : {}),

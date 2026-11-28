@@ -91,6 +91,7 @@ export default function FundFeesCard({ fees, money, privacy, onShowPositions, re
   return (
     <section aria-label="Fund fees" style={{ ...CARD, height: '100%', boxSizing: 'border-box' }}>
       <CardHeader reserveRight={reserveRight} title="Fund fees"
+        tip="An expense ratio is the share of a fund's value it charges each year for running it. It's taken out of the fund's value day by day, so it never shows up as a bill. Single stocks and cash charge none. Enter or correct a fee in the Fee column of Positions."
         subtitle="What your funds charge each year at today’s balances." />
       {body}
     </section>

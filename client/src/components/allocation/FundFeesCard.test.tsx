@@ -65,7 +65,7 @@ const tiles = (over: Partial<Parameters<typeof HeadlineTiles>[0]> = {}) => rende
 );
 // The Fund fees tile's value and sub-line, as text.
 function feeTile(html: string): string {
-  const m = html.match(/<button[^>]*class="inv-kpi"[^>]*>(?:(?!<button).)*?Fund fees.*?<\/button>/);
+  const m = html.match(/<div class="inv-kpi inv-kpi-go"><span class="inv-kpi-label"><span[^>]*>Fund fees<\/span>.*?<button[^>]*class="inv-kpi-hit".*?<\/button>/);
   return (m?.[0] ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 }
 
@@ -191,7 +191,7 @@ describe('Where the fees go: the accounts behind a row', () => {
 
 describe('Fund fees tile', () => {
   it('leads to the Fund fees card when it is on the page, else to Positions', () => {
-    expect(tiles({ feesJump: 'inv-fees' })).toMatch(/<button[^>]*class="inv-kpi"[^>]*title="[^"]*Click for the Fund fees card\.[^"]*"/);
-    expect(tiles()).toMatch(/<button[^>]*class="inv-kpi"[^>]*title="[^"]*each holding&#x27;s fee in Positions[^"]*"/);
+    expect(tiles({ feesJump: 'inv-fees' })).toMatch(/Click the tile for the Fund fees card\..*?<button[^>]*class="inv-kpi-hit"[^>]*title="Go to the Fund fees card"/);
+    expect(tiles()).toMatch(/each holding&#x27;s fee in Positions\..*?<button[^>]*class="inv-kpi-hit"[^>]*title="Go to Positions"/);
   });
 });
