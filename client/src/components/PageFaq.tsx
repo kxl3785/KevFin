@@ -67,11 +67,11 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
       items: [
         {
           q: 'What does "look-through" mean here?',
-          a: 'Funds and ETFs are decomposed into their underlying stocks, so sector, country, and stock-exposure views reflect what you actually own — not just the fund tickers. Exposures are aggregated across every account.',
+          a: 'Funds and ETFs are decomposed into their underlying stocks, so sector, country, and stock-exposure views reflect what you actually own, not just the fund tickers. Exposures are aggregated across every account.',
         },
         {
           q: 'Where do a fund’s holdings come from, and how fresh are they?',
-          a: 'Vanguard funds and US-stock SPDR ETFs use the fund company’s own published holdings (current). Every other US-registered fund uses its latest quarterly N-PORT filing from SEC EDGAR, so those holdings can lag a few months — fine for allocation, since fund composition drifts slowly. EDGAR filings identify stocks by CUSIP and name rather than ticker; KevFin looks tickers up through OpenFIGI in the background, so a company may show under its name for one visit before its symbol appears. Only public fund and security identifiers are sent, never anything about your positions.',
+          a: 'Vanguard funds and US-stock SPDR ETFs use the fund company’s own published holdings (current). Every other US-registered fund uses its latest quarterly N-PORT filing from SEC EDGAR, so those holdings can lag a few months. That is fine for allocation, since fund composition drifts slowly. EDGAR filings identify stocks by CUSIP and name rather than ticker; KevFin looks tickers up through OpenFIGI in the background, so a company may show under its name for one visit before its symbol appears. Only public fund and security identifiers are sent, never anything about your positions.',
         },
         {
           q: 'What about bonds and cash inside a fund?',
@@ -79,13 +79,13 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'A holding has no ticker or no data (a 401(k) trust, a 529 portfolio). What can I do?',
-          a: 'Open its row in Positions and describe what it tracks — one fund (“VFFVX”) or a mix from your plan’s fact sheet (“VTI 60, BND 40”). The breakdown and price history then follow that description instead of KevFin’s guess. A ◇ next to a name marks a holding KevFin can’t see inside.',
+          a: 'Open its row in Positions and describe what it tracks: one fund (“VFFVX”) or a mix from your plan’s fact sheet (“VTI 60, BND 40”). The breakdown and price history then follow that description instead of KevFin’s guess. A ◇ next to a name marks a holding KevFin can’t see inside.',
         },
         {
           q: 'Why is one fund shown as a different one (proxy substitution)?',
           a: (
             <>
-              When neither the fund company nor an EDGAR filing is reachable, we fall back to the closest Vanguard equivalent tracking the same index/style purely for look-through. Your position and its value are unchanged — only the breakdown of what’s inside it is proxied.
+              When neither the fund company nor an EDGAR filing is reachable, we fall back to the closest Vanguard equivalent tracking the same index/style purely for look-through. Your position and its value are unchanged; only the breakdown of what’s inside it is proxied.
               {meta && meta.proxyFunds.length > 0 && (
                 <ul style={listStyle}>
                   {meta.proxyFunds.map(p => <li key={p.from}>{p.label}</li>)}
@@ -101,7 +101,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
               A fund that holds other funds is looked through one level down: each underlying fund (from the fund’s published top holdings or its filing) is decomposed to stocks, and underlying bond funds become bonds. If that information isn’t available, a few are mapped to their documented underlying funds using published glide-path weights. Untickered 529 portfolios use a stand-in fund unless you describe them yourself.
               {meta && meta.fundOfFunds.length > 0 && (
                 <ul style={listStyle}>
-                  {meta.fundOfFunds.map(f => <li key={f.ticker}><strong>{f.ticker}</strong> — {f.label}</li>)}
+                  {meta.fundOfFunds.map(f => <li key={f.ticker}><strong>{f.ticker}</strong>: {f.label}</li>)}
                 </ul>
               )}
             </>
@@ -125,15 +125,15 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'Where do the fund fees come from?',
-          a: 'Each fund’s yearly fee (its expense ratio), shown in the Fund fees tile and the Fee column of Positions, is looked up from published fund data by ticker symbol only — no balances or account details are sent — and kept for about a month. Single stocks and cash count as no fee. A fund with no published figure is shown as unknown and left out of the totals rather than guessed; you can type in the figure from the fund’s fact sheet (click the Fee cell in Positions), and your figure always wins.',
+          a: 'Each fund’s yearly fee (its expense ratio), shown in the Fund fees tile and the Fee column of Positions, is looked up from published fund data by ticker symbol only (no balances or account details are sent) and kept for about a month. Single stocks and cash count as no fee. A fund with no published figure is shown as unknown and left out of the totals rather than guessed; you can type in the figure from the fund’s fact sheet (click the Fee cell in Positions), and your figure always wins.',
         },
         {
           q: 'How is “fees over N years” worked out?',
-          a: 'It takes the holdings with a known fee and grows each one twice over the Forecast’s horizon (your current age on the Forecast to its end age) — once at the Forecast’s expected return and once at that return minus that fund’s own fee — with no new money added, then adds up the gaps in today’s dollars using the Forecast’s inflation. It’s an estimate for planning, not advice.',
+          a: 'It takes the holdings with a known fee and grows each one twice over the Forecast’s horizon (your current age on the Forecast to its end age), once at the Forecast’s expected return and once at that return minus that fund’s own fee, with no new money added, then adds up the gaps in today’s dollars using the Forecast’s inflation. It’s an estimate for planning, not advice.',
         },
         {
           q: 'What does the “where your investments sit” table show?',
-          a: 'Your brokerage and retirement holdings split by kind (stocks, bonds, and so on) and by account tax type — taxable, pre-tax, Roth, HSA and college — using the same account types as the Forecast, including any you reassigned there. The notes under it only describe where things are and how that account type is taxed; they are not suggestions to buy, sell or move anything.',
+          a: 'Your brokerage and retirement holdings split by kind (stocks, bonds, and so on) and by account tax type (taxable, pre-tax, Roth, HSA and college), using the same account types as the Forecast, including any you reassigned there. The notes under it only describe where things are and how that account type is taxed; they are not suggestions to buy, sell or move anything.',
         },
       ],
     },
@@ -147,7 +147,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
         },
         {
           q: 'How is "recurring" decided?',
-          a: 'Fixed commitments (mortgage, bills) always surface. Flexible items must appear in at least two distinct months and pass a subscription-quality filter (consistent merchant and amount) before they’re counted as recurring — so one-off purchases don’t show up.',
+          a: 'Fixed commitments (mortgage, bills) always surface. Flexible items must appear in at least two distinct months and pass a subscription-quality filter (consistent merchant and amount) before they’re counted as recurring, so one-off purchases don’t show up.',
         },
         {
           q: 'How is the monthly amount for a recurring item computed?',
@@ -195,7 +195,7 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
           q: 'How are account tax types determined?',
           a: (
             <>
-              The Forecast model needs tax buckets ({meta ? meta.taxBuckets.map(b => BUCKET_LABELS[b] ?? b).join(' / ') : 'taxable / pre-tax / Roth / HSA / 529'}), but connections only report a coarse type. We infer the bucket best-effort from the account name (e.g. "Roth IRA", "401(k)", "HSA"). It’s a heuristic — reassign any account that’s mislabeled.
+              The Forecast model needs tax buckets ({meta ? meta.taxBuckets.map(b => BUCKET_LABELS[b] ?? b).join(' / ') : 'taxable / pre-tax / Roth / HSA / 529'}), but connections only report a coarse type. We infer the bucket best-effort from the account name (e.g. "Roth IRA", "401(k)", "HSA"). It’s a heuristic: reassign any account that’s mislabeled.
             </>
           ),
         },

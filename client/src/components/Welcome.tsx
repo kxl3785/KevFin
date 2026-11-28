@@ -19,10 +19,11 @@ import { requestOpenConnections } from '../lib/openConnections.ts';
 // what the app sends out. If one of these changes, change the guide with it:
 //   - + Connect / + Plaid / Save keys / + SimpleFIN / Connect: pages/Dashboard.tsx,
 //     ConnectPlaid.tsx, ConnectSimpleFIN.tsx
-//   - + Add Property, the ⋯ menu's Add loan terms, Manual assets, Add a key →:
+//   - Real estate, + Add property, the ⋯ menu's Add loan terms, Manual assets, Add a key →:
 //     pages/Dashboard.tsx, AddProperty.tsx, ZillowKey.tsx
 //   - Import transactions from a CSV, Download backup, Welcome guide: Setup.tsx
-//   - the chat button and Turn on the AI assistant: AiAssistant.tsx, ClaudeLoginGate.tsx
+//   - the chat button and Sign in to Claude: AiAssistant.tsx, ClaudeLoginGate.tsx
+//   - the ⚙ gear (Setup): TopNav.tsx, Setup.tsx
 //   - what is sent where: the server's services (prices, yahooMeta, expenseRatios,
 //     fundHoldings, listedHoldings, edgarHoldings, secCompany, secFees, figi, zhvi,
 //     zillow) and lib/merchantLogo.ts; the assistant's side is AssistantPrivacy.tsx
@@ -174,7 +175,7 @@ export function WelcomeDialog({ helpOpen, onToggleHelp, onConnect, onClose, dial
               <div>
                 <dt>AI assistant · optional</dt>
                 <dd>It runs on your own Claude subscription, with no API key. Click the chat button
-                  at the bottom right; if Claude isn't signed in yet, it shows how to turn it on. Setup
+                  at the bottom right; if Claude isn't signed in yet, it shows how to sign in to Claude. Setup
                   can switch it off.</dd>
               </div>
             </dl>

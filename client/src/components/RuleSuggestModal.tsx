@@ -81,7 +81,7 @@ export default function RuleSuggestModal({ ctx, onClose, onApplied, zIndex = 420
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16, lineHeight: 1.5 }}>
           Categorized <strong style={{ color: 'var(--text)' }}>{ctx.payee}</strong> as{' '}
-          <strong style={{ color: 'var(--text)' }}>{ctx.category}</strong>. Build a rule — a transaction must match{' '}
+          <strong style={{ color: 'var(--text)' }}>{ctx.category}</strong>. Build a rule: a transaction must match{' '}
           <strong style={{ color: 'var(--text)' }}>all</strong> ticked conditions. It also categorizes matching <em>future</em> transactions.
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
@@ -105,8 +105,8 @@ export default function RuleSuggestModal({ ctx, onClose, onApplied, zIndex = 420
         </p>
         {applyError && <p style={{ fontSize: 12, color: 'var(--red)', marginBottom: 10, textAlign: 'center' }}>{applyError}</p>}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button className="btn-ghost" disabled={busy} onClick={onClose} style={{ fontSize: 13, padding: '8px 14px' }}>Not now</button>
-          <button className="btn-primary" disabled={busy || nSel === 0 || count == null} onClick={apply} style={{ fontSize: 13, padding: '8px 14px' }}>
+          <button className="btn-ghost" disabled={busy} onClick={onClose}>Not now</button>
+          <button className="btn-primary" disabled={busy || nSel === 0 || count == null} onClick={apply}>
             {busy ? 'Applying…' : count != null && nSel > 0 ? `Apply to ${count}` : 'Apply rule'}
           </button>
         </div>

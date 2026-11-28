@@ -8,7 +8,7 @@ interface ProviderStatus { set: boolean; hint: string | null }
 // with automatic fallback: OpenWeb Ninja is tried first, APILLOW second, so
 // lookups survive OpenWeb Ninja's monthly plan limit. Without any key a property
 // is still added but has no auto value; the user can type one by hand. This
-// control lives under the Add Property form and stays collapsed once set.
+// control lives under the + Add property form and stays collapsed once set.
 export default function ZillowKey() {
   const [statusLoaded, setStatusLoaded] = useState(false);
   const [own, setOwn] = useState<ProviderStatus>({ set: false, hint: null });

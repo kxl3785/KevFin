@@ -212,7 +212,7 @@ export default function DocImport() {
       setIngest(null);
       const n = d.imported ?? 0;
       const recon = d.reconciled ? ` · ${d.reconciled} reconciled against your bank data` : '';
-      setDone(`${n} transaction${n === 1 ? '' : 's'} to your budget${recon} — review them on the Budget page`);
+      setDone(`${n} transaction${n === 1 ? '' : 's'} to your budget${recon}. Review them on the Budget page.`);
       window.dispatchEvent(new CustomEvent(BUDGET_IMPORTED_EVENT));
     } catch (e) {
       setIngest(null);
@@ -431,10 +431,10 @@ export default function DocImport() {
             {!ingest && !done && !csvWizard && auth === 'ok' && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '20px 0', border: '1px dashed var(--border)', borderRadius: 12 }}>
                 <span style={{ width: 28, height: 28, color: 'var(--muted)' }}><ImportIcon /></span>
-                <button className="btn-primary" onClick={() => fileRef.current?.click()} style={{ padding: '8px 16px' }}>
+                <button className="btn-primary" onClick={() => fileRef.current?.click()}>
                   Choose a file
                 </button>
-                <p style={{ fontSize: 11.5, color: 'var(--muted)' }}>Drag &amp; drop or choose — PDF, image, CSV, or text, up to 12 MB</p>
+                <p style={{ fontSize: 11.5, color: 'var(--muted)' }}>Drag &amp; drop or choose a file: PDF, image, CSV or text, up to 12 MB</p>
               </div>
             )}
 
@@ -520,11 +520,11 @@ export default function DocImport() {
 
                 <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                   {includedCount > 0 && (
-                    <button className="btn-primary" onClick={commitIngest} disabled={ingest.status === 'saving'} style={{ padding: '8px 14px' }}>
+                    <button className="btn-primary" onClick={commitIngest} disabled={ingest.status === 'saving'}>
                       {ingest.status === 'saving' ? 'Saving…' : `Add ${includedCount} ${includedCount === 1 ? 'entry' : 'entries'}`}
                     </button>
                   )}
-                  <button className="btn-ghost" onClick={reset} disabled={ingest.status === 'saving'} style={{ padding: '8px 14px' }}>
+                  <button className="btn-ghost" onClick={reset} disabled={ingest.status === 'saving'}>
                     Discard
                   </button>
                 </div>
@@ -539,10 +539,10 @@ export default function DocImport() {
                   {done.includes('forecast') && ' Imported values are highlighted on the Forecast page.'}
                 </p>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="btn-primary" onClick={() => { reset(); fileRef.current?.click(); }} style={{ padding: '8px 14px' }}>
+                  <button className="btn-primary" onClick={() => { reset(); fileRef.current?.click(); }}>
                     Import another
                   </button>
-                  <button className="btn-ghost" onClick={close} style={{ padding: '8px 14px' }}>Done</button>
+                  <button className="btn-ghost" onClick={close}>Done</button>
                 </div>
               </div>
             )}

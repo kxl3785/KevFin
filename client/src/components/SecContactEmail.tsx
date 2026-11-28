@@ -72,11 +72,11 @@ export default function SecContactEmail({ initialEmail, onSaved, followUpLabel =
           disabled={busy}
           style={{ flex: '1 1 200px', maxWidth: 280, width: 'auto', fontSize: 13, padding: '6px 8px' }}
         />
-        <button type="submit" className="btn-primary" disabled={busy || !value.trim()} style={{ fontSize: 13, padding: '6px 14px' }}>
+        <button type="submit" className="btn-primary" disabled={busy || !value.trim()}>
           {phase === 'saving' ? 'Saving…' : 'Save'}
         </button>
         {allowClear && initialEmail && (
-          <button type="button" className="btn-ghost" disabled={busy} onClick={() => submit('')} style={{ fontSize: 13, padding: '6px 12px' }}>
+          <button type="button" className="btn-ghost" disabled={busy} onClick={() => submit('')}>
             Remove
           </button>
         )}

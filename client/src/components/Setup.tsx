@@ -441,7 +441,7 @@ function ExportForm() {
   return (
     <>
       <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '0 0 10px' }}>
-        A password-protected HTML file of all data — opens offline; the recipient needs the password.
+        A password-protected HTML file of all your data. It opens offline; the recipient needs the password.
       </p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
@@ -452,14 +452,14 @@ function ExportForm() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--muted)' }}
-            title="Optional expiry — a courtesy limit, not strongly enforced">
+            title="Optional expiry: a courtesy limit, not strongly enforced">
             <span>Expires</span>
             <input type="date" value={expiry} min={minExpiry} onChange={e => setExpiry(e.target.value)}
               style={{ ...keyInput, width: 'auto' }} />
           </label>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {done && <span style={{ fontSize: 12.5, color: 'var(--green)' }}>Downloaded.</span>}
-            <button className="btn-primary" onClick={run} disabled={busy} style={{ fontSize: 13, padding: '7px 14px' }}>
+            <button className="btn-primary" onClick={run} disabled={busy}>
               {busy ? 'Generating…' : '↓ Export snapshot'}
             </button>
           </div>
@@ -568,7 +568,7 @@ function TestsRow() {
     >
       {!available ? (
         <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
-          Test runner not installed — Vitest is a dev dependency, available when running from source.
+          Test runner not installed. Vitest is a dev dependency, available when running from source.
         </p>
       ) : (
         <>
@@ -582,7 +582,7 @@ function TestsRow() {
                 {result.numFailed > 0 ? ` · ${result.numFailed} failed` : ''} · {(result.durationMs / 1000).toFixed(1)}s
               </span>
             ) : <span />}
-            <button className="btn-primary" onClick={run} disabled={running} style={{ fontSize: 13, padding: '7px 14px', whiteSpace: 'nowrap' }}>
+            <button className="btn-primary" onClick={run} disabled={running} style={{ whiteSpace: 'nowrap' }}>
               {running ? 'Running…' : result || error ? '▶ Run again' : '▶ Run tests'}
             </button>
           </div>
@@ -714,7 +714,7 @@ function SetupSections({ onChanged }: { onChanged: () => void }) {
       if (settings) {
         for (const [k, v] of Object.entries(settings)) { try { localStorage.setItem(k, v); } catch { /* ignore quota */ } }
       }
-      flashNote('backup', `Restored — ${d.counts.accounts} accounts, ${d.counts.snapshots} history points${settings ? ', plus settings' : ''}.`);
+      flashNote('backup', `Restored ${d.counts.accounts} accounts, ${d.counts.snapshots} history points${settings ? ', plus settings' : ''}.`);
       refetch(); onChanged();
       if (settings) setTimeout(() => window.location.reload(), 900);
     } catch (e) {
@@ -726,7 +726,7 @@ function SetupSections({ onChanged }: { onChanged: () => void }) {
   }
 
   async function eraseAll() {
-    if (!confirm('Erase ALL data — accounts, properties, assets, history, transactions? This cannot be undone (download a backup first).')) return;
+    if (!confirm('Erase ALL data (accounts, properties, assets, history, transactions)? This cannot be undone, so download a backup first.')) return;
     setBusy('erase'); setMsg(null);
     try {
       const res = await fetch('/api/data/reset', {

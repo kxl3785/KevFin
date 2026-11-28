@@ -102,14 +102,14 @@ function SeriesChip({ s, color, on, w, range, from, to, privacy, onToggle, onRem
   const period = w && first ? periodLabel(range, from, to, first) : '';
   const short = !!w && !!first && !!last && isShortSpan(first, last);
   const tip = [
-    `${name} — ${on ? 'click to hide' : 'click to show'}`,
+    `${name}: ${on ? 'click to hide' : 'click to show'}`,
     w && first && last ? `${fmtReturn(w.totalReturn)} ${period} (${fmtFullDate(first)} – ${fmtFullDate(last)})${short ? '' : ` · ${fmtReturn(w.cagr)} a year`}` : '',
     ...s.accounts,
   ].filter(Boolean).join('\n');
   const tone = !w || privacy ? 'var(--muted)' : w.totalReturn >= 0 ? 'var(--green)' : 'var(--red)';
   return (
     <span className={'inv-chip' + (on ? ' on' : '')}>
-      <button type="button" onClick={() => onToggle(s.id)} aria-pressed={on} title={privacy ? `${name} — ${on ? 'click to hide' : 'click to show'}` : tip}>
+      <button type="button" onClick={() => onToggle(s.id)} aria-pressed={on} title={privacy ? `${name}: ${on ? 'click to hide' : 'click to show'}` : tip}>
         <i aria-hidden="true" style={{ borderTopColor: on ? color : 'var(--muted)', borderTopStyle: isAcct ? 'solid' : 'dashed' }} />
         <span>{name}</span>
         <b style={{ color: tone, fontWeight: isAcct ? 700 : 500 }}>{!w ? '—' : privacy ? '••••' : fmtReturn(w.totalReturn)}</b>
@@ -202,7 +202,7 @@ export default function PerformanceChart({ perf, privacy, sel, onSel }: {
       setAddInput('');
       setAddOpen(false);
     } catch {
-      setAddError('Lookup failed — try again.');
+      setAddError('Lookup failed. Try again.');
     } finally {
       setAdding(false);
     }

@@ -293,7 +293,7 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
   // the read → review → confirm flow. Keeps one import code path for both surfaces.
   function importDroppedFile(file: File) {
     setDragging(false);
-    setImportNote(`Importing “${file.name}” — review the proposed entries in the dialog.`);
+    setImportNote(`Importing “${file.name}”. Review the proposed entries in the dialog.`);
     window.dispatchEvent(new CustomEvent(IMPORT_FILE_EVENT, { detail: { file } }));
     window.setTimeout(() => setImportNote(null), 6000);
   }
@@ -410,7 +410,7 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
           // A side panel, not a modal: the page stays usable and nothing is trapped.
           // Esc from inside it closes it and puts focus back on the chat button
           // (an inner pop-up that wants Esc calls preventDefault and keeps it).
-          role="dialog" aria-label="AI Assistant"
+          role="dialog" aria-label="AI assistant"
           onKeyDown={e => {
             if (e.key !== 'Escape' || e.defaultPrevented) return;
             e.preventDefault();

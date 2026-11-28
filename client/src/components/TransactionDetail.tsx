@@ -175,7 +175,7 @@ export function TransactionDetailProvider({ children, privacy, onChanged }: { ch
                     onClick={() => setAmtDraft(String(Math.abs(Math.round(shownAmount * 100) / 100)))}
                     title="Click to edit the amount"
                     style={{ background: 'transparent', padding: 0, fontSize: 18, fontWeight: 700, color: shownAmount > 0 ? 'var(--green)' : 'var(--text)', flexShrink: 0, cursor: 'text', borderBottom: '1px dashed var(--border)' }}
-                  >{money(shownAmount)}{isEdited && <span title="You edited this amount — reset it below to restore the original"> ✎</span>}</button>
+                  >{money(shownAmount)}{isEdited && <span title="You edited this amount. Reset it below to restore the original."> ✎</span>}</button>
                 ) : (
                   <p style={{ fontSize: 18, fontWeight: 700, color: shownAmount > 0 ? 'var(--green)' : 'var(--text)', flexShrink: 0 }}>
                     {money(shownAmount)}{isEdited && <span title="You edited this amount"> ✎</span>}

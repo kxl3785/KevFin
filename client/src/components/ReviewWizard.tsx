@@ -176,7 +176,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       bump('recurring'); advance();
-    } catch { setError(`Couldn’t save ${s.payee} as recurring — try again, or skip it.`); }
+    } catch { setError(`Couldn’t save ${s.payee} as recurring. Try again, or skip it.`); }
     finally { end(); }
   }
   async function dismissRecurring(s: RecurringSuggestion) {
@@ -186,7 +186,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
       const res = await fetch(`/api/recurring/${encodeURIComponent(s.merchant)}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       bump('recurring'); advance();
-    } catch { setError(`Couldn’t dismiss ${s.payee} — try again, or skip it.`); }
+    } catch { setError(`Couldn’t dismiss ${s.payee}. Try again, or skip it.`); }
     finally { end(); }
   }
 
@@ -233,7 +233,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
     try { await applyCategory(category); }
     catch (e) {
       const why = e instanceof Error && !/^HTTP \d+$/.test(e.message) ? ` (${e.message})` : '';
-      setError(`Couldn’t categorize ${g.payee}${why} — nothing was changed. Try again, or skip it.`);
+      setError(`Couldn’t categorize ${g.payee}${why}. Nothing was changed. Try again, or skip it.`);
     } finally { end(); }
   }
 
@@ -252,8 +252,8 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
       await applyCategory(created);
     } catch {
       setError(created
-        ? `Created “${created}”, but couldn’t categorize ${g.payee} — try again, or skip it.`
-        : `Couldn’t create the “${name}” category — try again.`);
+        ? `Created “${created}”, but couldn’t categorize ${g.payee}. Try again, or skip it.`
+        : `Couldn’t create the “${name}” category. Try again.`);
     } finally { end(); }
   }
 
@@ -426,7 +426,7 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                     const label = maskAmounts(chipLabel(c), privacy);
                     return (
                       <button key={c.key} type="button" className={`bud-fchip${on ? ' on' : ''}`} aria-pressed={on} disabled={busy}
-                        onClick={() => rb.toggle(c.key)} title={`${maskAmounts(c.label, privacy)} — ${c.count} on its own`}
+                        onClick={() => rb.toggle(c.key)} title={`${maskAmounts(c.label, privacy)}: ${c.count} on its own`}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%', cursor: busy ? 'default' : 'pointer' }}>
                         <span aria-hidden="true" style={{ fontWeight: 700 }}>{on ? '✓' : '＋'}</span>
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{label}</span>
@@ -440,11 +440,11 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
                 {rb.status === 'loading' || rb.status === 'idle'
                   ? 'Loading rule options… a pick now uses the payee rule.'
                   : rb.status === 'error'
-                    ? 'Couldn’t load the rule options — a pick uses the payee rule.'
+                    ? 'Couldn’t load the rule options, so a pick uses the payee rule.'
                     : rb.sel.size === 0
                       ? <>Nothing ticked: a pick changes only the {cur.txns.length === 1 ? 'charge' : `${cur.txns.length} charges`} listed above and creates no rule.</>
                       : rb.countFailed
-                        ? 'Couldn’t count the matches — the rule still applies to all of them, plus future ones.'
+                        ? 'Couldn’t count the matches. The rule still applies to all of them, plus future ones.'
                         : <>Matches <strong style={{ color: 'var(--accent)' }}>{rb.count == null ? '…' : rb.count}</strong> now, plus future ones.</>}
               </p>
             </div>
