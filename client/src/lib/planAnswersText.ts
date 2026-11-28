@@ -1,4 +1,5 @@
 import { SPEND_STEP, type PlanAnswersResult } from './forecastSolve.ts';
+import { MONTE_CARLO_RUNS } from './forecastConfig.ts';
 
 // The words and figures on the "What your plan supports" card, built from one
 // solver result (lib/forecastSolve.ts). Pure, so the card's text can be tested.
@@ -156,9 +157,11 @@ export function answersNote(r: PlanAnswersResult): string | null {
   return null;
 }
 
-// Where the chance figures come from.
+// Where the chance figures come from. The answers use more simulated futures
+// than the chart (and the chance-of-success tile, which reads the chart's), so
+// both counts are named: "1,000" here and "400" on that tile are both right.
 export function sourceNote(r: PlanAnswersResult): string {
   return r.historical
     ? 'Worked out from the past starting years that fit your plan, so the chance moves in steps of one starting year.'
-    : `Worked out from ${r.runs.toLocaleString('en-US')} simulated futures (the chart uses fewer), so its chance for today’s plan — ${pct(r.current.successRate)} — can differ from the headline by a point or two.`;
+    : `Worked out from ${r.runs.toLocaleString('en-US')} simulated futures (the chart and the chance-of-success tile use ${MONTE_CARLO_RUNS.toLocaleString('en-US')}), so its chance for today’s plan, ${pct(r.current.successRate)}, can differ from that tile by a point or two.`;
 }

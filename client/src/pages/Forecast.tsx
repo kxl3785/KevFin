@@ -1238,6 +1238,9 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // A "failing" plan can still own a valuable home whose equity isn't counted.
   const homeEquityIdle = sim.successPct < 100 && effBaseRE > 0 && !anySellable;
   const totalBal = pools0.taxable + pools0.pretax + pools0.roth + pools0.hsa + pools0.college;
+  // What the plan's answers call investable savings: the pools that can be drawn
+  // for spending (no 529, no fixed-rate manual assets), as investableOf counts it.
+  const investableNow = pools0.taxable + pools0.pretax + pools0.roth + pools0.hsa;
   const totalContribAnnual = contribByBucket.taxable + contribByBucket.pretax + contribByBucket.roth + contribByBucket.hsa + contribByBucket.college;
   const hasAccounts = !!taxData && taxData.accounts.length > 0;
   const hasProjection = !!projection && projection.monthsAnalyzed > 0;
@@ -1540,13 +1543,21 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         <TodayTile value={money(currentNW)} asOf={latest ? fmtDate(latest.date) : null} baseline={baseline} history={hist ?? null}
           money={money} privacy={privacy} onPin={pinBaseline} onRepin={repinBaseline} onClear={clearBaseline} breakdown={
           <>
-            <p style={{ margin: 0 }}>Your latest tracked total — investable accounts plus real-estate equity (home value minus mortgage).</p>
+            <p style={{ margin: 0 }}>Your latest tracked total: accounts and other assets, plus real-estate equity (home value minus mortgage).</p>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
-              <span>Investable accounts</span><span style={{ fontWeight: 600, color: 'var(--text)' }}>{money(effBaseAccounts)}</span>
+              <span>Accounts &amp; assets</span><span style={{ fontWeight: 600, color: 'var(--text)' }}>{money(effBaseAccounts)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2 }}>
               <span>Real-estate equity</span><span style={{ fontWeight: 600, color: 'var(--text)' }}>{money(effBaseRE)}</span>
             </div>
+            {/* "What your plan supports" counts only what can be drawn for spending
+                (lib/forecastSolve.ts investableOf), so say why its figure is lower. */}
+            {effBaseAccounts - investableNow > 0.5 && (
+              <p style={{ margin: '8px 0 0', fontSize: 12 }}>
+                {[manualSleeveTotal > 0.5 && `${money(manualSleeveTotal)} grows at its own fixed rate`, pools0.college > 0.5 && `${money(pools0.college)} is in 529s`].filter(Boolean).join(' and ')}, so
+                the plan’s answers count {money(investableNow)} as investable savings.
+              </p>
+            )}
             {(excludedAcctBal > 0 || (effBaseRE !== baseRE)) && (
               <p style={{ margin: '8px 0 0', fontSize: 12, opacity: 0.8 }}>Excludes assets you've switched off.</p>
             )}

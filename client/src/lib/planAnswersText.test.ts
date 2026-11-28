@@ -128,7 +128,7 @@ describe('text comes from the result, not the live settings (AU-7 / AU-10)', () 
 
   it('the source note follows what the solve actually used', () => {
     const r = runToEnd(solvePlan(plan(), DEFAULT_TARGETS, 40));
-    expect(sourceNote(r)).toMatch(/^Worked out from 40 simulated futures/);
+    expect(sourceNote(r)).toMatch(/^Worked out from 40 simulated futures \(the chart and the chance-of-success tile use 400\)/);
     expect(sourceNote({ ...r, historical: true })).toMatch(/past starting years/);
   });
 });

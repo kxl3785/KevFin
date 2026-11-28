@@ -1108,11 +1108,11 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-scn-table { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .fc-scn-status { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .fc-scn-status:empty { display: none; }
-.fc-scn-table table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* The table itself is .fc-table (Year by year's look); its caption and row heads here. */
 .fc-scn-table caption { text-align: left; font-size: 12px; color: var(--muted); padding-bottom: 6px; }
-.fc-scn-table th, .fc-scn-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
-.fc-scn-table th[scope="row"] { text-align: left; color: var(--muted); font-weight: 400; white-space: normal; }
-.fc-scn-table th.fc-scn-col { color: var(--text); font-weight: 600; white-space: normal; }
+.fc-scn-table .fc-table thead th { position: static; }
+.fc-scn-table .fc-table th[scope="row"] { text-align: left; color: var(--muted); font-weight: 400; white-space: normal; }
+.fc-scn-table .fc-table th.fc-scn-col { white-space: normal; }
 .fc-scn-table th.fc-scn-col .fc-scn-swatch { margin-right: 6px; vertical-align: -1px; }
 .fc-scn-age { color: var(--muted); font-size: 12px; }
 
