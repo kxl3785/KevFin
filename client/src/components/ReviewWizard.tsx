@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import MerchantIcon from './MerchantIcon.tsx';
 import CategoryPicker, { type PickerGroup } from './CategoryPicker.tsx';
 import { openTxnDetail } from './TransactionDetail.tsx';
-import { fmtTxnDate, rowProps, useEscapeKey } from '../lib/budgetUi.ts';
+import { fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps } from '../lib/modalStack.ts';
 import { chipLabel, maskAmounts, type RuleSubject } from '../lib/ruleConditions.ts';
 import { reviewApplyBody, reviewShortcut, typicalAmount } from '../lib/quickReview.ts';
 import { useRuleBuilder } from '../hooks/useRuleBuilder.ts';
@@ -131,12 +133,10 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
     return () => { alive = false; };
   }, []);
 
-  // Esc closes the wizard — but not when it is meant for something layered on top
-  // of it (the rule modal, a transaction's detail popup, an open category picker).
-  useEscapeKey(() => {
-    const other = document.querySelector('[role="dialog"][aria-modal="true"]:not([data-wizard]), [data-cat-popover]');
-    if (!other) onClose();
-  });
+  // Focus kept inside, page behind held still, focus back on close. Esc closes the
+  // wizard; a dialog layered on top of it (a transaction's detail popup) takes Esc
+  // first, as the top of the stack, and an open category picker keeps its own.
+  const dialogRef = useModalDialog(true, () => { if (!document.querySelector('[data-cat-popover]')) onClose(); });
 
   // Steps = category clusters first, then recurring suggestions.
   const catCount = queue?.length ?? 0;
@@ -287,8 +287,9 @@ export default function ReviewWizard({ cats, groups, money, moneyCents, onClose,
   };
 
   return createPortal(
-    <div style={overlay} onClick={onClose}>
-      <div style={card} onClick={e => e.stopPropagation()} data-wizard="" role="dialog" aria-modal="true" aria-labelledby="quick-review-title">
+    <div style={overlay} {...backdropProps(onClose)}>
+      <div style={card} onClick={e => e.stopPropagation()} data-wizard="" role="dialog" aria-modal="true" aria-labelledby="quick-review-title"
+        ref={dialogRef} tabIndex={-1}>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <div>

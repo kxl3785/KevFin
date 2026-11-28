@@ -1,57 +1,58 @@
 import { useEffect, useRef } from 'react';
-
-// What Tab can land on inside a dialog.
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import { pushModal } from '../lib/modalStack.ts';
 
 /**
- * Modal behaviour for the app's overlay dialogs (Welcome, Setup, help, Import).
- * Attach the returned ref to the element with role="dialog" (give it
- * tabIndex={-1}) and pass whether it's showing. While open:
- *  - focus moves into the dialog, so a screen reader announces it and Tab
- *    starts inside it instead of on the page behind;
+ * Modal behaviour shared by every overlay dialog in the app. Attach the returned
+ * ref to the element with role="dialog" (give it tabIndex={-1}) and pass whether
+ * it's showing, plus what Escape does (usually close; null while it shouldn't,
+ * e.g. mid-request). While open:
+ *  - focus moves into the dialog, so a screen reader announces it and Tab starts
+ *    inside it instead of on the page behind (a field that autofocused keeps it);
  *  - Tab and Shift+Tab cycle within the dialog;
- *  - the page behind doesn't scroll (wheel and touch reach only the overlay);
- * and on close, focus returns to whatever opened it.
+ *  - Escape runs onEscape, for the topmost dialog only, so stacked dialogs close
+ *    one at a time; an inner editor that calls preventDefault() keeps its Escape;
+ *  - the page behind doesn't scroll;
+ * and on close, focus returns to whatever opened it. The keys and the stacking
+ * live in lib/modalStack.ts.
  */
-export function useModalDialog<T extends HTMLElement = HTMLDivElement>(open: boolean) {
+export function useModalDialog<T extends HTMLElement = HTMLDivElement>(
+  open: boolean,
+  onEscape?: (() => void) | null,
+) {
   const ref = useRef<T>(null);
+  // Read when the key is pressed, so the handler is never stale.
+  const escapeRef = useRef(onEscape);
+  escapeRef.current = onEscape;
+
+  // The opener is noted while rendering the open state, before the dialog's own
+  // autoFocus field (applied at commit) has taken focus away from it.
+  const opener = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current && typeof HTMLElement !== 'undefined') {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  wasOpen.current = open;
 
   useEffect(() => {
     if (!open) return;
     const el = ref.current;
     if (!el) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    el.focus({ preventScroll: true });
-
-    const focusables = () => [...el.querySelectorAll<HTMLElement>(FOCUSABLE)]
-      .filter(f => f.offsetParent !== null || f === document.activeElement);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
-      const items = focusables();
-      if (items.length === 0) { e.preventDefault(); el.focus(); return; }
-      const first = items[0], last = items[items.length - 1];
-      const active = document.activeElement;
-      if (!el.contains(active) || active === el) {
-        e.preventDefault();
-        (e.shiftKey ? last : first).focus();
-      } else if (e.shiftKey && active === first) {
-        e.preventDefault(); last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault(); first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey);
+    // The control that opened it may have gone (a dialog that stepped aside for
+    // this one); then whatever holds focus now is the best place to come back to.
+    let back = opener.current;
+    if (!back || !back.isConnected) {
+      back = document.activeElement instanceof HTMLElement && !el.contains(document.activeElement) ? document.activeElement : null;
+    }
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    const unregister = pushModal({ el: () => ref.current, onEscape: () => escapeRef.current });
 
     return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
+      unregister();
       // Only hand focus back if it's still inside the (now closing) dialog or
       // lost to <body>; never steal it from something the user moved to.
       const now = document.activeElement;
-      if (opener && opener.isConnected && (!now || now === document.body || el.contains(now))) {
-        opener.focus({ preventScroll: true });
+      if (back && back.isConnected && (!now || now === document.body || el.contains(now))) {
+        back.focus({ preventScroll: true });
       }
     };
   }, [open]);

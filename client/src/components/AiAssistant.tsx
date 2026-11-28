@@ -226,6 +226,7 @@ const SETUP_SUGGESTIONS = [
 
 export default function AiAssistant({ view }: { view: AssistantView }) {
   const [open, setOpen] = useState(() => readSession(OPEN_KEY) === '1');
+  const launcherRef = useRef<HTMLButtonElement>(null);
   const [messages, setMessages] = usePersistentState<Message[]>('kevfin.assistant.messages', []);
   const [input, setInput] = useState(() => readSession(DRAFT_KEY));
   useEffect(() => { writeSession(OPEN_KEY, open ? '1' : ''); }, [open]);
@@ -355,6 +356,7 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
     <>
       {/* Floating launcher */}
       <button
+        ref={launcherRef}
         onClick={() => { if (!open) void prefetchClaudeAuth(); setOpen(o => !o); }}
         title={open ? 'Close assistant' : 'Ask the AI assistant'}
         aria-label={open ? 'Close assistant' : 'Ask the AI assistant'}
@@ -389,6 +391,16 @@ export default function AiAssistant({ view }: { view: AssistantView }) {
           // above the launcher, or with .large about twice as wide and as tall as the
           // window allows. On a phone it spans the screen width in both sizes.
           className={`assistant-panel${large ? ' large' : ''}`}
+          // A side panel, not a modal: the page stays usable and nothing is trapped.
+          // Esc from inside it closes it and puts focus back on the chat button
+          // (an inner pop-up that wants Esc calls preventDefault and keeps it).
+          role="dialog" aria-label="AI Assistant"
+          onKeyDown={e => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            e.preventDefault();
+            setOpen(false);
+            launcherRef.current?.focus();
+          }}
           style={{
             ['--lift' as string]: `${lift}px`,
             display: 'flex', flexDirection: 'column',

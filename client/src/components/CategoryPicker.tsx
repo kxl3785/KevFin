@@ -150,7 +150,15 @@ export default function CategoryPicker({
     if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(flat.length - 1, h + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, h - 1)); }
     else if (e.key === 'Enter') { e.preventDefault(); if (flat[hi]) pick(flat[hi]); else if (canCreate) create(); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } // don't also close an enclosing wizard/modal
+    else if (e.key === 'Escape') escape(e);
+  }
+  // Esc from anywhere in the pop-up (the search box, or the list once Tab has moved
+  // there) closes just the pop-up and puts focus back on its button; preventDefault
+  // tells an enclosing dialog this press is taken (lib/modalStack.ts).
+  function escape(e: React.KeyboardEvent) {
+    e.preventDefault(); e.stopPropagation();
+    close();
+    triggerRef.current?.focus();
   }
 
   const isUnset = !value;
@@ -195,6 +203,7 @@ export default function CategoryPicker({
         <div
           ref={popRef}
           data-cat-popover=""
+          onKeyDown={e => { if (e.key === 'Escape') escape(e); }}
           style={{
             position: 'fixed', left: pos.left, top: pos.top, width: pos.width, zIndex,
             background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10,

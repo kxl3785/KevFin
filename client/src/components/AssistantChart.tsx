@@ -9,6 +9,7 @@ import { fmtChartAxis, fmtChartValue, fmtShare } from '../lib/assistantChart.ts'
 import { fmtDate } from '../lib/format.ts';
 import { ChartTip, TipRow, tipProps } from './ChartTooltip.tsx';
 import { useIsMobile } from '../hooks/useIsMobile.ts';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
 
 // Draws one chart the AI assistant described in a chat answer.
 //
@@ -316,21 +317,19 @@ function ChartPage({ spec, onClose }: { spec: ChartSpec; onClose: () => void }) 
   const isMobile = useIsMobile();
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  // Esc goes back to the chat, Tab stays on the page, and focus returns to the
+  // chart's open button afterwards.
+  const dialogRef = useModalDialog(true, onClose);
   useEffect(() => {
     // The body class is what the print rules key on; it also stops the app
     // behind from scrolling while the page is up.
     document.body.classList.add('chart-page-open');
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.classList.remove('chart-page-open');
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [onClose]);
+    return () => { document.body.classList.remove('chart-page-open'); };
+  }, []);
 
   return createPortal(
-    <div className="chart-page" role="dialog" aria-modal="true" aria-label={spec.title}>
+    <div className="chart-page" role="dialog" aria-modal="true" aria-label={spec.title} ref={dialogRef} tabIndex={-1}>
       <div className="chart-page-bar no-print">
         <button ref={closeRef} type="button" className="btn-ghost btn-sm" onClick={onClose}>← Back to chat</button>
         <button type="button" className="btn-primary btn-sm" onClick={() => window.print()}>Print or save as PDF</button>

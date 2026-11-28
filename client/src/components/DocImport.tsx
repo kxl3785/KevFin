@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps, UNSAVED_ATTR } from '../lib/modalStack.ts';
 import { writePersistent } from '../hooks/usePersistentState.ts';
 import { DATA_CHANGED_EVENT } from './Setup.tsx';
 import { useClaudeAuth, ClaudeLoginPrompt, prefetchClaudeAuth, getClaudeAuth, reportLoggedIn, reportLoggedOut } from './ClaudeLoginGate.tsx';
@@ -143,7 +144,8 @@ function ImportIcon() {
 export default function DocImport() {
   const [open, setOpen] = useState(false);
   // Focus into the dialog, Tab kept inside it, page behind held still, focus back on close.
-  const dialogRef = useModalDialog(open);
+  // Esc closes it (but not mid-request).
+  const dialogRef = useModalDialog(open, () => close());
   const [ingest, setIngest] = useState<Ingest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null); // success summary after a commit
@@ -159,14 +161,6 @@ export default function DocImport() {
 
   function reset() { setIngest(null); setError(null); setDone(null); }
   function close() { if (!busy) { setOpen(false); reset(); setDragging(false); setCsvWizard(false); } }
-
-  // Close on Escape while the modal is open (but not mid-request).
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && !busy) close(); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, busy]);
 
   // A file dropped elsewhere (e.g. on the AI assistant) is handed here via an
   // event, so the full review/commit flow lives in one place. A ref keeps the
@@ -364,7 +358,7 @@ export default function DocImport() {
 
       {open && (
         <div
-          onClick={close}
+          {...backdropProps(close)}
           style={{
             position: 'fixed', inset: 0, zIndex: 3000,
             background: 'var(--scrim)', display: 'flex',
@@ -379,6 +373,9 @@ export default function DocImport() {
             aria-label="Import a financial document"
             ref={dialogRef}
             tabIndex={-1}
+            // Entries read from a document wait for review here; a stray backdrop
+            // click mustn't throw them away.
+            {...{ [UNSAVED_ATTR]: ingest?.status === 'review' ? '' : undefined }}
             onDragOver={e => { if (busy || csvWizard) return; e.preventDefault(); if (!dragging) setDragging(true); }}
             onDragLeave={e => { if (e.currentTarget === e.target) setDragging(false); }}
             onDrop={e => {

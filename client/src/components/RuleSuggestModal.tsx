@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { usePersistentState } from '../hooks/usePersistentState.ts';
 import { createPortal } from 'react-dom';
-import { rowProps, useEscapeKey } from '../lib/budgetUi.ts';
+import { rowProps } from '../lib/budgetUi.ts';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps } from '../lib/modalStack.ts';
+import DialogCloseButton from './DialogCloseButton.tsx';
 import { isEmptySpec, maskAmounts, worthOffering } from '../lib/ruleConditions.ts';
 import { useRuleBuilder } from '../hooks/useRuleBuilder.ts';
 
@@ -36,8 +39,9 @@ export default function RuleSuggestModal({ ctx, onClose, onApplied, zIndex = 420
   }, [rb.status, rb.conds]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setApplyError(null); }, [ctx]);
 
+  // Focus kept inside, page behind held still, focus back on close.
   // Esc = "Not now" (ignored mid-apply so the request isn't orphaned).
-  useEscapeKey(onClose, !!ctx && shows && !busy);
+  const dialogRef = useModalDialog(!!ctx && shows, busy ? null : onClose);
 
   if (!ctx || !shows) return null;
   const { conds, sel, count } = rb;
@@ -66,12 +70,15 @@ export default function RuleSuggestModal({ ctx, onClose, onApplied, zIndex = 420
 
   const nSel = sel.size;
   return createPortal(
-    <div onClick={() => !busy && onClose()}
+    <div {...backdropProps(busy ? null : onClose)}
       style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="rule-suggest-title"
-        ref={el => { if (el && !el.contains(document.activeElement)) el.focus(); }} tabIndex={-1}
+        ref={dialogRef} tabIndex={-1}
         style={{ outline: 'none', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, width: 'min(460px, 94vw)', boxShadow: 'var(--shadow-modal)', padding: 24 }}>
-        <h3 id="rule-suggest-title" style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>Apply to similar transactions?</h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 6 }}>
+          <h3 id="rule-suggest-title" style={{ fontSize: 16, fontWeight: 700 }}>Apply to similar transactions?</h3>
+          <DialogCloseButton onClick={onClose} disabled={busy} />
+        </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16, lineHeight: 1.5 }}>
           Categorized <strong style={{ color: 'var(--text)' }}>{ctx.payee}</strong> as{' '}
           <strong style={{ color: 'var(--text)' }}>{ctx.category}</strong>. Build a rule — a transaction must match{' '}

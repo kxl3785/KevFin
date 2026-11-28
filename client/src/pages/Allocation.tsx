@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useApi } from '../hooks/useApi.ts';
 import { usePersistentState, writePersistent } from '../hooks/usePersistentState.ts';
+import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps, UNSAVED_ATTR } from '../lib/modalStack.ts';
 import { fmtMoney, fmtMoneyCompact } from '../lib/format.ts';
 import TopNav, { type View } from '../components/TopNav.tsx';
 import PerformanceChart, { PERF_URL, type PerformanceData } from '../components/PerformanceChart.tsx';
@@ -98,11 +100,8 @@ function ClassifyModal({ target, classes, onClose, onSaved }: {
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Focus kept inside, Esc closes, page behind held still, focus back on close.
+  const dialogRef = useModalDialog(true, onClose);
 
   async function save() {
     setSaving(true);
@@ -119,11 +118,11 @@ function ClassifyModal({ target, classes, onClose, onSaved }: {
   }
 
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 3500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20, width: 'min(420px, 100%)', boxShadow: 'var(--shadow-modal)' }}>
+    <div {...backdropProps(onClose)} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 3500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="classify-title" ref={dialogRef} tabIndex={-1} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20, width: 'min(420px, 100%)', boxShadow: 'var(--shadow-modal)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 4 }}>
-          <p style={{ fontSize: 16, fontWeight: 700 }}>Classify asset</p>
-          <button className="btn-ghost" onClick={onClose} title="Close (Esc)" style={{ fontSize: 16, lineHeight: 1, padding: '4px 10px' }}>×</button>
+          <p id="classify-title" style={{ fontSize: 16, fontWeight: 700 }}>Classify asset</p>
+          <button className="btn-ghost" onClick={onClose} title="Close (Esc)" aria-label="Close" style={{ fontSize: 16, lineHeight: 1, padding: '4px 10px' }}>×</button>
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>
           <strong style={{ color: 'var(--text)' }}>{target.symbol || target.name}</strong>
@@ -162,15 +161,13 @@ function CostBasisModal({ target, money, privacy, onClose, onSaved }: {
 }) {
   // Privacy mode masks every amount, so the editor opens empty rather than
   // pre-filled with the real basis (typing a new one still works).
-  const [val, setVal] = useState(target.costBasis != null && !privacy ? String(Math.round(target.costBasis)) : '');
+  const initialVal = target.costBasis != null && !privacy ? String(Math.round(target.costBasis)) : '';
+  const [val, setVal] = useState(initialVal);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Focus kept inside, Esc closes, page behind held still, focus back on close.
+  const dialogRef = useModalDialog(true, onClose);
 
   const parsed = val.trim() === '' ? null : Number(val.replace(/[,$\s]/g, ''));
   const valid = parsed == null || (Number.isFinite(parsed) && parsed >= 0);
@@ -191,11 +188,13 @@ function CostBasisModal({ target, money, privacy, onClose, onSaved }: {
   }
 
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 3500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20, width: 'min(420px, 100%)', boxShadow: 'var(--shadow-modal)' }}>
+    <div {...backdropProps(onClose)} style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 3500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="cost-basis-title" ref={dialogRef} tabIndex={-1}
+        // A typed basis that isn't saved yet: a stray backdrop click mustn't drop it.
+        {...{ [UNSAVED_ATTR]: val !== initialVal ? '' : undefined }} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20, width: 'min(420px, 100%)', boxShadow: 'var(--shadow-modal)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 4 }}>
-          <p style={{ fontSize: 16, fontWeight: 700 }}>Edit cost basis</p>
-          <button className="btn-ghost" onClick={onClose} title="Close (Esc)" style={{ fontSize: 16, lineHeight: 1, padding: '4px 10px' }}>×</button>
+          <p id="cost-basis-title" style={{ fontSize: 16, fontWeight: 700 }}>Edit cost basis</p>
+          <button className="btn-ghost" onClick={onClose} title="Close (Esc)" aria-label="Close" style={{ fontSize: 16, lineHeight: 1, padding: '4px 10px' }}>×</button>
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>
           <strong style={{ color: 'var(--text)' }}>{target.symbol || target.name}</strong>
@@ -340,10 +339,10 @@ export default function Allocation({ onNavigate, privacy, onTogglePrivacy }: {
     handleRefs.current[refocus.current]?.focus();
     refocus.current = null;
   }, [order]);
-  // Escape leaves arrange mode.
+  // Escape leaves arrange mode (unless a dialog on top just used it to close).
   useEffect(() => {
     if (!arranging) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setArranging(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setArranging(false); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [arranging]);

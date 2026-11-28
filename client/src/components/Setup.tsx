@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog.ts';
+import { backdropProps } from '../lib/modalStack.ts';
 import { useApi } from '../hooks/useApi.ts';
 import { SHOW_WELCOME_EVENT } from './Welcome.tsx';
 import { sqliteUtcToIso } from '../lib/parseNum.ts';
@@ -832,19 +833,12 @@ function SetupSections({ onChanged }: { onChanged: () => void }) {
  */
 export default function Setup() {
   const [open, setOpen] = useState(false);
-  // Focus into the dialog, Tab kept inside it, page behind held still, focus back on close.
-  const dialogRef = useModalDialog(open);
+  // Focus into the dialog, Tab kept inside it, Esc closes, page behind held still,
+  // focus back on close.
+  const dialogRef = useModalDialog(open, () => setOpen(false));
 
   // Tell the rest of the app to re-pull after Setup mutates data.
   function afterChange() { broadcastDataChanged(); }
-
-  // Close on Escape.
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setOpen(false); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
 
   // Step aside when the welcome guide is opened from here, so it isn't stacked
   // behind this modal.
@@ -867,7 +861,7 @@ export default function Setup() {
 
       {open && (
         <div
-          onClick={() => setOpen(false)}
+          {...backdropProps(() => setOpen(false))}
           style={{
             position: 'fixed', inset: 0, zIndex: 3000,
             background: 'var(--scrim)', display: 'flex',

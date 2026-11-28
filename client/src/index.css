@@ -1281,7 +1281,8 @@ body.chart-page-open { overflow: hidden; }
 /* Printing the page view (Print → Save as PDF): only the sheet, on white. */
 @media print {
   @page { margin: 12mm; }
-  body.chart-page-open { background: #fff; overflow: visible; }
+  /* !important: the open dialog also holds the page still with an inline overflow. */
+  body.chart-page-open { background: #fff; overflow: visible !important; }
   body.chart-page-open > *:not(.chart-page) { display: none !important; }
   .chart-page { position: static; overflow: visible; }
   .chart-page .no-print { display: none !important; }
