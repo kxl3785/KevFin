@@ -252,7 +252,11 @@ describe('BondQuality', () => {
     const html = renderToStaticMarkup(<BondQuality bonds={bonds} money={usd} initialGrade="Not rated" />);
     expect(html).toContain('Unrated bonds are held in');
     expect(html).toContain('Bonds that their own funds report as unrated.');
-    expect(html).toContain('AOR is in no grade; as in the bar, these dollars are scaled up to cover it.');
+    expect(html).toContain('AOR’s bonds have no published grade, so the grades shown are scaled up to cover them.');
+    expect(html).not.toContain('in no grade');
+    const two = { ...bonds, heldIn: [...bonds.heldIn!, { ...fund('DFEMX', 25), unrated: true }] };
+    expect(renderToStaticMarkup(<BondQuality bonds={two} money={usd} initialGrade="Not rated" />))
+      .toContain('The bonds in AOR and DFEMX have no published grade, so the grades shown are scaled up to cover them.');
     // The coverage note names it too.
     expect(renderToStaticMarkup(<BondQuality bonds={bonds} money={usd} />)).toContain('funds that don’t publish a breakdown (AOR).');
   });
