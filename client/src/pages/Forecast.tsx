@@ -303,8 +303,10 @@ function Lever({ id, label, valueText, min, max, step, value, onChange, active, 
 }) {
   return (
     <div style={{ background: 'var(--bg)', border: '1px solid ' + (active ? 'color-mix(in srgb, var(--accent) 55%, transparent)' : 'var(--border)'), borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 }}>
-        <label htmlFor={id} style={{ fontSize: 13, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{label}</label>
+      {/* Label over value at every width: side by side, a long value wrapped
+          under its label on some levers and not others. */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <label htmlFor={id} style={{ fontSize: 13, color: 'var(--muted)' }}>{label}</label>
         <span style={{ fontSize: 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{valueText}</span>
       </div>
       <input id={id} type="range" min={min} max={max} step={step} value={value}
@@ -1520,7 +1522,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           any chart or input. */}
       <section className="fc-kpis" aria-label="Forecast at a glance">
         <HeadTile hero label={`${histOn ? `Past starts that lasted to ${A.endAge}` : `Chance money lasts to ${A.endAge}`}${ruleOn ? ' (spending flexes)' : ''}`}
-          value={`${sim.successPct}%`} color={successColor(sim.successPct)}
+          value={sim.bands.length ? `${sim.successPct}%` : <span className="fc-kpi-wait" aria-hidden="true" />} color={successColor(sim.successPct)}
           tag={<span style={pill(successColor(sim.successPct), successTint(sim.successPct))}>{successStatus(sim.successPct)}</span>}
           sub={ruleCuts && ruleCuts.anyCut > 0 ? `typical spending cut ${Math.round(ruleCuts.median * 100)}% · hardest tenth ${Math.round(ruleCuts.worstTenth * 100)}%` : `of ${histOn ? histSpanText : `${RUNS} simulated futures`}`}
           tip={`${histOn
@@ -1867,8 +1869,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             <Lever id="fc-lever-retire" label="Retire at" valueText={String(leverRetire)} min={leverRetireMin} max={leverRetireMax} step={1}
               value={leverRetire} onChange={n => setLevers(p => ({ ...NO_LEVERS, ...p, retireAge: n }))} active={retireLeverOn} />
             <Lever id="fc-lever-spend" min={-50} max={50} step={5} value={leverSpendPct}
-              label={`Living spending${leverSpendPct ? ` ${leverSpendPct > 0 ? '+' : '−'}${Math.abs(leverSpendPct)}%` : ''}`}
-              valueText={`${moneyM(A.annualSpending * spendingAdjust)}/yr`}
+              label="Living spending"
+              valueText={`${leverSpendPct ? `${leverSpendPct > 0 ? '+' : MINUS}${Math.abs(leverSpendPct)}% · ` : ''}${moneyM(A.annualSpending * spendingAdjust)}/yr`}
               onChange={n => setSpendingAdjust(1 + n / 100)} active={spendLeverOn} />
             <Lever id="fc-lever-save" label="Extra saving" min={0} max={50000} step={1000} value={levers.extraSave}
               valueText={levers.extraSave ? `+${moneyM(levers.extraSave)}/yr` : '$0/yr'}

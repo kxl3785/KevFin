@@ -1151,7 +1151,17 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .fc-inputs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 18px 0 0; }
 /* The tab strip: one row always. Where the five labels don't fit (a phone) it
    scrolls sideways instead of wrapping into a second row of pills. */
-.fc-plan-tabs { position: relative; display: flex; gap: 2px; margin: 10px 0 14px; padding: 3px; border-radius: 9px; background: var(--surface-2);
+.fc-plan-tabs-wrap { position: relative; margin: 10px 0 14px; }
+/* Cut off at an edge (a phone): fade the last tab out and point at the rest. */
+.fc-plan-tabs-wrap.cut-right::after, .fc-plan-tabs-wrap.cut-left::before {
+  position: absolute; top: 0; bottom: 0; z-index: 1; width: 36px; display: flex; align-items: center; pointer-events: none;
+  color: var(--muted); font-size: 16px; font-weight: 600;
+}
+.fc-plan-tabs-wrap.cut-right::after { content: '›'; right: 0; justify-content: flex-end; padding-right: 7px; border-radius: 0 9px 9px 0;
+  background: linear-gradient(to right, transparent, var(--surface-2) 55%); }
+.fc-plan-tabs-wrap.cut-left::before { content: '‹'; left: 0; justify-content: flex-start; padding-left: 7px; border-radius: 9px 0 0 9px;
+  background: linear-gradient(to left, transparent, var(--surface-2) 55%); }
+.fc-plan-tabs { position: relative; display: flex; gap: 2px; margin: 0; padding: 3px; border-radius: 9px; background: var(--surface-2);
   overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .fc-plan-tabs::-webkit-scrollbar { display: none; }
 .fc-plan-tab { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 5px 6px;
@@ -1223,6 +1233,25 @@ select.bud-fchip { padding: 4px 8px; cursor: pointer; }
 .db-menu .fc-menu-muted { color: var(--muted); }
 .fc-menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
 @media (max-width: 600px) { .fc-event-menu { right: auto; left: 0; max-width: calc(100vw - 32px); } }
+
+/* An emoji inside a compact button keeps to the text's line height. */
+.fc-emoji { display: inline-block; line-height: 1; }
+
+/* Phone: the 32px tap floor for the Forecast's own controls (the shared one
+   covers .seg-btn, .btn-sm and .link-btn): number and name boxes, dropdowns,
+   the plan footer's and the milestone key's links, and a hit area round the
+   milestone pins. Checkboxes grow to 20px; their rows are 38px tall. */
+@media (max-width: 680px) {
+  .fc-page input.fc-num, .fc-page input.fc-name, .fc-page select { min-height: 32px; }
+  .fc-plan-foot-link { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 0.3em; min-height: 32px; }
+  .fc-plan-foot { row-gap: 0; }
+  .fc-lane-link { min-height: 32px; }
+  .fc-pin::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
+  .fc-page input[type="checkbox"] { min-width: 20px; min-height: 20px; }
+  /* The toolbar keeps to two rows: the Baseline button drops its words (its
+     name and tooltip still carry them). */
+  .fc-base-word { display: none; }
+}
 
 /* The life-event editor's icon choices: a small square per emoji, the chosen one tinted. */
 .fc-icon-pick { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;

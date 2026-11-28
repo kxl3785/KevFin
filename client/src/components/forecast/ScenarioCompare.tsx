@@ -94,7 +94,7 @@ export function ScenarioTable({ scn, money }: { scn: ScenariosApi; money: (n: nu
           </table>
         </div>
       )}
-      <p className="fc-foot" style={{ marginTop: 8 }}>Worked out from {SOLVER_RUNS.toLocaleString('en-US')} simulated futures, as “What your plan supports” is. The chart, the headline tiles and Year by year use {MONTE_CARLO_RUNS.toLocaleString('en-US')}, so a figure here can differ slightly from theirs. Estimates for planning, not advice.</p>
+      <p className="fc-foot" style={{ marginTop: 8 }}>Worked out from {SOLVER_RUNS.toLocaleString('en-US')} simulated futures, as “What your plan supports” is. The chart, the chance-of-success tile and Year by year use {MONTE_CARLO_RUNS.toLocaleString('en-US')}, so a figure here can differ slightly from theirs. Estimates for planning, not advice.</p>
     </div>
   );
 }

@@ -31,9 +31,10 @@ export default function BaselineMenu({ pinned, pinnedShort, pinnedWhen, deltas, 
   return (
     <div ref={ref} className="db-menu-wrap">
       <button type="button" className={(pinned ? 'btn-primary' : 'btn-ghost') + ' btn-sm'} aria-haspopup="menu" aria-expanded={open}
-        onClick={() => setOpen(o => !o)}
+        onClick={() => setOpen(o => !o)} aria-label={pinned ? `Baseline: ${pinnedShort}` : 'Baseline'}
         title={pinned ? `Baseline pinned ${pinnedWhen}` : 'Pin this projection as a baseline to compare changes against'}>
-        <span aria-hidden="true">📌</span> {pinned ? `Baseline: ${pinnedShort}` : 'Baseline'} ▾
+        {/* On a phone the words give way (.fc-base-word) so the toolbar keeps to two rows. */}
+        <span aria-hidden="true" className="fc-emoji">📌</span><span className="fc-base-word"> {pinned ? `Baseline: ${pinnedShort}` : 'Baseline'}</span> ▾
       </button>
       {open && (
         <div className="db-menu fc-base-menu" role="menu">
