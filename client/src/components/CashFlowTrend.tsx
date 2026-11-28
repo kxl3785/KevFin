@@ -4,11 +4,11 @@ import { useApi } from '../hooks/useApi.ts';
 import { useIsMobile } from '../hooks/useIsMobile.ts';
 import MerchantIcon from './MerchantIcon.tsx';
 import { openTxnDetail } from './TransactionDetail.tsx';
-import CategoryPicker, { type PickerGroup } from './CategoryPicker.tsx';
+import CategoryPicker, { CategoryChip, type PickerGroup } from './CategoryPicker.tsx';
 import { fmtMoney, fmtMoneyCompact } from '../lib/format.ts';
 import { tipRows } from '../lib/chartTooltip.ts';
 import { ChartTip, tipProps } from './ChartTooltip.tsx';
-import { fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
+import { fmtTxnAmount, fmtTxnDate, rowProps } from '../lib/budgetUi.ts';
 import { inOutMortgage, needsCategory } from '../lib/budgetView.ts';
 
 // Inline category editing — wired through from the Budget page, identical to the
@@ -67,7 +67,7 @@ export default function CashFlowTrend({ privacy, version = 0, cats, groups, onRe
   const setSelMonth = onSelectMonth ?? setOwnMonth;
   const moneyK = (n: number) => (privacy ? '•••' : fmtMoneyCompact(n));
   const money = (n: number) => (privacy ? '••••' : fmtMoney(n));
-  const moneyCents = (n: number) => (privacy ? '••••' : fmtMoney(n, { cents: true }));
+  const moneyCents = (n: number) => (privacy ? '••••' : fmtTxnAmount(n)); // a transaction row: signed
   const thisMonth = new Date().toISOString().slice(0, 7); // the in-progress month (server uses UTC too)
 
   const view = useMemo(() => {
@@ -131,12 +131,12 @@ export default function CashFlowTrend({ privacy, version = 0, cats, groups, onRe
   const effMonth = (selMonth && months.some(m => m.month === selMonth)) ? selMonth : (months.length ? months[total - 1].month : '');
 
   return (
-    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20, marginBottom: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
+    <div className="db-card" style={{ marginBottom: 16 }}>
+      <div className="db-head" style={{ alignItems: 'flex-start', marginBottom: 8 }}>
         <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-          <h2 style={{ fontSize: 15, fontWeight: 600 }}>Monthly cash flow</h2>
+          <h2>Monthly cash flow</h2>
           <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 2 }}>
-            Spending excludes mortgage payments; net is after them.
+            Spent excludes mortgage payments; net is after them.
             {data && data.monthsAnalyzed > 0 && <> The forecast is the average of the last {data.monthsAnalyzed} complete month{data.monthsAnalyzed === 1 ? '' : 's'}.</>}
             {' '}Click a month to pick it and see its transactions.
           </p>
@@ -144,7 +144,7 @@ export default function CashFlowTrend({ privacy, version = 0, cats, groups, onRe
         {/* May shrink so the items wrap: fixed-width, it pushed the page sideways on a phone. */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px 14px', fontSize: 11, color: 'var(--muted)', flex: '0 1 auto', minWidth: 0, flexWrap: 'wrap' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 2, background: GREEN }} /> Income</span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 2, background: RED }} /> Spending</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 2, background: RED }} /> Spent</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 14, height: 2, background: NET }} /> Net, after mortgage</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 2, border: `1px dashed ${MUTED}`, background: `repeating-linear-gradient(45deg, color-mix(in srgb, ${MUTED} 40%, transparent) 0 2px, transparent 2px 5px)` }} /> Month to date</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 2, border: `1px dashed ${MUTED}`, background: `color-mix(in srgb, ${MUTED} 20%, transparent)` }} /> Forecast</span>
@@ -204,8 +204,8 @@ export default function CashFlowTrend({ privacy, version = 0, cats, groups, onRe
                           // The dashed forecast line starts on the last actual month so the
                           // two lines join; there it only repeats that month's real net.
                           if (n === 'netF' && item.payload?.month !== view.forecastMonth) return null;
-                          if (n === 'mortgage') return { value: money(v) + ' (not in spending)', name: 'Mortgage' };
-                          const name = n === 'income' || n === 'incomeF' ? 'Income' : n === 'spending' || n === 'spendingF' ? 'Spending' : 'Net after mortgage';
+                          if (n === 'mortgage') return { value: money(v) + ' (not in spent)', name: 'Mortgage' };
+                          const name = n === 'income' || n === 'incomeF' ? 'Income' : n === 'spending' || n === 'spendingF' ? 'Spent' : 'Net after mortgage';
                           // Spending is plotted below zero, so show its size; net keeps its sign (a deficit reads as −$).
                           return { value: (isNet ? (privacy ? '••••' : fmtMoney(v, { sign: true })) : money(Math.abs(v))) + (n.endsWith('F') ? ' (forecast)' : ''), name };
                         })} />
@@ -258,7 +258,7 @@ function MonthTransactions({ month, privacy, version, money, moneyCents, partial
 } & EditProps) {
   const { data, loading } = useApi<{ transactions: Txn[] }>(`/api/budget/transactions?range=${month}`, [month, version]);
   const txns = data?.transactions ?? [];
-  // Same definition as the chart above: Mortgage payments are listed but counted on their own, not in Out.
+  // Same definition as the chart above: Mortgage payments are listed but counted on their own, not in Spent.
   const { inflow, outflow, mortgage: mortgageOut } = inOutMortgage(txns);
   const editable = !!(onRecategorize && cats);
 
@@ -269,18 +269,26 @@ function MonthTransactions({ month, privacy, version, money, moneyCents, partial
           {ymLong(month)}{partial ? ' (to date)' : ''} transactions
           <span style={{ color: 'var(--muted)', fontWeight: 400 }}> · {loading ? '…' : `${txns.length}`}</span>
         </h3>
-        <span style={{ color: 'var(--muted)', fontSize: 12 }}>In {money(inflow)} · Out {money(outflow)}{mortgageOut > 0 && ` · Mortgage ${money(mortgageOut)}`}</span>
       </div>
+      {/* The Transactions tab's tiles: Income / Spent / Mortgage, summed by sign. */}
+      {txns.length > 0 && (
+        <div className="bud-tiles" title="Income and Spent are summed by sign here, so a refund counts as income. Mortgage payments are listed but counted on their own.">
+          <div><span>Income</span><b style={{ color: 'var(--green)' }}>{money(inflow)}</b></div>
+          <div><span>Spent</span><b>{money(outflow)}</b></div>
+          {mortgageOut > 0 && <div><span>Mortgage</span><b>{money(mortgageOut)}</b></div>}
+        </div>
+      )}
       {!loading && txns.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13, padding: '6px 0' }}>No transactions this month.</p>}
       {txns.length > 0 && (
-        <div className="scroll-x"><div className="tbl-scroll" style={{ ['--tbl-min']: '560px', maxHeight: 420, overflowY: 'auto' } as React.CSSProperties}>
+        // The Transactions tab's row (.txn-grid, without its ⇄ column): five
+        // columns on desktop, two lines on a phone, so nothing scrolls sideways.
+        <div className="txn-list" style={{ maxHeight: 420, overflowY: 'auto' }}>
           {txns.map(t => (
-            <div key={t.id} title="Click for details"
-              {...rowProps(() => openTxnDetail({ id: t.id, amountEdited: t.amountEdited, payee: t.payee, merchant: t.merchant, amount: t.amount, category: t.category, account: t.account, date: t.date, postedAt: t.postedAt, transactedAt: t.transactedAt, description: t.description, memo: t.memo, suggested: t.suggested }))}
-              style={{ display: 'grid', gridTemplateColumns: '84px 1fr 150px 92px', gap: 8, alignItems: 'center', fontSize: 13, padding: '6px 0', borderBottom: '1px solid var(--border)', cursor: 'pointer' }}>
-              <span style={{ color: 'var(--muted)', fontSize: 12, whiteSpace: 'nowrap' }}>{fmtTxnDate(t.date)}</span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                <MerchantIcon merchant={t.merchant} label={t.payee} size={22} />
+            <div key={t.id} title="Click for details" className="txn-grid txn-noflip"
+              {...rowProps(() => openTxnDetail({ id: t.id, amountEdited: t.amountEdited, payee: t.payee, merchant: t.merchant, amount: t.amount, category: t.category, account: t.account, date: t.date, postedAt: t.postedAt, transactedAt: t.transactedAt, description: t.description, memo: t.memo, suggested: t.suggested }))}>
+              <span className="txn-date" style={{ color: 'var(--muted)', fontSize: 12, whiteSpace: 'nowrap' }}>{fmtTxnDate(t.date)}</span>
+              <span className="txn-merchant" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <MerchantIcon merchant={t.merchant} label={t.payee} size={24} />
                 <span style={{ minWidth: 0 }}>
                   <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.payee}</span>
                   {t.description && t.description.toLowerCase() !== t.payee.toLowerCase() && (
@@ -288,19 +296,20 @@ function MonthTransactions({ month, privacy, version, money, moneyCents, partial
                   )}
                 </span>
               </span>
+              <span className="txn-acct" style={{ color: 'var(--muted)', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.account}>{t.account}</span>
               {editable ? (
-                <span onClick={e => e.stopPropagation()}>
+                <span className="txn-cat" onClick={e => e.stopPropagation()} style={{ minWidth: 0 }}>
                   <CategoryPicker chip value={needsCategory(t) ? '' : t.category} options={cats!} groups={groups} suggested={t.suggested} applyHint={`Applies to every ${t.payee} transaction`}
                     onChange={c => onRecategorize!(t.merchant, c, { payee: t.payee, description: t.description, amount: t.amount })}
                     onCreate={onCreateCategory ? n => onCreateCategory(t.merchant, n) : undefined} />
                 </span>
               ) : (
-                <span style={{ color: 'var(--muted)', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.category}</span>
+                <span className="txn-cat" style={{ minWidth: 0 }}><CategoryChip category={t.category} groups={groups} /></span>
               )}
-              <span style={{ textAlign: 'right', color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{moneyCents(t.amount)}</span>
+              <span className="txn-amt" style={{ color: t.amount > 0 ? 'var(--green)' : 'var(--text)' }}>{moneyCents(t.amount)}</span>
             </div>
           ))}
-        </div></div>
+        </div>
       )}
     </div>
   );
