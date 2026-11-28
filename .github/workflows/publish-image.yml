@@ -23,7 +23,7 @@ jobs:
       contents: read
       packages: write   # push to GHCR with the built-in GITHUB_TOKEN
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # QEMU lets the amd64 runner cross-build the arm64 variant (for the rare
       # ARM Synology units). better-sqlite3 compiles per-arch inside each build.

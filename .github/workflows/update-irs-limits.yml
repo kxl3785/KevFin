@@ -28,7 +28,7 @@ jobs:
       AGENT_CMD: ${{ vars.AGENT_CMD }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Compute upcoming year
         id: year
@@ -37,7 +37,7 @@ jobs:
       # --- Path A: an agent CLI is configured — run it, then open a PR ---------
       - name: Set up Node
         if: env.AGENT_CMD != ''
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 20
 
