@@ -2395,7 +2395,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           <div id="fc-taxes" {...anchor()}>
             <TaxPicture plan={taxPlan} onChange={setTaxPlan} sim={sim} simNoConv={simNoConv} infl={infl} realDollars={realDollars}
               currentAge0={currentAge0} endAge={A.endAge} retireAge={retireAge0}
-              filing={resolveFiling(taxPlan, !!earners[1]?.enabled)} twoEarners={!!earners[1]?.enabled} money={money} privacy={privacy} />
+              filing={resolveFiling(taxPlan, !!earners[1]?.enabled)} twoEarners={!!earners[1]?.enabled} hasRent={(realEstate?.rentalIncomeAnnual ?? 0) > 0} money={money} privacy={privacy} />
           </div>
           <div id="fc-past" {...anchor()}>
             <Backtest input={shownInput} sim={sim} settings={backtestSettings} onSettings={setBacktest}

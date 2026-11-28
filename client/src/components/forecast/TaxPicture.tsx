@@ -117,7 +117,7 @@ export function TaxControls({ plan, onChange, twoEarners }: {
 // --- The Tax picture card -----------------------------------------------------
 
 export default function TaxPicture({
-  plan, onChange, sim, simNoConv, infl, realDollars, currentAge0, endAge, retireAge, filing, twoEarners = false, money, privacy,
+  plan, onChange, sim, simNoConv, infl, realDollars, currentAge0, endAge, retireAge, filing, twoEarners = false, hasRent = false, money, privacy,
 }: {
   plan: TaxPlan; onChange: (p: TaxPlan) => void;
   sim: SimResult; simNoConv: SimResult | null;
@@ -125,6 +125,7 @@ export default function TaxPicture({
   retireAge: number; // earner 0's retirement age in the SHOWN forecast (follows the Retire lever)
   filing: FilingStatus;
   twoEarners?: boolean;
+  hasRent?: boolean; // the plan has rental income: cash in Year by year, but not taxed by the model
   money: (n: number) => string; // the page's money formatter (masks in privacy mode)
   privacy: boolean;
 }) {
@@ -210,7 +211,13 @@ export default function TaxPicture({
   // Where this year's income lands, in one sentence.
   const untaxed = money(defl(Math.min(r.deduction, r.agi), rec));
   const dedText = money(defl(r.deduction, rec));
-  const lands = r.taxableIncome <= 0
+  // A year with nothing the tax counts (no wages, Social Security, withdrawals,
+  // conversions or gains in this run) has no deduction to fill: say so, rather
+  // than "all of the year's income falls inside the deduction".
+  const nothing = r.grossIncome <= 0.5;
+  const lands = nothing
+    ? <>In this run {rec.year} has no income that federal tax counts, so no income tax is due.</>
+    : r.taxableIncome <= 0
     ? <>All of {rec.year}’s income falls inside the {dedText} deduction{rec.socialSecurity > 0 ? ' (counting only the taxable part of Social Security)' : ''}, so none of it is taxed.</>
     : r.ordinaryTaxable <= 0
       ? <>The first {untaxed} is untaxed (deduction of {dedText}); only gains sit above it.</>
@@ -235,7 +242,7 @@ export default function TaxPicture({
     },
     {
       label: 'Share of income', value: pct(r.effectiveRate),
-      sub: `of ${money(defl(r.grossIncome, rec))} received`,
+      sub: nothing ? 'no income the tax counts' : `of ${money(defl(r.grossIncome, rec))} received`,
       tip: 'Effective rate: federal income tax divided by everything received this year (wages, withdrawals, conversions, gains and all Social Security).',
     },
     {
@@ -328,7 +335,8 @@ export default function TaxPicture({
         </p>
       )}
       <p className="fc-text">
-        Income this year: {incomeParts.length ? incomeParts.join(' · ') : 'none'}
+        Income the tax counts this year: {incomeParts.length ? incomeParts.join(' · ') : 'none'}.
+        {hasRent && ' Rent is counted as cash, not as taxable income, so Year by year’s income can be higher.'}
       </p>
 
       {/* Roth conversions */}

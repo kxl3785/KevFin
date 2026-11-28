@@ -29,10 +29,10 @@ function input(over: Partial<SimInput>): SimInput {
     ...over,
   };
 }
-const render = (sim: SimResult, p: { infl: number; currentAge0: number; retireAge: number; realDollars?: boolean; twoEarners?: boolean }) =>
+const render = (sim: SimResult, p: { infl: number; currentAge0: number; retireAge: number; realDollars?: boolean; twoEarners?: boolean; hasRent?: boolean }) =>
   text(renderToStaticMarkup(createElement(TaxPicture, {
     plan, onChange: () => {}, sim, simNoConv: null, infl: p.infl, realDollars: p.realDollars ?? true,
-    currentAge0: p.currentAge0, endAge: 90, retireAge: p.retireAge, filing: 'single', twoEarners: p.twoEarners, money, privacy: false,
+    currentAge0: p.currentAge0, endAge: 90, retireAge: p.retireAge, filing: 'single', twoEarners: p.twoEarners, hasRent: p.hasRent, money, privacy: false,
   })));
 
 describe('TaxControls', () => {
@@ -78,11 +78,25 @@ describe('TaxPicture', () => {
     }));
     const t = render(sim, { infl: 0, currentAge0: 66, retireAge: 66 });
     expect(t).toContain('of $15,696 received');
-    expect(t).toContain('Income this year: gains on taxable-account withdrawals $15,696');
+    expect(t).toContain('Income the tax counts this year: gains on taxable-account withdrawals $15,696.');
+    expect(t).toContain('falls inside the');
     expect(t).not.toContain('wages $0');
     // A simulated (not replayed) run is described as one typical run, with no starting year.
     expect(t).toContain('Taxes along one typical run of your plan: the simulated future that ends closest to the middle of all outcomes.');
     expect(t).not.toContain('markets repeat');
+  });
+
+  it('a year with no income the tax counts says so, not that it fits inside the deduction', () => {
+    // Retired at 66 with nothing to draw and nothing to spend: no wages, Social
+    // Security, withdrawals or gains (rent, when there is some, isn't taxed).
+    const sim = runForecastSim(input({ A: { ...input({}).A, endAge: 66 } }));
+    const t = render(sim, { infl: 0, currentAge0: 66, retireAge: 66, hasRent: true });
+    expect(t).toContain('In this run 2026 has no income that federal tax counts, so no income tax is due.');
+    expect(t).not.toContain('falls inside the');
+    expect(t).toContain('no income the tax counts');
+    expect(t).not.toContain('of $0 received');
+    expect(t).toContain('Income the tax counts this year: none.');
+    expect(t).toContain('Rent is counted as cash, not as taxable income');
   });
 
   it('shows bracket room as the extra withdrawal that fits, counting Social Security', () => {
