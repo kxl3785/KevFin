@@ -373,14 +373,18 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 a.link-btn { text-decoration: none; }
 a.link-btn:hover { text-decoration: underline; }
 
-/* An editable figure: text colour with a dashed underline and a muted ✎ (the
-   .inv-cell-btn.edit treatment). Colour is left for signs, set inline. */
-.edit-figure {
+/* An editable figure: text colour with a dashed underline and a muted ✎.
+   Colour is left for signs, set inline. One rule for both names: .edit-figure
+   (Dashboard) and .inv-cell-btn.edit (Investments and Recurring table cells,
+   which keep their cell's colour and weight). */
+.edit-figure, .inv-cell-btn.edit {
   background: transparent; border: none; border-bottom: 1px dashed var(--border); border-radius: 0;
-  padding: 1px 0; color: var(--text); font-family: inherit; font-size: inherit; font-weight: 600;
-  cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums;
+  padding: 1px 0; font-family: inherit; font-size: inherit;
+  cursor: pointer; font-variant-numeric: tabular-nums;
 }
-.edit-figure:hover:not(:disabled) { border-bottom-color: var(--muted); }
+.edit-figure:hover:not(:disabled), .inv-cell-btn.edit:hover:not(:disabled) { border-bottom-color: var(--muted); }
+/* A figure on its own row (Dashboard): text colour, semibold like the row's other figures. */
+.edit-figure { color: var(--text); font-weight: 600; white-space: nowrap; }
 .edit-pencil { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--muted); }
 
 .btn-danger-text { background: transparent; border: 1px solid var(--border); color: var(--red); }
@@ -496,6 +500,15 @@ a.link-btn:hover { text-decoration: underline; }
 }
 .db-kpi:hover:not(:disabled) { border-color: var(--muted); }
 .db-kpi.excluded { opacity: 0.45; }
+/* Headline tiles, the same on every page (.inv-kpi's scale): padding 14/16,
+   12px/500 label, 24px/700 figure at -0.4px; on a phone 12px padding and 20px. */
+.db-kpi { padding: 14px 16px; }
+.db-kpi .db-label, .bud-kpi .db-label, .bud-kpi-select { font-size: 12px; }
+.db-kpi .db-figure-sm, .bud-kpi .db-figure-sm { font-size: 24px; letter-spacing: -0.4px; }
+@media (max-width: 680px) {
+  .db-kpi { padding: 12px; }
+  .db-kpi .db-figure-sm { font-size: 20px; }
+}
 /* One line, so "(not in chart)" never wraps and changes the row's height. */
 .db-kpi .db-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db-label { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -821,9 +834,8 @@ a.link-btn:hover { text-decoration: underline; }
 /* A tile with nothing to open (the comparison month has no data). */
 .bud-kpi.bud-kpi-static { cursor: default; }
 .bud-kpi.bud-kpi-static:hover { border-color: var(--border); }
-.bud-kpi .db-figure-sm { font-size: 24px; }
 .bud-note { font-size: 12px; color: var(--muted); line-height: 1.35; }
-.bud-kpi-select { background: transparent; border: none; color: var(--muted); font-size: 13px; font-weight: 500; padding: 0; cursor: pointer; align-self: flex-start; max-width: 100%; }
+.bud-kpi-select { background: transparent; border: none; color: var(--muted); font-size: 12px; font-weight: 500; padding: 0; cursor: pointer; align-self: flex-start; max-width: 100%; }
 /* A bar with a tick: the fill is spending against the budget, the tick how far
    through the month (an even pace) it is. */
 .bud-meter, .bud-track { position: relative; display: block; height: 6px; border-radius: 999px; background: var(--surface-2); }
@@ -833,7 +845,7 @@ a.link-btn:hover { text-decoration: underline; }
 .bud-callout { margin-top: 10px; padding: 8px 11px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; line-height: 1.45; }
 
 /* Categories card */
-.bud-group-head { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 8px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+.bud-group-head { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
 .bud-group-head > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .bud-cat-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 4px; }
 .bud-cat-val { display: flex; align-items: center; flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1035,7 +1047,7 @@ button.cat-chip { cursor: pointer; }
 .fc-anchor { scroll-margin-top: calc(var(--fc-jump-h, 60px) + 8px); }
 
 .fc-card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px;
   min-width: 0; container-type: inline-size;
 }
 .fc-stack { display: grid; gap: 20px; margin-top: 20px; }
@@ -1069,7 +1081,7 @@ button.cat-chip { cursor: pointer; }
 .fc-field { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 
 /* Sub-heading inside a card or input group. */
-.fc-subhead { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 20px 0 8px; display: flex; align-items: center; gap: 6px; }
+.fc-subhead { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 20px 0 8px; display: flex; align-items: center; gap: 6px; }
 .fc-text { font-size: 13px; line-height: 1.5; color: var(--muted); max-width: 72ch; margin: 8px 0 0; }
 .fc-foot { font-size: 12px; line-height: 1.5; color: var(--muted); max-width: 72ch; margin: 16px 0 0; }
 .fc-legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 8px 0 0; }
@@ -1167,7 +1179,7 @@ button.cat-chip { cursor: pointer; }
 .fc-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .fc-kpi {
   position: relative; min-width: 0; display: flex; flex-direction: column; gap: 6px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
   transition: opacity 0.2s;
 }
 /* Labels and values on the Investments tiles' scale (.inv-kpi: 12px/500 labels, -0.4px values). */
@@ -1200,7 +1212,7 @@ button.cat-chip { cursor: pointer; }
   .fc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .fc-kpis > .fc-kpi.hero, .fc-kpis > .fc-kpi:last-child { grid-column: span 2; }
   .fc-kpi { padding: 12px; }
-  .fc-kpi-value { font-size: 19px; }
+  .fc-kpi-value { font-size: 20px; }
   .fc-kpi.hero .fc-kpi-value { font-size: 30px; }
 }
 
@@ -1329,7 +1341,7 @@ button.cat-chip { cursor: pointer; }
    button; its panel holds the plan-versus-actual detail. */
 .fc-kpi-track { padding: 0; }
 .fc-kpi-hit {
-  display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; padding: 14px 16px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; padding: 14px 16px; border-radius: 13px;
   background: transparent; color: inherit; font: inherit; font-weight: 400; text-align: left;
 }
 .fc-kpi-hit:hover { background: var(--surface-2); }
@@ -1596,7 +1608,7 @@ body.chart-page-open { overflow: hidden; }
 .inv-input[aria-invalid="true"] { border-color: var(--red); }
 .inv-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin-bottom: 20px; }
 .inv-kpi {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
   display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left;
   font-family: inherit; font-size: inherit; font-weight: inherit; color: inherit;
 }
@@ -1609,7 +1621,7 @@ body.chart-page-open { overflow: hidden; }
   display: flex; flex-direction: column; gap: 4px; align-items: stretch; min-width: 0; padding: 0; border-radius: 0;
   background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
-.inv-kpi-hit::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
+.inv-kpi-hit::after { content: ''; position: absolute; inset: 0; border-radius: 14px; }
 .inv-kpi-hit:focus-visible { outline: none; }
 .inv-kpi-hit:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .inv-kpi-go .inv-kpi-label { position: relative; z-index: 1; pointer-events: none; }
@@ -1623,7 +1635,7 @@ body.chart-page-open { overflow: hidden; }
   .inv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   /* Five tiles two across: the last one takes the whole row. */
   .inv-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .inv-kpi { padding: 12px 13px; }
+  .inv-kpi { padding: 12px; }
   .inv-kpi-value { font-size: 20px; }
 }
 
@@ -1769,7 +1781,6 @@ body.chart-page-open { overflow: hidden; }
 .inv-pos-holding { display: flex; align-items: baseline; gap: 8px; max-width: 300px; min-width: 0; }
 .inv-pos-holding > .nm { min-width: 0; white-space: nowrap; }
 .inv-cell-btn { background: transparent; border: none; padding: 2px 0; color: inherit; font: inherit; cursor: pointer; border-radius: 3px; }
-.inv-cell-btn.edit { border-bottom: 1px dashed var(--border); border-radius: 0; }
 /* An opened row's accounts: account, value, cost, gain. */
 .inv-pos-accts { display: grid; grid-template-columns: minmax(0, 1fr) 96px 110px 120px; max-width: 560px; }
 

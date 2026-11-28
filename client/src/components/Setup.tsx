@@ -131,10 +131,6 @@ async function saveBlobWithPrompt(blob: Blob, suggestedName: string): Promise<bo
 // an <a> for the report) spanning the full width; rows that need more room expand
 // their content underneath instead of opening another dialog.
 
-const groupLabel: React.CSSProperties = {
-  fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5,
-  color: 'var(--muted)', margin: '0 0 6px 2px',
-};
 const keyInput: React.CSSProperties = { fontSize: 13, padding: '6px 8px', width: '100%' };
 const msgStyle: React.CSSProperties = { fontSize: 12.5, margin: '8px 2px 0' };
 
@@ -152,7 +148,7 @@ const ROW_CSS = `
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div style={{ marginTop: 16 }}>
-      <p style={groupLabel}>{label}</p>
+      <p className="section-label" style={{ margin: '0 0 6px 2px' }}>{label}</p>
       <div className="setup-group" style={{ border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
         {children}
       </div>

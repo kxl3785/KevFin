@@ -1188,7 +1188,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     </div>
   );};
 
-  const card: React.CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20 };
+  const card: React.CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: '20px 22px' };
   // Sub-section heading used inside the controls groups (Earners, Kids, Taxes, …).
   const subHead: React.CSSProperties = { fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.5 };
 
@@ -1896,7 +1896,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       <div id="fc-inputs" {...anchor('forecast-controls-col')}>
       {/* Your plan: five tabs, one topic at a time (PlanTabs). The footer sums up
           the other tabs; each part of it opens its tab. */}
-      <div style={{ ...card, padding: '2px 20px' }}>
+      <div style={{ ...card, padding: '2px 22px' }}>
         <div className="fc-inputs-head">
           <CardHead title="Your plan" />
         </div>

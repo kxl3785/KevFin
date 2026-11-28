@@ -8,7 +8,7 @@ import InfoTip from './InfoTip.tsx';
 
 /** The card box every Investments card uses: the app's card shell (.db-card's radius). */
 export const CARD: React.CSSProperties = {
-  background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 20,
+  background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: '20px 22px',
   minWidth: 0,
 };
 
@@ -90,7 +90,8 @@ export function SubHeading({ children, tip, tipLabel, style }: {
   children: React.ReactNode; tip?: string; tipLabel?: string; style?: React.CSSProperties;
 }) {
   return (
-    <h3 style={{ fontSize: 14, fontWeight: 600, margin: '20px 0 8px', display: 'flex', alignItems: 'center', gap: 6, ...style }}>
+    // The app's one in-card sub-heading: .section-label, as Forecast's and Budget's are.
+    <h3 className="section-label" style={{ margin: '20px 0 8px', display: 'flex', alignItems: 'center', gap: 6, ...style }}>
       {children}
       {tip && <InfoTip text={tip} label={tipLabel} />}
     </h3>
