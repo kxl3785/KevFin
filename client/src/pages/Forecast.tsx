@@ -3,7 +3,7 @@ import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Respon
 import { useApi } from '../hooks/useApi.ts';
 import { usePersistentState, writePersistent } from '../hooks/usePersistentState.ts';
 import TopNav, { type View } from '../components/TopNav.tsx';
-import { ssMonthlyPia, ssEstimateWageBase } from '../lib/taxTables.ts';
+import { ssClaimFactor, ssPaidAnnual, ssEstimateAtFullAge, ssBestClaimAge, clampClaimAge, SS_FULL_AGE } from '../lib/socialSecurity.ts';
 import { MONTE_CARLO_RUNS, DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, MARKET_PRESET_DATA, MAX_VOLATILITY, padEarners, type Assumptions, type Earner } from '../lib/forecastConfig.ts';
 import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, medianGrowth, presetAverageReturn, GLIDE_EQUITY_START, GLIDE_EQUITY_END, DEFAULT_REPEAT_EVERY_YEARS, repeatEveryYears, rmdStartAge, birthYearFor, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
 import { startingPools, grossFromTakeHome, looksLikeTakeHome, type TakeHomeTax } from '../lib/forecastInputs.ts';
@@ -246,40 +246,6 @@ function TextInput({ value, onCommit, placeholder, style, ariaLabel, className }
   );
 }
 
-// --- Social Security estimate (US, simplified) -----------------------------
-// Benefit factor vs Full Retirement Age (67): early-claim reduction to age 62,
-// delayed-retirement credits (+8%/yr) to age 70.
-function ssFactor(age: number): number {
-  const FRA = 67;
-  if (age <= 62) return 0.70;
-  if (age >= 70) return 1.24;
-  if (age < FRA) {
-    const m = (FRA - age) * 12, m1 = Math.min(m, 36), m2 = Math.max(0, m - 36);
-    return 1 - (m1 * 5 / 900 + m2 * 5 / 1200);
-  }
-  return 1 + (age - FRA) * 0.08;
-}
-// PIA from current gross income (proxy for the 35-yr indexed average), via this
-// year's wage base and bend points (lib/taxTables.ts); scaled to the claim age.
-// Returns today's $/yr.
-function ssAnnualBenefit(income: number, claimAge: number): number {
-  const year = new Date().getFullYear();
-  const aime = Math.min(Math.max(0, income), ssEstimateWageBase(year)) / 12;
-  return Math.round(ssMonthlyPia(aime, year) * ssFactor(claimAge) * 12 / 100) * 100;
-}
-// Claim age that maximizes lifetime benefit given the plan-to (longevity) age,
-// plus the contiguous range within 2% of that maximum.
-function ssOptimal(income: number, endAge: number): { best: number; lo: number; hi: number; annual: number } {
-  const life = Math.max(endAge, 71);
-  const vals: Record<number, number> = {};
-  let best = 67, bestVal = -1;
-  for (let c = 62; c <= 70; c++) { const v = ssFactor(c) * Math.max(0, life - c); vals[c] = v; if (v > bestVal) { bestVal = v; best = c; } }
-  let lo = best, hi = best;
-  for (let c = best - 1; c >= 62; c--) { if (vals[c] >= bestVal * 0.98) lo = c; else break; }
-  for (let c = best + 1; c <= 70; c++) { if (vals[c] >= bestVal * 0.98) hi = c; else break; }
-  return { best, lo, hi, annual: ssAnnualBenefit(income, best) };
-}
-
 // Small "×" dismiss / remove control as a real, labelled button.
 function XButton({ onClick, label, color = 'var(--muted)', style }: {
   onClick: () => void; label: string; color?: string; style?: React.CSSProperties;
@@ -388,6 +354,12 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // The page and the sim index earners[0] and earners[1]; a persisted list that is
   // too short (or has a junk entry) is padded with the defaults rather than crashing.
   const earners = useMemo(() => padEarners(earnersRaw), [earnersRaw]);
+  // padEarners states a Social Security benefit saved before v1.34 at 67 (paying
+  // the same amount, lib/socialSecurity.ts). Save that once, so the stored plan
+  // (and what the assistant reads) carries the converted benefit too.
+  useEffect(() => {
+    if (Array.isArray(earnersRaw) && earnersRaw.some(e => e && typeof e === 'object' && !e.ssAtFra)) setEarnersRaw(earners);
+  }, [earnersRaw, earners, setEarnersRaw]);
   const setEarners = useCallback((u: Earner[] | ((prev: Earner[]) => Earner[])) =>
     setEarnersRaw(prev => (typeof u === 'function' ? u(padEarners(prev)) : u)), [setEarnersRaw]);
   // Set once the user edits (or imports into) the earner inputs. Until then the
@@ -1467,7 +1439,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       <span id="fc-group-ss" className="fc-plan-lab fc-plan-sub fc-anchor">
         <span style={{ ...subHead, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           🏛️ Social Security
-          <FitTip label="About Social Security" text="Your benefit in today's dollars, from the age you claim it. Taxed at the retirement rate once you stop working. The estimate under each column is worked out from that person's income." />
+          <FitTip label="About Social Security" text={`Enter the yearly benefit at full retirement age (67), in today's dollars: the figure your Social Security statement shows. The plan pays it from the claim age, scaled the way Social Security scales it: 70% of it at 62, rising to 124% at 70. ${taxPlan.mode === 'brackets' ? 'Taxed through the IRS brackets: up to 85% of it counts as income, depending on your other income.' : 'Taxed at the retirement rate once you stop working.'} The estimate under each column is worked out from that person's income.`} />
         </span>
       </span>
       {people.map(({ idx }) => (
@@ -1478,31 +1450,48 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
       {personRow('ssOn', 'Include', 'Include', (e, idx) => (
         <input type="checkbox" className="fc-plan-tickless" checked={e.ssEnabled} onChange={ev => updateEarner(idx, { ssEnabled: ev.target.checked })} style={{ width: 'auto' }} />
       ), { field: true })}
+      {anySS && personRow('ssAmt', 'Benefit at 67, a year', 'Benefit at 67, a year', (e, idx) => (e.ssEnabled
+        ? <NumberInput value={e.ssAnnual} prefix="$" required={false} onCommit={n => updateEarner(idx, { ssAnnual: n, ssAtFra: true })} />
+        : ssOff), { field: true, title: "Your yearly benefit at full retirement age (67), in today's dollars, as your Social Security statement shows it" })}
+      {/* The claim age, with the yearly amount it pays (the benefit at 67 scaled
+          by the claim-age factor). */}
       {anySS && personRow('ssClaim', 'Claim at', 'Claim at', (e, idx) => (e.ssEnabled
-        ? <NumberInput value={e.ssClaimAge} width={64} onCommit={n => updateEarner(idx, { ssClaimAge: n })} />
-        : ssOff), { field: true })}
-      {anySS && personRow('ssAmt', 'Benefit a year', 'Benefit a year', (e, idx) => (e.ssEnabled
-        ? <NumberInput value={e.ssAnnual} prefix="$" required={false} onCommit={n => updateEarner(idx, { ssAnnual: n })} />
-        : ssOff), { field: true, title: "In today's dollars" })}
+        ? (
+          <span className="fc-ss-claim">
+            <NumberInput value={e.ssClaimAge} width={64} limit={clampClaimAge} onCommit={n => updateEarner(idx, { ssClaimAge: n })} />
+            <span className="fc-ss-paid">At {e.ssClaimAge}: {money(ssPaidAnnual(e))} a year</span>
+          </span>
+        )
+        : ssOff), { field: true, title: 'Claim between 62 and 70. Claiming early pays less each year; waiting pays more.' })}
       {/* The claim-age estimate, per person, with its Apply action. */}
       {anySS && personRow('ssBest', (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           Best to claim at
-          <FitTip label="About the best claim age" text={`Estimated from each person's income, if they live to ${A.endAge}. Claiming earlier pays less per year but for more years; delaying pays more per year. The age shown collects the most total Social Security; ages in brackets come within ~2% of it. “Apply” sets that claim age and benefit (today's $).`} />
+          <FitTip label="About the best claim age" text={`The claim age that collects the most total Social Security by age ${A.endAge}, the plan's end, counting every year's benefit in today's dollars. It doesn't count what the money would earn invested, so the forecast itself may favour claiming a little earlier. Claiming earlier pays less a year but for more years; waiting pays more a year. Ages in brackets come within about 2% of it. “Apply” sets the claim age only. The estimated benefit is worked out from that person's income; use it only if you don't have your statement's figure.`} />
         </span>
       ), 'Best to claim at', (e, idx) => {
         if (!e.ssEnabled) return null;
-        const o = ssOptimal(e.income, A.endAge);
+        const o = ssBestClaimAge(A.endAge);
+        const est = ssEstimateAtFullAge(e.income, yearNow);
+        const atBest = e.ssAnnual * ssClaimFactor(o.best);
         return (
           <span className="fc-plan-best fc-plan-tickless">
-            <span title={`Claiming at ${o.best} collects the most total Social Security if you live to ${A.endAge}${o.hi > o.lo ? `, though ages ${o.lo}–${o.hi} come within ~2% of it` : ''}.`}>
-              <strong>{o.best}</strong> → ~{money(o.annual)}
+            <span title={`Claiming at ${o.best} collects the most total Social Security by age ${A.endAge}${o.hi > o.lo ? `, though ages ${o.lo}–${o.hi} come within about 2% of it` : ''}. Investment growth isn't counted.`}>
+              <strong>{o.best}</strong> → {money(atBest)} a year
             </span>
             {o.hi > o.lo && <span style={{ color: 'var(--muted)' }}>{o.lo}–{o.hi} about equal</span>}
-            <button type="button" className="btn-ghost btn-sm" style={{ whiteSpace: 'nowrap' }}
-              aria-label={`Apply the estimate for ${personName(e, idx)}: claim at ${o.best}`}
-              title={`Set claim age to ${o.best} and benefit to ${money(o.annual)}/yr (today's $)`}
-              onClick={() => updateEarner(idx, { ssClaimAge: o.best, ssAnnual: o.annual })}>Apply</button>
+            {e.ssClaimAge !== o.best ? (
+              <button type="button" className="btn-ghost btn-sm" style={{ whiteSpace: 'nowrap' }}
+                aria-label={`Claim at ${o.best} for ${personName(e, idx)}`}
+                title={`Set the claim age to ${o.best}. Your benefit at 67 stays as it is.`}
+                onClick={() => updateEarner(idx, { ssClaimAge: o.best })}>Apply</button>
+            ) : <span style={{ color: 'var(--muted)' }}>Your claim age</span>}
+            {/* The app's own estimate, offered separately and never bundled with Apply. */}
+            {Math.abs(est - e.ssAnnual) >= 50 && (
+              <button type="button" className="btn-ghost btn-sm fc-ss-est"
+                title={`Worked out from ${money(e.income)} a year of pay with this year's Social Security formula. Your statement's figure is better if you have it.`}
+                onClick={() => updateEarner(idx, { ssAnnual: est, ssAtFra: true })}>Use the estimated benefit, {money(est)} at {SS_FULL_AGE}</button>
+            )}
           </span>
         );
       })}
@@ -1520,7 +1509,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
           short: peopleShort(people.map(({ e }) => ({ income: e.income, retireAge: e.retireAge })), n => money(n)),
           detail: [
             ...people.map(({ e, idx }) => `${personName(e, idx)}: ${earnerSummary({ currentAge: e.currentAge, income: e.income, retireAge: e.retireAge }, n => money(n))}`),
-            `Social Security: ${ssSummary(people.map(({ e }) => ({ enabled: e.ssEnabled, annual: e.ssAnnual, claimAge: e.ssClaimAge })), n => money(n))}`,
+            `Social Security: ${ssSummary(people.map(({ e }) => ({ enabled: e.ssEnabled, annual: ssPaidAnnual(e), claimAge: e.ssClaimAge })), n => money(n))}`,
           ].join('\n'),
         },
     spending: {

@@ -573,7 +573,11 @@ export function forecastInstructions(hasPlan: boolean): string {
         `worked out tax. When it says IRS brackets, the flat rates effTaxRate and ` +
         `retireTaxRate are not used for future years: do not propose changing ` +
         `them to move the forecast, and say that tax settings live in the ` +
-        `Forecast page's Tax picture.\n`
+        `Forecast page's Tax picture. Each earner's \`ssAnnual\` is the yearly ` +
+        `Social Security benefit at full retirement age (67) in today's dollars; ` +
+        `the plan pays it from \`ssClaimAge\` scaled by the claim age (70% of it at ` +
+        `62 up to 124% at 70). \`raisePct\` is a plain yearly pay increase, not on ` +
+        `top of inflation.\n`
       : `The user has not set up a forecast yet, so there is no plan to read. Say ` +
         `so, and point them to the Forecast tab; do not invent projections.\n`) +
     `- The simulation runs in the app, not here. You cannot run it, so never ` +

@@ -1,3 +1,4 @@
+import { MAX_FORECAST_VOLATILITY } from '@shared/assistantAction';
 import { earnersAtFullAge } from './socialSecurity.ts';
 
 // Shared Forecast constants. Both the Forecast page (which runs the simulation)
@@ -8,7 +9,8 @@ export const MONTE_CARLO_RUNS = 400;
 // The largest yearly volatility (standard deviation of returns) the model will
 // use. A higher setting is treated as this one. 60% is also the most the
 // assistant may propose; the Forecast's volatility box clamps to the same value.
-export const MAX_VOLATILITY = 0.6;
+// One constant, kept with the assistant's field list (shared/assistantAction.ts).
+export const MAX_VOLATILITY = MAX_FORECAST_VOLATILITY;
 
 // --- Market presets ------------------------------------------------------------
 // Approx S&P 500 nominal annualized return & volatility over trailing windows,
