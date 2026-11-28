@@ -12,7 +12,7 @@ import { remainingMortgageBalance, monthlyMortgagePayment, amortizeYear } from '
 import { parseNum, parseNumOrNull, sqliteUtcToIso } from '../lib/parseNum.ts';
 import { RANGES, rangeCutoff, type RangeKey } from '../lib/dateRange.ts';
 import { sinceLabel, visitTitle } from '../lib/sinceLabel.ts';
-import { fmtMoney, fmtMoneyCompact, fmtDate, fmtMonth } from '../lib/format.ts';
+import { fmtMoney, fmtDate, fmtMonth } from '../lib/format.ts';
 import {
   ACCOUNT_CATEGORY_LABELS, accountMix, composedValue, headlineChanges, payoffMonth, sparkValues, type MixKey,
 } from '../lib/dashboardSummary.ts';
@@ -307,7 +307,7 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
               </button>
               <button role="menuitem" onClick={() => { setMenuOpen(false); setHistoryOpen(true); }}>
                 Value history
-                <small>Paste this home's Zestimate history for a truer net-worth trend</small>
+                <small>Paste this home's value history from Zillow for a truer net-worth trend</small>
               </button>
               <button role="menuitem" style={{ color: 'var(--red)' }} onClick={() => { setMenuOpen(false); onRemove(p.id); }}>
                 Remove property
@@ -352,7 +352,7 @@ function PropertyRow({ property: p, onRemove, onUpdate, growth, fallbackGrowthRa
             else if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') saveTerms();
           }}>
           <p style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>
-            Estimate the remaining balance from a standard amortization schedule.
+            Estimate today's balance from the loan's regular monthly payments.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -640,14 +640,14 @@ function ValueHistory({ propertyId, address, onChanged, onClose }: {
       </div>
 
       <p style={note}>
-        A home's own Zestimate history tracks <em>this</em> property, so it's more accurate
-        than KevFin's default ZIP-level estimate (ZHVI). Paste it once and the net-worth
-        trend follows your home instead of the neighborhood average.
+        Zillow's estimate history for this home tracks <em>this</em> property, so it's more
+        accurate than KevFin's default, an index for the whole ZIP code. Paste it once and
+        the net-worth trend follows your home instead of the neighborhood average.
       </p>
       <ol style={{ ...note, paddingLeft: 16 }}>
         <li>
           <a href={zillowUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>
-            Open this home's Zestimate history on Zillow →
+            Open this home's value history on Zillow →
           </a>
         </li>
         <li>Choose <strong>Table view</strong>, select all, and copy.</li>
@@ -1452,14 +1452,14 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
       const res = await fetch('/api/net-worth/backfill', { method: 'POST' });
       const d = await res.json().catch(() => ({} as { snapshots?: number; error?: string }));
       if (!res.ok) {
-        setBackfillNote({ ok: false, text: d.error || `Backfill failed (HTTP ${res.status})` });
+        setBackfillNote({ ok: false, text: d.error || `Rebuilding history failed (HTTP ${res.status})` });
       } else {
         setBackfillNote({ ok: true, text: typeof d.snapshots === 'number' ? `Rebuilt ${plural(d.snapshots, 'daily point')} of history.` : 'History rebuilt.' });
       }
       refetchHistory();
     } catch (e) {
       console.error('Backfill failed:', e);
-      setBackfillNote({ ok: false, text: 'Backfill failed — could not reach the server.' });
+      setBackfillNote({ ok: false, text: "Rebuilding history failed: couldn't reach the server." });
     } finally {
       setBackfilling(false);
     }
@@ -1603,7 +1603,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
             <i style={{ width: `${equityShare * 100}%`, background: 'var(--green)' }} />
           </span>
           <span className="db-legend spread">
-            <span>{HIDE_BALANCES ? 'Equity' : `${Math.round(equityShare * 100)}% of ${fmtMoneyCompact(homeValue)} home value`}</span>
+            <span>{HIDE_BALANCES ? 'Equity' : `${Math.round(equityShare * 100)}% of ${fmtMoney(homeValue)} home value`}</span>
             <span>{soloPayoff ? `Payoff ${fmtMonth(`${soloPayoff}-01`)}` : `Mortgage ${fmt(owedTotal)}`}</span>
           </span>
         </>
@@ -1627,7 +1627,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
 
       {serverDown && (
         <div role="alert" style={{ ...bannerStyle, marginBottom: 20 }}>
-          <span>Can't reach the KevFin server — check that it's running, then reload.</span>
+          <span>Can't reach the KevFin server. Check that it's running, then reload.</span>
         </div>
       )}
       {syncError && (
@@ -1781,8 +1781,8 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
           : <p style={{ color: 'var(--muted)', textAlign: 'center', padding: '40px 0' }}>
               {history
                 ? (history.length > 0
-                    ? 'No history in this range — try a wider one, or ⋯ → Rebuild history.'
-                    : 'No history yet — use ⋯ → Rebuild history, or Sync (top right) to record today.')
+                    ? 'No history in this range. Try a wider one, or ⋯ → Rebuild history.'
+                    : 'No history yet. Use ⋯ → Rebuild history, or Sync (top right) to record today.')
                 : historyError ? "Can't reach the KevFin server."
                 : historyLoading ? 'Loading…'
                 : ''}
@@ -1827,7 +1827,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
               />
             : breakdown
               ? <p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 10 }}>
-                  No accounts yet{showConnections ? ' — connect an institution below.' : ' — click + Connect to link a bank or brokerage.'}
+                  No accounts yet.{showConnections ? ' Connect an institution below.' : ' Click + Connect to link a bank or brokerage.'}
                 </p>
               : <p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 10 }}>
                   {breakdownError ? "Can't reach the KevFin server." : breakdownLoading ? 'Loading…' : ''}
@@ -1909,7 +1909,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
               )}
             </div>
             <p className="db-sub" style={{ marginBottom: 10 }}>
-              Anything not connected automatically — Treasury bonds, physical cash, private investments.
+              Anything not connected automatically: Treasury bonds, physical cash, private investments.
             </p>
             <div>
               {breakdown && manualAssets.length === 0 && (
