@@ -13,6 +13,7 @@
 import { getDb } from '../src/db/schema.js';
 import { refreshConnection } from '../src/services/simplefin.js';
 import { takeSnapshot } from '../src/services/netWorth.js';
+import { saveManualEntry } from '../src/services/assetEdits.js';
 
 if (!process.env.DB_PATH) {
   console.error('Refusing to run without DB_PATH set (so the real DB is never touched).');
@@ -163,6 +164,11 @@ for (let back = 14; back >= 0; back--) {
 
   // Monthly credit-card payment from checking (excluded from spend/income)
   on(27, () => tx(checking, dayOf(y, m, 27), -jitter(2400, 0.2), 'CHASE CARD PAYMENT THANK YOU'));
+
+  // The car loan's payment (the manual liability below), from checking. The
+  // Budget counts it as Auto Payment spending, which is where the Forecast
+  // expects a debt's payments to be. A fixed amount: no draw from the PRNG.
+  on(20, () => tx(checking, dayOf(y, m, 20), -412.00, 'TOYOTA FINANCIAL SVCS'));
 }
 
 // --- Persist the SimpleFIN connection + cached payload ----------------------
@@ -174,7 +180,7 @@ db.prepare('INSERT OR REPLACE INTO provider_cache (key, fetched_at, payload) VAL
 
 await refreshConnection(connId, 'https://demo:demo@bridge.example.invalid/simplefin');
 
-// --- Property (amortized mortgage) + a manual asset -------------------------
+// --- Property (amortized mortgage) + a manual asset and a manual liability ---
 db.prepare(`
   INSERT INTO properties (address, zestimate, mortgage_balance, mortgage_principal, mortgage_rate, mortgage_start, mortgage_term_years)
   VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -182,6 +188,13 @@ db.prepare(`
 
 db.prepare('INSERT INTO manual_assets (name, category, value) VALUES (?, ?, ?)')
   .run('I Bonds (TreasuryDirect)', 'brokerage', 15000);
+
+// A car loan with a payment: its balance pays itself down each month from the
+// day the demo is seeded (services/liabilities.ts).
+saveManualEntry(null, {
+  name: 'Car loan', kind: 'liability', liability_type: 'auto_loan', category: 'other',
+  value: -14200, interest_rate: 5.9, monthly_payment: 412,
+}, true);
 
 // --- Budget targets so the Budget page shows progress -----------------------
 db.exec(`CREATE TABLE IF NOT EXISTS budget_targets (category TEXT PRIMARY KEY, monthly_limit REAL NOT NULL)`);
@@ -195,7 +208,7 @@ for (const [c, v] of [
 
 // --- Synthetic net-worth history: ~5y monthly + last 90d, then today's real ---
 const snap = db.prepare(`INSERT OR REPLACE INTO net_worth_snapshots (date, accounts_total, real_estate_total, net_worth) VALUES (?, ?, ?, ?)`);
-const startAcc = 132000, endAcc = 350449;   // accounts + manual assets grow over time
+const startAcc = 132000, endAcc = 336249;   // accounts + manual assets, less the car loan, grow over time
 const startRe = 138000, endRe = 312000;     // home equity grows as the loan amortizes
 const start = new Date(Date.UTC(2021, 0, 1));
 const totalDays = Math.round((TODAY.getTime() - start.getTime()) / 86400000);
@@ -222,5 +235,5 @@ takeSnapshot();
 const n = db.prepare('SELECT COUNT(*) c FROM net_worth_snapshots').get() as { c: number };
 const txCount = accounts.reduce((s, a) => s + a.transactions.length, 0);
 console.log(`Seeded demo DB at ${process.env.DB_PATH}`);
-console.log(`  ${accounts.length} accounts, ${txCount} transactions, ${n.c} net-worth snapshots, 1 property, 1 manual asset`);
+console.log(`  ${accounts.length} accounts, ${txCount} transactions, ${n.c} net-worth snapshots, 1 property, 1 manual asset, 1 manual liability`);
 process.exit(0);

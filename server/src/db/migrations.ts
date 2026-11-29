@@ -441,6 +441,40 @@ function paperThemeToEmber(db: Db) {
   db.prepare(`UPDATE meta SET value = '"ember"' WHERE key = 'pref:mon.theme' AND value = '"paper"'`).run();
 }
 
+// Manual liabilities (a car loan, a student loan, money owed to family). Debts
+// stay rows of manual_assets with a negative value, so every total that sums the
+// table (net worth, daily history points, backfill, exports, backups) is unchanged;
+// `kind` says which side a row is on and the rest describe the debt:
+//   liability_type   auto_loan | student_loan | personal_loan | credit_card |
+//                    medical | tax | family | other (NULL for assets)
+//   interest_rate    for a liability, its APR in percent
+//   monthly_payment  dollars a month, NULL when not given
+//   paydown_balance  the balance owed (positive) on paydown_from (ISO day): the
+//   paydown_from     anchor the stored balance is paid down from each month
+//                    (services/liabilities.ts)
+function manualLiabilities(db: Db) {
+  addColumn(db, `ALTER TABLE manual_assets ADD COLUMN kind TEXT NOT NULL DEFAULT 'asset'`);
+  addColumn(db, `ALTER TABLE manual_assets ADD COLUMN liability_type TEXT`);
+  addColumn(db, `ALTER TABLE manual_assets ADD COLUMN monthly_payment REAL`);
+  addColumn(db, `ALTER TABLE manual_assets ADD COLUMN paydown_balance REAL`);
+  addColumn(db, `ALTER TABLE manual_assets ADD COLUMN paydown_from TEXT`);
+  repairManualLiabilities(db);
+}
+
+// Run by the migration and again on every boot (db/schema.ts), so a backup made
+// before liabilities existed, restored later, is repaired too. Idempotent:
+//  - a negative "asset" (how a debt was entered before) becomes a liability of
+//    type Other; one paid down to 0 later stays a liability;
+//  - a liability is always stored as -abs(balance), with a type.
+export function repairManualLiabilities(db: Db): void {
+  db.exec(`
+    UPDATE manual_assets SET kind = 'liability', liability_type = COALESCE(liability_type, 'other')
+      WHERE value < 0 AND kind = 'asset';
+    UPDATE manual_assets SET value = -ABS(value) WHERE kind = 'liability' AND value > 0;
+    UPDATE manual_assets SET liability_type = 'other' WHERE kind = 'liability' AND liability_type IS NULL;
+  `);
+}
+
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'baseline', up: baseline },
   { version: 2, name: 'feed-transactions-table', up: feedTransactionsTable },
@@ -450,6 +484,7 @@ export const MIGRATIONS: Migration[] = [
   { version: 6, name: 'report-cache-table', up: reportCacheTable },
   { version: 7, name: 'txn-category-overrides', up: txnCategoryOverridesTable },
   { version: 8, name: 'paper-theme-to-ember', up: paperThemeToEmber },
+  { version: 9, name: 'manual-liabilities', up: manualLiabilities },
 ];
 
 // Apply every migration newer than the database's user_version, each in its own

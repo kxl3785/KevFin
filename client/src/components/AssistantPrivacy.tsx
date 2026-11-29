@@ -21,7 +21,7 @@ const GROUPS: { title: string; items: string[] }[] = [
     title: 'Sent to Claude when you ask',
     items: [
       'Your question and this conversation',
-      'A summary of your balances, holdings and budget',
+      'A summary of your balances, debts, holdings and budget',
       'The transactions or history it looks up to answer',
     ],
   },

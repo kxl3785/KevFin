@@ -7,6 +7,7 @@ import { findClaudeBinary, markLoggedIn, markLoggedOut, SANDBOXED_CLAUDE_ARGS, C
 import { takeSnapshot } from './netWorth.js';
 import { CATEGORIES, type Category } from '../util/categorize.js';
 import { getDb } from '../db/schema.js';
+import { todayIso } from './assetEdits.js';
 
 // --- Proposal shapes -------------------------------------------------------
 // One "proposal" is a single row the model wants to add to one of KevFin's four
@@ -329,6 +330,10 @@ export function commitProposals(rawProposals: unknown): CommitResult {
   const byTable: Record<string, number> = {};
 
   const insertAsset = db.prepare('INSERT INTO manual_assets (name, category, value) VALUES (?, ?, ?)');
+  // A negative balance from a document (a loan statement) is a debt: filed as a
+  // manual liability, its pay-down anchored at that balance today.
+  const insertDebt = db.prepare(`INSERT INTO manual_assets (name, category, value, kind, liability_type, paydown_balance, paydown_from)
+    VALUES (?, 'other', ?, 'liability', 'other', ?, ?)`);
   const insertTxn = db.prepare('INSERT INTO imported_txns (id, date, amount, payee, merchant, account, category) VALUES (?, ?, ?, ?, ?, ?, ?)');
   const insertProperty = db.prepare(`INSERT INTO properties (address, zestimate, mortgage_balance) VALUES (?, ?, ?)
     ON CONFLICT(address) DO UPDATE SET zestimate = COALESCE(excluded.zestimate, properties.zestimate), mortgage_balance = excluded.mortgage_balance, updated_at = datetime('now')`);
@@ -344,7 +349,8 @@ export function commitProposals(rawProposals: unknown): CommitResult {
       // anyway so a stray one is ignored rather than mis-inserted.
       if (p.table === 'forecast') continue;
       if (p.table === 'manual_assets') {
-        insertAsset.run(p.fields.name, p.fields.category, p.fields.value);
+        if (p.fields.value < 0) insertDebt.run(p.fields.name, p.fields.value, -p.fields.value, todayIso());
+        else insertAsset.run(p.fields.name, p.fields.category, p.fields.value);
       } else if (p.table === 'imported_txns') {
         insertTxn.run(`doc-${randomUUID()}`, p.fields.date, p.fields.amount, p.fields.payee, p.fields.merchant, p.fields.account, p.fields.category);
       } else if (p.table === 'properties') {

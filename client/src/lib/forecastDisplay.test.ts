@@ -274,6 +274,16 @@ describe('planMilestones', () => {
       ['rmd', 75, 'Required withdrawals start'], ['end', 90, 'Plan ends'],
     ]);
   });
+  it("gives each manual debt a payoff pin in the plan year of its last payment, and none when it is never paid", () => {
+    const m = planMilestones({
+      currentAge0: 40, endAge: 90, rmdAge: 75, hasPretax: false, payoffs: [],
+      // 38 payments: the last falls in plan year 3 (months 37–48).
+      debtPayoffs: [{ name: 'Car loan', yearsFromNow: 38 / 12 }, { name: 'Medical bill', yearsFromNow: 0 }, { name: 'Long loan', yearsFromNow: 80 }],
+    });
+    expect(m.map(x => [x.key, x.age, x.label, x.section])).toEqual([
+      ['debt0', 43, 'Car loan paid off', 'spending'], ['end', 90, 'Plan ends', 'spending'],
+    ]);
+  });
   it('one mortgage keeps its old name; no pre-tax money, no withdrawal pin; nothing past the plan', () => {
     const m = planMilestones({ currentAge0: 70, endAge: 80, rmdAge: 75, hasPretax: false, payoffs: [{ name: 'Home', yearsFromNow: 30 }] });
     expect(m.map(x => x.key)).toEqual(['end']);

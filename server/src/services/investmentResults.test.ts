@@ -174,6 +174,18 @@ describe('the stored allocation', () => {
     expect(runs.allocation).toBe(1);
   });
 
+  // A manual debt is left out of the allocation, and its balance moves every
+  // month as it pays itself down: neither adding one nor a pay-down is an edit.
+  it('is left alone by a manual debt and its monthly pay-down', async () => {
+    await results.servedAllocation(false);
+    db.prepare(`INSERT INTO manual_assets (name, category, value, kind, liability_type, monthly_payment)
+                VALUES ('Car loan', 'other', -14200, 'liability', 'auto_loan', 412)`).run();
+    expect(await results.servedAllocation(false)).toMatchObject({ value: { allocation: 1 }, refreshing: false });
+    db.prepare(`UPDATE manual_assets SET value = -13858 WHERE kind = 'liability'`).run();
+    expect(await results.servedAllocation(false)).toMatchObject({ value: { allocation: 1 }, refreshing: false });
+    expect(runs.allocation).toBe(1);
+  });
+
   it('shares one computation between concurrent loads', async () => {
     const all = await Promise.all([results.servedAllocation(false), results.servedAllocation(false), results.servedAllocation(false)]);
     expect(all.map(s => s.value)).toEqual([{ allocation: 1 }, { allocation: 1 }, { allocation: 1 }]);

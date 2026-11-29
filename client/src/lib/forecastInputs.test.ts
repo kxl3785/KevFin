@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { startingPools, takeHomeFromGross, grossFromTakeHome, looksLikeTakeHome, type TakeHomeTax } from './forecastInputs.ts';
+import { startingPools, takeHomeFromGross, grossFromTakeHome, looksLikeTakeHome, forecastManual, type TakeHomeTax } from './forecastInputs.ts';
 import { runForecastSim, type SimInput } from './forecastSim.ts';
 
 describe('startingPools', () => {
@@ -114,5 +114,33 @@ describe('looksLikeTakeHome', () => {
     expect(looksLikeTakeHome(75600, 74892)).toBe(true);
     expect(looksLikeTakeHome(93900, 74892)).toBe(false);
     expect(looksLikeTakeHome(74892, 0)).toBe(false);
+  });
+});
+
+describe('forecastManual', () => {
+  const car = { name: 'Car loan', balance: 14_200, interest_rate: 5.9, monthly_payment: 412 };
+  it('pays a debt with a payment down on its schedule, outside the pools', () => {
+    const m = forecastManual([{ value: 15_000, interest_rate: 4 }], [car]);
+    expect(m.debts).toEqual([{ balance: 14_200, aprPct: 5.9, payment: 412 }]);
+    expect(m.rated).toEqual([{ value: 15_000, rate: 0.04 }]);
+    expect(m.sleeveTotal).toBe(15_000);
+    expect(m.debtOwed).toBe(14_200);
+    expect(m.payoffs).toEqual([{ name: 'Car loan', months: 38 }]);
+  });
+
+  it('keeps a debt without a payment as it was: compounding at its APR, or in the pools', () => {
+    const m = forecastManual([], [
+      { name: 'Medical bill', balance: 1_500, interest_rate: 8, monthly_payment: null },
+      { name: 'Loan from a sibling', balance: 2_500, interest_rate: null, monthly_payment: 0 },
+    ]);
+    expect(m.rated).toEqual([{ value: -1_500, rate: 0.08 }]);
+    expect(m.debts).toEqual([]);
+    expect(m.sleeveTotal).toBe(-1_500);
+    expect(m.debtOwed).toBe(0);
+  });
+
+  it('a payment below the interest has no payoff', () => {
+    expect(forecastManual([], [{ name: 'x', balance: 10_000, interest_rate: 12, monthly_payment: 60 }]).payoffs)
+      .toEqual([{ name: 'x', months: null }]);
   });
 });

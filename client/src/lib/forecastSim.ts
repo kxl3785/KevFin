@@ -5,6 +5,7 @@ import { taxParamsFor, irmaaTiersFor, IRMAA_LOOKBACK_YEARS, type FilingStatus, t
 import { stepWithdrawalRule, initialRuleState, type WithdrawalRule } from './withdrawalRules.ts';
 import { HISTORICAL_RETURNS, type HistoricalYear } from './historicalReturns.ts';
 import { ssPaidAnnual } from './socialSecurity.ts';
+import { yearlyPaydown } from '@shared/liability';
 
 // Pure Monte Carlo retirement projection extracted from pages/Forecast.tsx so it
 // can be unit-tested in isolation. Given a year's deterministic flows and random
@@ -214,6 +215,7 @@ export interface SimRealEstate {
   taxGrowth: number; insuranceGrowth: number; hoaGrowth: number;          // annual growth rates
   rentalGrowth: number;
 }
+export interface SimDebt { balance: number; aprPct: number; payment: number }
 export interface SimEarner {
   enabled?: boolean; currentAge: number; income: number; retireAge: number;
   raisePct?: number; ssEnabled?: boolean; ssClaimAge: number; ssAnnual: number;
@@ -247,6 +249,15 @@ export interface SimInput {
   // entries are spendable — they can fund retirement shortfalls (cash/bonds/CDs).
   // Omit or leave empty for none (unchanged behavior).
   manualAssets?: { value: number; rate: number }[];
+  // Manual debts with a monthly payment (balance owed, APR in percent, $ a month),
+  // paid down on their schedule (shared/liability.ts), the same in every run. Held
+  // outside the investment pools: net worth each year is less the balance still
+  // owed at its end. The payments are taken to be ALREADY INSIDE annualSpending
+  // (the Budget it is seeded from counts a loan payment as spending), so what
+  // changes is their shape: a fixed dollar amount, not raised with inflation, that
+  // stops at payoff. Debts without a payment go in `manualAssets` (or the pools).
+  // Omit or leave empty for none (unchanged behavior).
+  debts?: SimDebt[];
   hsaLast: boolean;
   collegeOn: boolean;
   gradOn: boolean;
@@ -371,6 +382,9 @@ export interface SimBand {
   // carry them, the modeled past doesn't.
   housing?: number;
   living?: number;
+  // Debt payments made this year (nominal, part of `spending` and `living`; less in
+  // the payoff year, none after). Display only; only when the plan has debts.
+  debtPayments?: number;
   // With a spending rule (guardrails, share of savings): the median across runs of
   // the year's spending as the rule set it (the same parts as `spending`, with the
   // rule's cut or raise to everyday living), in the plan's dollars. Display only;
@@ -446,6 +460,30 @@ export function completeHistoricalStarts(horizonYears: number, data: readonly Hi
     if (ok) out.push(y);
   }
   return out;
+}
+
+// The Forecast's view of the plan's debts with a payment (SimInput.debts): per
+// plan year, the balance still owed at its end and the payments made in it
+// (summed over the debts), a year of today's payments, today's balance, and each
+// debt's payoff month (null: the payment never pays it off).
+export interface DebtSchedule {
+  count: number; today: number; owedToday: number;
+  owed: number[]; paid: number[];
+  payoffMonths: (number | null)[];
+}
+export function debtSchedule(debts: SimDebt[] | undefined, years: number): DebtSchedule {
+  const list = (debts ?? []).filter(d => d.balance > 0 && d.payment > 0);
+  const owed = new Array<number>(Math.max(0, years)).fill(0), paid = new Array<number>(Math.max(0, years)).fill(0);
+  const payoffMonths: (number | null)[] = [];
+  let today = 0, owedToday = 0;
+  for (const d of list) {
+    const s = yearlyPaydown(d.balance, d.aprPct, d.payment, years);
+    for (let i = 0; i < years; i++) { owed[i] += s.endBalance[i]; paid[i] += s.paid[i]; }
+    payoffMonths.push(s.payoffMonths);
+    today += 12 * d.payment;
+    owedToday += d.balance;
+  }
+  return { count: list.length, today, owedToday, owed, paid, payoffMonths };
 }
 
 export function runForecastSim(input: SimInput): SimResult {
@@ -555,11 +593,18 @@ export function runForecastSim(input: SimInput): SimResult {
   // so the Monte Carlo loop allocates nothing for it.
   const sleeveBal = new Float64Array(sleeveN);
 
+  // --- Manual debts with a payment (deterministic, see SimInput.debts) ------
+  // Each year's balance still owed at its end and the payments made in it, from
+  // the shared month-by-month schedule. `debtToday` is a year of today's
+  // payments: the part of annualSpending they already are.
+  const debtPlan = debtSchedule(input.debts, years);
+  const hasDebts = debtPlan.count > 0;
+
   // Flexible spending (what a spending rule may trim or raise): the everyday
   // spending less the cost of kids who are dependent today — kids, college,
-  // housing and life events are never cut.
+  // housing, debt payments and life events are never cut.
   const kidsDependentNow = kidAges.filter(k => k < kidIndependentAge).length;
-  const flexBase = Math.max(0, A.annualSpending * spendingAdjust - costPerKid * kidsDependentNow);
+  const flexBase = Math.max(0, A.annualSpending * spendingAdjust - costPerKid * kidsDependentNow - debtPlan.today);
 
   // --- Deterministic per-year flows (today's $ → nominal via inflation) ------
   // Income, contributions, taxes, spending and education are all deterministic;
@@ -605,8 +650,11 @@ export function runForecastSim(input: SimInput): SimResult {
     // then recurring life events on top. Same sum in the same order as before, so
     // spendN is bit-for-bit what it was.
     const livingBase = Math.max(0, A.annualSpending * spendingAdjust - kidDrop(i)) + futureKidCost;
-    const spendN = (livingBase + recurringAt(age0)) * f;
-    const livingN = livingBase * f;
+    // Debt payments (already inside annual spending) leave the inflating part and
+    // come back as the year's actual, fixed-dollar payments: (spending − a year of
+    // today's payments) × f + this year's payments, never below zero.
+    const livingN = hasDebts ? Math.max(0, (livingBase - debtPlan.today) * f + debtPlan.paid[i]) : livingBase * f;
+    const spendN = hasDebts ? livingN + recurringAt(age0) * f : (livingBase + recurringAt(age0)) * f;
     const oneTimeN = (oneTimeAt(age0) + repeatAt(age0)) * f;
     // One-off cash inflows (asset/business sales). Treated as after-tax proceeds.
     const windfallN = oneTimeSaleAt(age0) * f;
@@ -622,7 +670,7 @@ export function runForecastSim(input: SimInput): SimResult {
       ? eduReal * f * Math.pow((1 + A.eduInflation) / Math.max(1e-9, 1 + infl), i + MID_YEAR)
       : eduReal * Math.pow(1 + A.eduInflation, i + MID_YEAR);
     // This year's planned flexible spending (nominal), ≤ the base spending line.
-    const flexN = Math.min(Math.max(0, A.annualSpending * spendingAdjust - kidDrop(i)), flexBase) * f;
+    const flexN = Math.min(Math.max(0, A.annualSpending * spendingAdjust - kidDrop(i) - debtPlan.today), flexBase) * f;
 
     // Pre-tax & HSA contributions are deductible; Roth/taxable/529 come from take-home.
     // Once nobody is working, the only income is Social Security — tax it at the
@@ -939,7 +987,8 @@ export function runForecastSim(input: SimInput): SimResult {
 
       // Manual sleeve: what is left in its assets less its liabilities. Added raw:
       // a net-liability position legitimately drags net worth negative.
-      const manualNet = (sleeveN > 0 ? sleeveTotal() : 0) + manualLiabByYear[i];
+      // Debts with a payment: less what is still owed at the year's end.
+      const manualNet = (sleeveN > 0 ? sleeveTotal() : 0) + (hasDebts ? manualLiabByYear[i] - debtPlan.owed[i] : manualLiabByYear[i]);
       const inv = Math.max(0, taxable) + Math.max(0, pretax) + Math.max(0, roth) + Math.max(0, hsa) + Math.max(0, c529) + manualNet;
       if (wasSolvent && !solvent) ranOutAge = d.age0;
       if (toPlan) { const k = toPlan(i); nwRow.push((inv + reEquity) * k); invRow.push(inv * k); }
@@ -1042,6 +1091,7 @@ export function runForecastSim(input: SimInput): SimResult {
       income: Math.round(d.grossN + d.ssN + d.windfallN + d.housingIncome), spending: Math.round(d.spendN + d.collegeNom + d.oneTimeN + d.housingOutflow),
       housing: Math.round(d.housingOutflow),
       living: Math.round(d.livingN),
+      ...(hasDebts ? { debtPayments: Math.round(debtPlan.paid[i]) } : {}),
       ...(rule && ruleSpend[i].length ? { ruleSpending: Math.round(pc([...ruleSpend[i]].sort((x, y) => x - y), 0.5)) } : {}),
     };
   });
@@ -1127,6 +1177,9 @@ export function backcastHistory(input: SimInput, startAge: number): SimBand[] {
   // Fixed-rate manual sleeve, discounted into the past at each entry's own rate
   // (assets − liabilities). No drawdown is modeled in the back-projection.
   const manual = input.manualAssets ?? [];
+  // Debts with a payment: held at today's balance into the past (as the history
+  // chart holds manual entries), their payments a fixed amount back then too.
+  const debtPlan = debtSchedule(input.debts, 0);
   const reIn = input.realEstate;
   const r = A.investReturn;
   const h = Math.sqrt(Math.max(1e-9, 1 + r)); // half a year's growth
@@ -1148,7 +1201,9 @@ export function backcastHistory(input: SimInput, startAge: number): SimBand[] {
     const cf = f * contribShare;
     let preN = contribByBucket.pretax * cf, hsaN = contribByBucket.hsa * cf;
     if (grossN <= 0) { preN = 0; hsaN = 0; }
-    const spendN = (Math.max(0, A.annualSpending * spendingAdjust - kidDrop(i)) + recurringAt(age0)) * f;
+    const spendN = debtPlan.count > 0
+      ? Math.max(0, (Math.max(0, A.annualSpending * spendingAdjust - kidDrop(i)) - debtPlan.today) * f + debtPlan.today) + recurringAt(age0) * f
+      : (Math.max(0, A.annualSpending * spendingAdjust - kidDrop(i)) + recurringAt(age0)) * f;
     const oneTimeN = (oneTimeAt(age0) + repeatAt(age0)) * f;
     const windfallN = oneTimeSaleAt(age0) * f;
     const tax = (anyWorking ? A.effTaxRate : A.retireTaxRate) * Math.max(0, grossN - preN - hsaN + 0.85 * ssN);
@@ -1179,7 +1234,7 @@ export function backcastHistory(input: SimInput, startAge: number): SimBand[] {
     const f = flowAt(age0);
     const reEquity = Math.max(0, baseRE * Math.pow(1 + A.realEstateGrowth, age0 + 1 - currentAge0)); // discount equity into the past
     const manualPast = manual.reduce((t, m) => t + m.value * Math.pow(1 + m.rate, age0 + 1 - currentAge0), 0);
-    const invPast = inv + manualPast;
+    const invPast = debtPlan.count > 0 ? inv + manualPast - debtPlan.owedToday : inv + manualPast;
     out.push({
       age: age0, year: yearNow + (age0 - currentAge0),
       p10: invPast + reEquity, p50: invPast + reEquity, band: 0,

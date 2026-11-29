@@ -3,12 +3,13 @@ import { refreshAllAccounts } from './simplefin.js';
 import { refreshAllPlaid } from './plaid.js';
 import { refreshAllProperties } from './zillow.js';
 import { recomputeMortgageBalances } from './mortgage.js';
+import { applyLiabilityPaydown } from './liabilities.js';
 import { taxBucket, TAX_BUCKETS, type TaxBucket } from '../util/taxBucket.js';
 import { recordRealObservation } from './observations.js';
 import { ProviderRefreshError } from './refreshErrors.js';
 import { getMeta, setMeta } from './meta.js';
 import { refreshInvestmentResults } from './investmentResults.js';
-import type { Breakdown, Snapshot, Account, ManualAsset, Property } from '../shared/apiTypes.js';
+import type { Breakdown, Snapshot, Account, ManualAsset, ManualLiability, Property } from '../shared/apiTypes.js';
 
 // Recompute today's snapshot from whatever is currently in the DB.
 // Does NOT call Plaid/Zillow — safe to run after every manual edit.
@@ -17,6 +18,8 @@ export function takeSnapshot(): void {
 
   // Refresh amortized mortgage balances so equity reflects paydown to date.
   recomputeMortgageBalances();
+  // ...and pay manual debts with a monthly payment down on their schedule.
+  applyLiabilityPaydown();
 
   const { accounts_total } = db.prepare(`
     SELECT
@@ -207,8 +210,14 @@ export function getCurrentBreakdown(): Breakdown {
   `).all() as (Omit<Account, 'renamed' | 'hidden'> & { renamed: number; hidden: number })[];
 
   const manualAssets = db.prepare(`
-    SELECT id, name, category, value, interest_rate, updated_at FROM manual_assets ORDER BY name
+    SELECT id, name, category, value, interest_rate, updated_at FROM manual_assets WHERE kind = 'asset' ORDER BY name
   `).all() as ManualAsset[];
+  // Debts go out with the balance owed as a positive number (stored negative).
+  const manualLiabilities = db.prepare(`
+    SELECT id, name, COALESCE(liability_type, 'other') AS liability_type, -value AS balance,
+           interest_rate, monthly_payment, updated_at
+    FROM manual_assets WHERE kind = 'liability' ORDER BY name
+  `).all() as ManualLiability[];
 
   const properties = db.prepare(`
     SELECT id, address, zestimate, mortgage_balance,
@@ -223,6 +232,7 @@ export function getCurrentBreakdown(): Breakdown {
   return {
     accounts: accounts.map(a => ({ ...a, renamed: !!a.renamed, hidden: !!a.hidden })),
     manualAssets,
+    manualLiabilities: manualLiabilities.map(l => ({ ...l, balance: l.balance || 0 })), // never −0
     properties,
   };
 }

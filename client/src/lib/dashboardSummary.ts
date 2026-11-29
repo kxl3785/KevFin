@@ -117,13 +117,15 @@ const MIX: { key: MixKey; label: string; categories: string[] }[] = [
 
 /**
  * How the positive side of "Accounts & assets" splits up. Hidden accounts are
- * left out (they're out of net worth too); credit cards are debt, so they're
- * left out of the bar rather than shrinking a slice. Empty slices are dropped.
+ * left out (they're out of net worth too); credit cards and manual liabilities are
+ * debt, so they're left out of the bar rather than shrinking a slice (a debt
+ * entered as a negative manual entry used to shrink "Other" by its amount).
+ * Empty slices are dropped.
  */
 export function accountMix(accounts: Account[], manualAssets: ManualAsset[]): MixSlice[] {
   const items = [
     ...accounts.filter(a => !a.hidden).map(a => ({ category: a.category as string, value: a.balance })),
-    ...manualAssets.map(m => ({ category: m.category as string, value: m.value })),
+    ...manualAssets.filter(m => m.value > 0).map(m => ({ category: m.category as string, value: m.value })),
   ];
   const slices = MIX.map(m => ({
     key: m.key,

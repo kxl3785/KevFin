@@ -40,7 +40,10 @@ export function investmentFingerprint(): Fingerprint {
     rows('SELECT symbol, cost_basis FROM cost_basis_overrides ORDER BY symbol'),
     rows('SELECT symbol, cost_basis FROM imported_cost_basis ORDER BY symbol'),
     rows('SELECT id, address, zestimate, mortgage_balance, excluded_from_allocation FROM properties ORDER BY id'),
-    rows('SELECT id, name, value FROM manual_assets ORDER BY id'),
+    // Assets only, as getAllocation reads them (value > 0). A manual debt is not an
+    // input, and its balance pays itself down every month (services/liabilities.ts):
+    // counting it here would throw the stored results away each time for nothing.
+    rows('SELECT id, name, value FROM manual_assets WHERE value > 0 ORDER BY id'),
     getPref(PROFILES_PREF),            // "what this holding tracks" descriptions
     getPref(OVERRIDES_PREF),           // the user's own expense ratios
     getPref('mon.fcBucketOverrides'),  // the Forecast's account reassignments (asset location)

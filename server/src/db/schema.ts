@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { categorize } from '../util/categorize.js';
-import { runMigrations } from './migrations.js';
+import { runMigrations, repairManualLiabilities } from './migrations.js';
 
 // DB_PATH can be overridden via env (e.g. to point at a Docker volume mount).
 // Falls back to project-root-relative path so the dev workflow is unchanged.
@@ -57,6 +57,10 @@ function migrate(db: Database.Database) {
 // Housekeeping that intentionally runs on EVERY boot (not once per schema
 // version) — cheap fixups whose inputs can change between runs.
 function perBootMaintenance(db: Database.Database) {
+  // A debt entered as a negative manual asset (by an older version, a restored
+  // backup or a hand edit) is filed as a liability (see migrations.ts).
+  repairManualLiabilities(db);
+
   // Drop negative EDGAR rows (holdings IS NULL) on every boot: a symbol wrongly
   // marked "nothing on EDGAR" by a bad crawl (e.g. requests rejected over the
   // User-Agent contact policy) must not stick for the 7-day TTL. Negatives are
