@@ -54,7 +54,9 @@ interface FcProperty {
 // Manual assets/liabilities from the Net Worth breakdown. A set interest_rate
 // pulls the entry out of the volatile investment pool and grows it steadily.
 interface FcManualAsset { id: number; value: number; interest_rate: number | null }
-interface Breakdown { properties: FcProperty[]; manualAssets: FcManualAsset[] }
+// Manual debts: the balance owed is positive here (net worth stores it negative).
+interface FcManualLiability { id: number; name: string; liability_type: string; balance: number; interest_rate: number | null; monthly_payment: number | null }
+interface Breakdown { properties: FcProperty[]; manualAssets: FcManualAsset[]; manualLiabilities?: FcManualLiability[] }
 interface Projection {
   months: { month: string; spending: number; income: number }[];
   monthsAnalyzed: number;
@@ -671,7 +673,11 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
   // volatile investment pool and grown steadily at their own rate in the sim
   // instead. Unrated entries stay in the pool (legacy). Percent → fraction.
   const manualRated = useMemo(
-    () => (breakdown?.manualAssets ?? [])
+    () => [
+      ...(breakdown?.manualAssets ?? []),
+      // A debt with an APR compounds at it, as a negative entry.
+      ...(breakdown?.manualLiabilities ?? []).map(l => ({ value: -l.balance, interest_rate: l.interest_rate })),
+    ]
       .filter(m => m.interest_rate != null)
       .map(m => ({ value: m.value, rate: (m.interest_rate as number) / 100 })),
     [breakdown],

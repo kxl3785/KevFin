@@ -7,6 +7,8 @@
 //
 // Type-only module: `import type` on both sides, nothing at runtime.
 
+import type { LiabilityType } from './liability.js';
+
 export interface Snapshot {
   date: string;
   accounts_total: number;
@@ -39,6 +41,20 @@ export interface ManualAsset {
   updated_at: string;
 }
 
+// A hand-entered debt (a car loan, money owed to family). Stored as a manual
+// entry with a negative value (so net worth nets it); sent with the balance OWED,
+// a positive number. With a monthly payment the server pays the balance down on
+// its schedule each month (services/liabilities.ts).
+export interface ManualLiability {
+  id: number;
+  name: string;
+  liability_type: LiabilityType;
+  balance: number;                 // owed, >= 0
+  interest_rate: number | null;    // APR, percent
+  monthly_payment: number | null;  // dollars a month; null = not given
+  updated_at: string;
+}
+
 export interface Property {
   id: number;
   address: string;
@@ -61,7 +77,8 @@ export interface Property {
 
 export interface Breakdown {
   accounts: Account[];
-  manualAssets: ManualAsset[];
+  manualAssets: ManualAsset[];         // assets only
+  manualLiabilities: ManualLiability[];
   properties: Property[];
 }
 

@@ -13,6 +13,8 @@ import {
 } from '../util/reportCharts.js';
 
 export interface ReportAccount { name: string; org: string; balance: number; change?: number | null }
+// A debt entered by hand, listed on its own with the balance owed as a positive figure.
+export interface ReportDebt { name: string; type: string; balance: number; apr: number | null; payment: number | null }
 export interface ReportSlice { label: string; pct: number }        // pct 0–100
 export interface ReportBucket { label: string; value: number }
 export interface ReportSignal { tag: string; tone: 'good' | 'watch' | 'neutral'; label: string; value: string; note: string }
@@ -56,6 +58,7 @@ export interface ReportModel {
   accounts: ReportAccount[];
   accountsStatus: SectionStatus;
   showChange: boolean;               // per-account change column available
+  debts?: ReportDebt[];              // manual liabilities; omitted (no table) when there are none
   allocation: ReportSlice[];
   allocationStatus: SectionStatus;
   allocationTotal: number | null;
@@ -154,6 +157,19 @@ function accountsTable(m: ReportModel): string {
           : `<td class="r num mut" title="No balance at the start of the quarter to compare with">—</td>`)
       : '') + `</tr>`).join('');
   return `<table class="acct"><thead>${head}</thead><tbody>${body}</tbody></table>${idleNote}`;
+}
+
+// Manual liabilities, as debts: what is owed (positive), its APR and payment. Not
+// in the accounts table, whose balances are holdings; net worth already nets them.
+function debtsTable(m: ReportModel): string {
+  if (!m.debts?.length) return '';
+  const head = `<tr><th>Debt</th><th class="col-org">Type</th><th class="r">Owed</th><th class="r">APR</th><th class="r">Payment</th></tr>`;
+  const body = m.debts.map(d =>
+    `<tr><td>${esc(d.name)}<span class="acct-org">${esc(d.type)}</span></td><td class="mut col-org">${esc(d.type)}</td>` +
+    `<td class="r num">${money(d.balance)}</td>` +
+    `<td class="r num${d.apr == null ? ' mut' : ''}">${d.apr == null ? '—' : `${d.apr}%`}</td>` +
+    `<td class="r num${d.payment ? '' : ' mut'}">${d.payment ? `${money(d.payment)}/mo` : '—'}</td></tr>`).join('');
+  return `<table class="acct"><thead>${head}</thead><tbody>${body}</tbody></table>`;
 }
 
 function allocationBlock(m: ReportModel): string {
@@ -501,6 +517,7 @@ export function renderReportHtml(m: ReportModel): string {
     </div>
     ${allocationNote(m)}
     ${accountsTable(m)}
+    ${debtsTable(m)}
   </section>
 
   ${cashflowBlock(m)}

@@ -199,6 +199,23 @@ describe('manual asset edits', () => {
     await expect(applyAction({ type: 'set_manual_asset_category', id: assetId, category: 'yacht' })).rejects.toBeInstanceOf(ActionError);
     expect(row()).toEqual({ name: 'Car', category: 'brokerage', value: 16250 });
   });
+
+  it('refuses to make an asset negative', async () => {
+    await expect(applyAction({ type: 'set_manual_asset_value', id: assetId, value: -500 })).rejects.toThrow(/can't be negative/);
+    expect(row()).toEqual({ name: 'Car', category: 'brokerage', value: 16250 });
+  });
+
+  it("takes a debt's balance owed as a positive number and restarts its pay-down", async () => {
+    const debtId = Number(getDb().prepare(
+      "INSERT INTO manual_assets (name, value, kind, liability_type, monthly_payment, paydown_balance, paydown_from) VALUES ('Loan from a sibling', -3000, 'liability', 'family', 100, 3000, '2025-01-01')",
+    ).run().lastInsertRowid);
+    const action = { type: 'set_manual_asset_value', id: debtId, value: 2400 };
+    expect(await previewAction(action)).toMatchObject({ title: 'Change the balance owed on “Loan from a sibling”', before: '$3,000.00', after: '$2,400.00', noop: false });
+    await applyAction(action);
+    const r = getDb().prepare('SELECT value, paydown_balance, paydown_from FROM manual_assets WHERE id = ?').get(debtId) as { value: number; paydown_balance: number; paydown_from: string };
+    expect(r).toEqual({ value: -2400, paydown_balance: 2400, paydown_from: new Date().toISOString().slice(0, 10) });
+    await expect(applyAction({ type: 'set_manual_asset_category', id: debtId, category: 'banking' })).rejects.toThrow(/is a debt/);
+  });
 });
 
 describe('linked account edits', () => {

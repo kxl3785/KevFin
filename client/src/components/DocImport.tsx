@@ -55,7 +55,7 @@ type Ingest =
   | { status: 'review' | 'saving'; filename: string; docType: string; notes: string; proposals: Proposal[] };
 
 const TABLE_LABEL: Record<Proposal['table'], string> = {
-  manual_assets: 'Manual asset',
+  manual_assets: 'Manual asset or debt', // a negative value is filed as a manual liability
   imported_txns: 'Transaction',
   properties: 'Property',
   accounts: 'Account',

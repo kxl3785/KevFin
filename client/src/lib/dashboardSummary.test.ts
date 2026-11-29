@@ -102,6 +102,13 @@ describe('accountMix', () => {
     ]);
   });
 
+  it('never shrinks a slice by a debt', () => {
+    // A $14,000 car loan once sat among the manual assets as −14,000 under
+    // "Other" and cut that slice from $20,000 to $6,000. Debts are not assets.
+    const mix = accountMix([acct('brokerage', 80_000)], [asset('other', 20_000), asset('other', -14_000)]);
+    expect(mix.map(m => [m.key, m.value, m.share])).toEqual([['investing', 80_000, 0.8], ['other', 20_000, 0.2]]);
+  });
+
   it('is empty with nothing positive', () => {
     expect(accountMix([acct('credit', -5)], [])).toEqual([]);
   });

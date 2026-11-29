@@ -17,10 +17,11 @@ import {
 } from '../util/reportCharts.js';
 import { cashKind } from '../util/cashEquivalent.js';
 import { isAssistantEnabled } from './data.js';
+import { LIABILITY_TYPE_LABELS } from '../shared/liability.js';
 import { seasonalItems, seasonalRangeLabel, type SeasonalHoldings } from '../util/seasonalCalendar.js';
 import {
   renderReportHtml, type ReportModel, type ReportAccount, type ReportSlice, type ReportCashflow,
-  type ReportSignal, type ReportBucket, type ReportKpi, type SectionStatus,
+  type ReportSignal, type ReportBucket, type ReportKpi, type SectionStatus, type ReportDebt,
 } from './reportTemplate.js';
 
 interface Snapshot { date: string; accounts_total: number; real_estate_total: number; net_worth: number }
@@ -36,6 +37,7 @@ const periodLabel = (w: ReportWindow) => fmtRangeUS(w.periodStart, w.periodEnd);
 
 interface AccountsResult {
   accounts: ReportAccount[]; status: SectionStatus; showChange: boolean;
+  debts: ReportDebt[]; // manual liabilities, listed as debts
   // cashTotal is everything behind the emergency runway; cashBonds is the part of
   // it that is savings bonds / Treasuries (so the wording can name them).
   cashTotal: number; cashBonds: number; reEquity: number; propertyCount: number;
@@ -58,7 +60,7 @@ function buildAccounts(startDate: string | null, endDate: string | null): Accoun
     if (kind === 'bonds') cashBonds += amount;
   };
   try {
-    const { accounts, manualAssets, properties } = getCurrentBreakdown();
+    const { accounts, manualAssets, manualLiabilities, properties } = getCurrentBreakdown();
     const db = getDb();
     const change = (key: string): number | null => {
       if (!startDate || !endDate) return null;
@@ -77,9 +79,12 @@ function buildAccounts(startDate: string | null, endDate: string | null): Accoun
     }
     for (const ma of manualAssets) {
       rows.push({ name: ma.name, org: 'Manual asset', balance: ma.value, change: change(`manual:${ma.id}`) });
-      // A negative manual asset is a liability, never cash.
       if (ma.value > 0) addCash(ma.category, ma.name, ma.value);
     }
+    // Debts get their own table (owed, APR, payment), never cash.
+    const debts: ReportDebt[] = manualLiabilities.map(l => ({
+      name: l.name, type: LIABILITY_TYPE_LABELS[l.liability_type] ?? 'Other', balance: l.balance, apr: l.interest_rate, payment: l.monthly_payment,
+    }));
     for (const p of properties) {
       const equity = (p.zestimate ?? 0) - (p.mortgage_balance ?? 0);
       rows.push({ name: `${p.address} (equity)`, org: 'Home', balance: equity, change: change(`property:${p.id}`) });
@@ -87,10 +92,10 @@ function buildAccounts(startDate: string | null, endDate: string | null): Accoun
       propertyCount++;
     }
     const showChange = rows.some(r => typeof r.change === 'number');
-    return { accounts: rows, status: rows.length ? 'ok' : 'empty', showChange, cashTotal, cashBonds, reEquity, propertyCount };
+    return { accounts: rows, status: rows.length ? 'ok' : 'empty', showChange, debts, cashTotal, cashBonds, reEquity, propertyCount };
   } catch (e) {
     console.error('[report] accounts failed:', e);
-    return { accounts: [], status: 'failed', showChange: false, cashTotal: 0, cashBonds: 0, reEquity: 0, propertyCount: 0 };
+    return { accounts: [], status: 'failed', showChange: false, debts: [], cashTotal: 0, cashBonds: 0, reEquity: 0, propertyCount: 0 };
   }
 }
 
@@ -523,6 +528,7 @@ export async function generateQuarterlyReport(now = new Date()): Promise<string>
     startLabel: attribution && s ? fmtShort(s.date) : null,
     endLabel: attribution && e ? fmtShort(e.date) : null,
     accounts: acct.accounts, accountsStatus: acct.status, showChange: acct.showChange,
+    ...(acct.debts.length ? { debts: acct.debts } : {}),
     allocation: alloc.slices, allocationStatus: alloc.status, allocationTotal: alloc.total,
     taxBuckets, taxStatus, cashflow, signals, seasonal,
   };
@@ -545,6 +551,8 @@ export async function generateQuarterlyReport(now = new Date()): Promise<string>
     `Cash behind the emergency runway (current): $${Math.round(acct.cashTotal).toLocaleString('en-US')} — Cash & Banking balances $${Math.round(acct.cashTotal - acct.cashBonds).toLocaleString('en-US')}` +
     (acct.cashBonds > 0 ? `, I bonds and Treasuries $${Math.round(acct.cashBonds).toLocaleString('en-US')}` : '') +
     '. Other investments, and Treasuries held inside an investment account, are excluded.\n' +
+    (acct.debts.length ? `Debts entered by hand (current, already netted in net worth): ${acct.debts.map(d => `${d.type.toLowerCase()} $${Math.round(d.balance).toLocaleString('en-US')} owed` +
+      (d.apr != null ? ` at ${d.apr}% APR` : '') + (d.payment ? `, $${Math.round(d.payment).toLocaleString('en-US')} a month` : '')).join('; ')}.\n` : '') +
     (acct.propertyCount ? `Real estate: ${acct.propertyCount} propert${acct.propertyCount === 1 ? 'y' : 'ies'}, equity $${Math.round(acct.reEquity).toLocaleString('en-US')}.\n` : '') +
     (taxBuckets.length ? `Tax treatment (current): ${taxBuckets.map(b => `${b.label} $${Math.round(b.value).toLocaleString('en-US')}`).join(', ')}.\n` : '') +
     (signals.length ? `Signals: ${signals.map(x => `${x.label} ${x.value}`).join('; ')}.\n` : '') +

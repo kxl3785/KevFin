@@ -83,6 +83,29 @@ describe('what the assistant is shown', () => {
     expect(list).toContain('its street address is not included');
     expect(list).toContain('long reference numbers in the text are masked');
   });
+
+  it('shows a debt as a debt (balance owed, APR, payment), with the same masking', async () => {
+    const id = Number(getDb().prepare(
+      "INSERT INTO manual_assets (name, value, kind, liability_type, interest_rate, monthly_payment) VALUES (?, -14200, 'liability', 'auto_loan', 5.9, 412)",
+    ).run('Car loan 000123456789').lastInsertRowid);
+    try {
+      const ctx = await buildFinancialContext();
+      expect(ctx).toContain('## Manual liabilities (debts entered by hand, already subtracted in net worth)');
+      expect(ctx).toContain('Car loan …6789 (car loan): owes $14,200 · 5.9% APR · $412 a month · paid off by 2029-08');
+      for (const s of SECRETS) expect(ctx, s).not.toContain(s);
+
+      const dir = mkdtempSync(path.join(TMP, 'chat-'));
+      const list = await exportChatData(dir);
+      const accounts = JSON.parse(readFileSync(path.join(dir, 'accounts.json'), 'utf8'));
+      expect(accounts.manualLiabilities).toEqual([expect.objectContaining({
+        id, name: 'Car loan …6789', liability_type: 'auto_loan', balance: 14200, interest_rate: 5.9, monthly_payment: 412,
+      })]);
+      expect(accounts.manualAssets).toEqual([]);
+      expect(list).toContain('`balance` is the amount owed');
+    } finally {
+      getDb().prepare('DELETE FROM manual_assets WHERE id = ?').run(id);
+    }
+  });
 });
 
 describe('a change suggested for a masked merchant', () => {
