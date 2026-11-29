@@ -21,8 +21,10 @@ import { institutionLogo } from '../lib/institutionLogo.ts';
 import { relTime, newestTimestamp } from '../lib/relTime.ts';
 import { growthNote, growthExplanation, type HomeGrowth } from '../lib/homeGrowth.ts';
 import { OPEN_CONNECTIONS_EVENT, takeOpenConnectionsRequest } from '../lib/openConnections.ts';
+import { LIABILITY_OPTIONS, aprLabel, paymentLabel, debtNote, totalOwed, localTodayIso } from '../lib/liabilityDisplay.ts';
+import type { LiabilityType } from '@shared/liability';
 import type {
-  Snapshot, Account, ManualAsset, Property, Connection, PlaidItem, AccountCategory,
+  Snapshot, Account, ManualAsset, ManualLiability, Property, Connection, PlaidItem, AccountCategory,
 } from '@shared/apiTypes';
 
 // The dashboard page: net-worth KPIs and history chart, connected accounts,
@@ -1135,8 +1137,14 @@ function AccountGroups({ accounts, byInstitution, editMode, onRecategorize, onRe
 
 // Inline editor for a manual asset's annual growth/interest rate. A null rate
 // reads as a muted "+ rate" prompt; clearing the field (empty) sets it back to
-// null, which the Forecast treats as "leave in the investment pool".
-function RateField({ rate, onSave }: { rate: number | null; onSave: (v: number | null) => Promise<void> }) {
+// null, which the Forecast treats as "leave in the investment pool". A debt's APR
+// and monthly payment use it too, with their own words (`text`).
+interface RateFieldText { add: string; unit: string; placeholder: string; title: string; aria: string; show: (v: number) => string }
+const GROWTH_RATE_TEXT: RateFieldText = {
+  add: '+ Rate', unit: '%/yr', placeholder: 'e.g. 4.5', show: v => `${v}%/yr`,
+  title: 'Annual growth/interest rate used to project this asset in the Forecast', aria: 'Edit annual growth rate',
+};
+function RateField({ rate, onSave, text = GROWTH_RATE_TEXT }: { rate: number | null; onSave: (v: number | null) => Promise<void>; text?: RateFieldText }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(rate != null ? String(rate) : '');
 
@@ -1154,12 +1162,13 @@ function RateField({ rate, onSave }: { rate: number | null; onSave: (v: number |
         <input
           value={value}
           onChange={e => setValue(e.target.value)}
-          placeholder="e.g. 4.5"
+          placeholder={text.placeholder}
           style={{ width: 64, padding: '4px 6px', fontSize: 12 }}
+          aria-label={text.aria}
           autoFocus
           onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
         />
-        <span style={{ fontSize: 12, color: 'var(--muted)' }}>%/yr</span>
+        <span style={{ fontSize: 12, color: 'var(--muted)' }}>{text.unit}</span>
         <button className="btn-primary btn-sm" onClick={save}>Save</button>
       </div>
     );
@@ -1171,21 +1180,36 @@ function RateField({ rate, onSave }: { rate: number | null; onSave: (v: number |
     <button
       className={rate != null ? 'edit-figure' : 'link-btn'}
       onClick={() => { setValue(rate != null ? String(rate) : ''); setEditing(true); }}
-      title="Annual growth/interest rate used to project this asset in the Forecast"
-      aria-label="Edit annual growth rate"
+      title={text.title}
+      aria-label={text.aria}
       style={rate != null ? { fontSize: 12, fontWeight: 500 } : undefined}
-    >{rate != null ? <>{rate}%/yr<span className="edit-pencil" aria-hidden="true">✎</span></> : '+ Rate'}</button>
+    >{rate != null ? <>{text.show(rate)}<span className="edit-pencil" aria-hidden="true">✎</span></> : text.add}</button>
   );
 }
 
-function ManualAssetRow({ asset, onUpdate }: { asset: ManualAsset; onUpdate: () => void }) {
-  async function patch(body: object) {
-    await fetch(`/api/assets/${asset.id}`, {
+// PATCH one manual entry; resolves to the server's message when it refuses the
+// edit (e.g. a negative value for an asset), else null.
+async function patchManualEntry(id: number, body: object): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/assets/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    onUpdate();
+    if (res.ok) return null;
+    const j = await res.json().catch(() => null) as { error?: string } | null;
+    return j?.error ?? 'That change could not be saved.';
+  } catch {
+    return 'That change could not be saved.';
+  }
+}
+
+function ManualAssetRow({ asset, onUpdate }: { asset: ManualAsset; onUpdate: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  async function patch(body: object) {
+    const err = await patchManualEntry(asset.id, body);
+    setError(err);
+    if (!err) onUpdate();
   }
   async function remove() {
     if (!confirm(`Remove “${asset.name}” from your net worth?`)) return;
@@ -1196,7 +1220,7 @@ function ManualAssetRow({ asset, onUpdate }: { asset: ManualAsset; onUpdate: () 
     // One line on a wide screen; on a phone always two (index.css): the name and
     // category, then rate, value and Remove at the right. Wrapping on its own it
     // broke two ways (Remove alone, or the value dropping to the left).
-    <div className="db-asset-row">
+    <div className={'db-asset-row' + (error ? ' has-note' : '')}>
       <div className="db-asset-name">
         <p style={{ fontWeight: 500, fontSize: 14 }}>{asset.name}</p>
         <select
@@ -1214,7 +1238,116 @@ function ManualAssetRow({ asset, onUpdate }: { asset: ManualAsset; onUpdate: () 
         <EditableField label="" name={`${asset.name} value`} initialValue={asset.value} onSave={v => patch({ value: v })} />
       </div>
       <button className="btn-ghost btn-sm btn-danger-text db-asset-remove" onClick={remove}>Remove</button>
+      {error && <p className="db-asset-note" role="alert" style={{ color: 'var(--red)' }}>{error}</p>}
     </div>
+  );
+}
+
+// APR and monthly payment chips on a debt (the RateField editor, in their own words).
+const APR_TEXT: RateFieldText = {
+  add: '+ APR', unit: '% APR', placeholder: 'e.g. 6.4', show: v => aprLabel(v) ?? '',
+  title: "The debt's annual interest rate (APR)", aria: 'Edit APR',
+};
+const PAYMENT_TEXT: RateFieldText = {
+  add: '+ Payment', unit: '/mo', placeholder: 'e.g. 412', show: v => paymentLabel(v, n => fmt(n)) ?? '+ Payment',
+  title: 'What you pay each month. With a payment the balance pays itself down, and the Forecast pays it off on schedule.',
+  aria: 'Edit monthly payment',
+};
+
+// One debt: name and type, APR, payment, the balance owed (a positive figure)
+// and Remove, on one line (two on a phone, like a manual asset), then one line
+// saying when it is paid off (lib/liabilityDisplay.ts).
+function ManualLiabilityRow({ debt, onUpdate }: { debt: ManualLiability; onUpdate: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  async function patch(body: object) {
+    const err = await patchManualEntry(debt.id, body);
+    setError(err);
+    if (!err) onUpdate();
+  }
+  async function remove() {
+    if (!confirm(`Remove “${debt.name}” from your liabilities?`)) return;
+    await fetch(`/api/assets/${debt.id}`, { method: 'DELETE' });
+    onUpdate();
+  }
+  const note = debtNote(debt, localTodayIso(), n => fmt(n));
+  return (
+    <div className="db-asset-row db-liab-row has-note">
+      <div className="db-asset-name">
+        <p style={{ fontWeight: 500, fontSize: 14 }}>{debt.name}</p>
+        <select
+          value={debt.liability_type}
+          onChange={e => patch({ liability_type: e.target.value })}
+          aria-label={`Type of ${debt.name}`}
+          style={{ background: 'transparent', border: 'none', color: 'var(--muted)', fontSize: 11, cursor: 'pointer', paddingLeft: 0 }}
+        >
+          {LIABILITY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </div>
+      <div className="db-asset-rate">
+        <RateField rate={debt.interest_rate} text={APR_TEXT} onSave={v => patch({ interest_rate: v })} />
+      </div>
+      <div className="db-asset-pay">
+        <RateField rate={debt.monthly_payment} text={PAYMENT_TEXT} onSave={v => patch({ monthly_payment: v })} />
+      </div>
+      <div className="db-asset-value">
+        <EditableField label="" name={`${debt.name} balance owed`} initialValue={debt.balance} onSave={v => patch({ balance: v })} />
+      </div>
+      <button className="btn-ghost btn-sm btn-danger-text db-asset-remove" onClick={remove}>Remove</button>
+      {error
+        ? <p className="db-asset-note" role="alert" style={{ color: 'var(--red)' }}>{error}</p>
+        : <p className="db-asset-note" style={{ color: note.tone === 'warn' ? 'var(--amber)' : 'var(--muted)' }}>{note.text}</p>}
+    </div>
+  );
+}
+
+function AddManualLiability({ onAdded }: { onAdded: () => void }) {
+  const [name, setName] = useState('');
+  const [balance, setBalance] = useState('');
+  const [apr, setApr] = useState('');
+  const [payment, setPayment] = useState('');
+  const [type, setType] = useState<LiabilityType>('auto_loan');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setLoading(true);
+    // Blank APR / payment → none: the Dashboard then asks for a payment.
+    const res = await fetch('/api/assets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name, kind: 'liability', liability_type: type, balance: parseNum(balance),
+        interest_rate: apr.trim() === '' ? null : parseNum(apr),
+        monthly_payment: payment.trim() === '' ? null : parseNum(payment),
+      }),
+    }).catch(() => null);
+    setLoading(false);
+    if (!res?.ok) {
+      const j = res ? await res.json().catch(() => null) as { error?: string } | null : null;
+      setError(j?.error ?? 'That debt could not be added.');
+      return;
+    }
+    setName(''); setBalance(''); setApr(''); setPayment(''); setType('auto_loan'); setError(null);
+    onAdded();
+  }
+
+  return (
+    <form onSubmit={submit} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Car loan" aria-label="Debt name" style={{ flex: 2, minWidth: 140 }} />
+      <input value={balance} onChange={e => setBalance(e.target.value)} placeholder="Balance owed" aria-label="Balance owed" style={{ flex: 1, minWidth: 100 }} />
+      <input value={apr} onChange={e => setApr(e.target.value)} placeholder="APR %" aria-label="APR" title="Optional annual interest rate" style={{ flex: 1, minWidth: 70 }} />
+      <input value={payment} onChange={e => setPayment(e.target.value)} placeholder="Payment /mo" aria-label="Monthly payment" title="Optional: what you pay each month" style={{ flex: 1, minWidth: 100 }} />
+      <select value={type} onChange={e => setType(e.target.value as LiabilityType)} aria-label="Type of debt"
+        style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', fontSize: 14, padding: '0 8px' }}>
+        {LIABILITY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      <button type="submit" className="btn-primary" disabled={loading} style={{ whiteSpace: 'nowrap' }}>
+        {loading ? 'Adding…' : '+ Add liability'}
+      </button>
+      {error && <p role="alert" style={{ flexBasis: '100%', fontSize: 12, color: 'var(--red)' }}>{error}</p>}
+    </form>
   );
 }
 
@@ -1224,19 +1357,26 @@ function AddManualAsset({ onAdded }: { onAdded: () => void }) {
   const [rate, setRate] = useState('');
   const [category, setCategory] = useState<Category>('other');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
     setLoading(true);
-    await fetch('/api/assets', {
+    const res = await fetch('/api/assets', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // Blank rate → null (legacy investment-pool behavior in the Forecast).
-      body: JSON.stringify({ name, value: parseNum(value), category, interest_rate: rate.trim() === '' ? null : parseNum(rate) }),
-    });
-    setName(''); setValue(''); setRate(''); setCategory('other');
+      // Blank rate → null (legacy investment-pool behavior in the Forecast). An
+      // asset, said so: a negative value is refused (debts have their own card).
+      body: JSON.stringify({ name, kind: 'asset', value: parseNum(value), category, interest_rate: rate.trim() === '' ? null : parseNum(rate) }),
+    }).catch(() => null);
     setLoading(false);
+    if (!res?.ok) {
+      const j = res ? await res.json().catch(() => null) as { error?: string } | null : null;
+      setError(j?.error ?? 'That asset could not be added.');
+      return;
+    }
+    setName(''); setValue(''); setRate(''); setCategory('other'); setError(null);
     onAdded();
   }
 
@@ -1252,6 +1392,7 @@ function AddManualAsset({ onAdded }: { onAdded: () => void }) {
       <button type="submit" className="btn-primary" disabled={loading} style={{ whiteSpace: 'nowrap' }}>
         {loading ? 'Adding…' : '+ Add asset'}
       </button>
+      {error && <p role="alert" style={{ flexBasis: '100%', fontSize: 12, color: 'var(--red)' }}>{error}</p>}
     </form>
   );
 }
@@ -1312,6 +1453,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
   // The add-a-home / add-an-asset forms open from their card's header button.
   const [addPropOpen, setAddPropOpen] = useState(false);
   const [addAssetOpen, setAddAssetOpen] = useState(false);
+  const [addDebtOpen, setAddDebtOpen] = useState(false);
   // The chart's ⋯ menu (Rebuild history). Closes on an outside click or Escape.
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -1351,7 +1493,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
   }
 
   const { data: history, loading: historyLoading, error: historyError, refetch: refetchHistory } = useApi<Snapshot[]>('/api/net-worth/history?days=10000');
-  const { data: breakdown, loading: breakdownLoading, error: breakdownError, refetch: refetchBreakdown } = useApi<{ accounts: Account[]; manualAssets: ManualAsset[]; properties: Property[] }>('/api/net-worth/breakdown');
+  const { data: breakdown, loading: breakdownLoading, error: breakdownError, refetch: refetchBreakdown } = useApi<{ accounts: Account[]; manualAssets: ManualAsset[]; manualLiabilities: ManualLiability[]; properties: Property[] }>('/api/net-worth/breakdown');
   // Each home's own 5-year growth rate, keyed by property id. Separate from the
   // breakdown because it can wait on a first-time Zillow index download; rows
   // show the Forecast's rate until it arrives.
@@ -1547,6 +1689,9 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
   // With nothing added yet the form is the card's whole point, so it shows open.
   const showAddProperty = addPropOpen || (!!breakdown && properties.length === 0);
   const showAddAsset = addAssetOpen || (!!breakdown && manualAssets.length === 0);
+  const manualDebts = breakdown?.manualLiabilities ?? [];
+  const showAddDebt = addDebtOpen || (!!breakdown && manualDebts.length === 0);
+  const debtTotal = totalOwed(manualDebts);
   const homeValue = properties.reduce((s, p) => s + (p.zestimate ?? 0), 0);
   const owedTotal = properties.reduce((s, p) => s + (p.mortgage_balance ?? 0), 0);
   // The equity share compares like with like: a property with no value yet
@@ -1575,7 +1720,7 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
       key: 'accounts', label: 'Accounts & assets', color: 'var(--accent)', excluded: !showAccounts,
       value: latest?.accounts_total ?? null,
       delta: latest && baseline ? latest.accounts_total - baseline.accounts_total : null,
-      hint: 'Linked accounts plus manual assets, with credit cards netted out. Hidden accounts are left out.',
+      hint: 'Linked accounts plus manual assets, with credit cards and manual liabilities netted out. Hidden accounts are left out.',
       foot: mix.length > 0 ? (
         <>
           <span className="db-bar" style={{ marginTop: 'auto' }}>
@@ -1921,6 +2066,39 @@ export default function Dashboard({ onNavigate, privacy, onTogglePrivacy }: {
             {showAddAsset && (
               <div style={{ marginTop: 14, paddingTop: 14, borderTop: manualAssets.length ? '1px solid var(--border)' : 'none' }}>
                 <AddManualAsset onAdded={() => { refetchAll(); setAddAssetOpen(false); }} />
+              </div>
+            )}
+          </section>
+
+          {/* Manual liabilities (a car loan, a student loan, money owed to family) */}
+          <section className="db-card" aria-label="Manual liabilities">
+            <div className="db-head" style={{ marginBottom: 4 }}>
+              <h2>Manual liabilities</h2>
+              {manualDebts.length > 0 && (
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }} title="Total owed on these debts">
+                    {fmt(debtTotal)} <span style={{ color: 'var(--muted)', fontWeight: 400 }}>owed</span>
+                  </span>
+                  <button className="btn-ghost btn-sm" aria-expanded={showAddDebt} onClick={() => setAddDebtOpen(o => !o)}>
+                    {showAddDebt ? 'Cancel' : '+ Liability'}
+                  </button>
+                </div>
+              )}
+            </div>
+            <p className="db-sub" style={{ marginBottom: 10 }}>
+              Debts not connected automatically: a car loan, a student loan, money owed to family.
+            </p>
+            <div>
+              {breakdown && manualDebts.length === 0 && (
+                <p style={{ color: 'var(--muted)', fontSize: 14 }}>No manual liabilities added yet.</p>
+              )}
+              {manualDebts.map(d => (
+                <ManualLiabilityRow key={d.id} debt={d} onUpdate={refetchAll} />
+              ))}
+            </div>
+            {showAddDebt && (
+              <div style={{ marginTop: 14, paddingTop: 14, borderTop: manualDebts.length ? '1px solid var(--border)' : 'none' }}>
+                <AddManualLiability onAdded={() => { refetchAll(); setAddDebtOpen(false); }} />
               </div>
             )}
           </section>

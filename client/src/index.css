@@ -649,18 +649,27 @@ a.link-btn:hover { text-decoration: underline; }
 .db-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 11px; border-radius: 9px; background: var(--bg); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .db-stat > span { font-size: 11px; font-weight: 500; color: var(--muted); }
 /* Manual assets: one line, or two fixed lines on a phone (name + category, then
-   rate, value and Remove at the right). */
+   rate, value and Remove at the right). A manual liability adds its payment
+   after the APR; a row with a note (a debt's payoff line, or a refused edit)
+   carries it on a full-width line of its own underneath. */
 .db-asset-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.db-asset-row.has-note { flex-wrap: wrap; }
 .db-asset-name { flex: 1 1 160px; min-width: 0; }
+.db-asset-note { flex: 1 0 100%; font-size: 12px; line-height: 1.4; margin-top: -2px; }
 @media (max-width: 680px) {
   .db-asset-row {
     display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 12px; row-gap: 4px;
     grid-template-areas: "name name name name" ". rate value remove";
   }
+  .db-asset-row.has-note { grid-template-areas: "name name name name" ". rate value remove" "note note note note"; }
+  .db-liab-row { grid-template-columns: minmax(0, 1fr) auto auto auto auto; column-gap: 10px; grid-template-areas: "name name name name name" ". rate pay value remove"; }
+  .db-liab-row.has-note { grid-template-areas: "name name name name name" ". rate pay value remove" "note note note note note"; }
   .db-asset-name { grid-area: name; }
   .db-asset-rate { grid-area: rate; }
+  .db-asset-pay { grid-area: pay; }
   .db-asset-value { grid-area: value; }
   .db-asset-remove { grid-area: remove; }
+  .db-asset-note { grid-area: note; margin-top: 0; }
   /* The tile labels (Rate, Loan-to-value, Payoff) stay on one line. */
   .db-stat { padding: 8px 9px; }
   .db-stat > span { white-space: nowrap; }
