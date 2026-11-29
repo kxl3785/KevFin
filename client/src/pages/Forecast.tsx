@@ -6,8 +6,10 @@ import TopNav, { type View } from '../components/TopNav.tsx';
 import { ssClaimFactor, ssPaidAnnual, ssEstimateAtFullAge, ssBestClaimAge, clampClaimAge, SS_FULL_AGE } from '../lib/socialSecurity.ts';
 import { MONTE_CARLO_RUNS, DEFAULT_ASSUMPTIONS, DEFAULT_EARNERS, MARKET_PRESET_DATA, MAX_VOLATILITY, padEarners, type Assumptions, type Earner } from '../lib/forecastConfig.ts';
 import { runForecastSim, backcastHistory, bandOnReaching, balanceYearsOut, flowYearsOut, deflateReal, baselineMedianAt, medianGrowth, presetAverageReturn, GLIDE_EQUITY_START, GLIDE_EQUITY_END, DEFAULT_REPEAT_EVERY_YEARS, repeatEveryYears, rmdStartAge, birthYearFor, type SimInput, type SimRealEstate, type SimResult } from '../lib/forecastSim.ts';
-import { startingPools, grossFromTakeHome, looksLikeTakeHome, type TakeHomeTax } from '../lib/forecastInputs.ts';
-import { fmtMoney, fmtMoneyCompact, fmtDate, MINUS } from '../lib/format.ts';
+import { startingPools, grossFromTakeHome, looksLikeTakeHome, forecastManual, type TakeHomeTax } from '../lib/forecastInputs.ts';
+import { monthAfter } from '@shared/liability';
+import { localTodayIso } from '../lib/liabilityDisplay.ts';
+import { fmtMoney, fmtMoneyCompact, fmtDate, fmtMonth, MINUS } from '../lib/format.ts';
 import { DEFAULT_TAX_PLAN, normalizeTaxPlan, resolveFiling, simTaxFor, type TaxPlan } from '../lib/taxPlan.ts';
 import TaxPicture, { TaxControls } from '../components/forecast/TaxPicture.tsx';
 import Backtest from '../components/forecast/Backtest.tsx';
@@ -669,23 +671,32 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     : baseRE;
   const currentNW = effBaseAccounts + effBaseRE;
 
-  // Manual assets/liabilities the user gave an explicit rate: pulled out of the
-  // volatile investment pool and grown steadily at their own rate in the sim
-  // instead. Unrated entries stay in the pool (legacy). Percent → fraction.
-  const manualRated = useMemo(
-    () => [
-      ...(breakdown?.manualAssets ?? []),
-      // A debt with an APR compounds at it, as a negative entry.
-      ...(breakdown?.manualLiabilities ?? []).map(l => ({ value: -l.balance, interest_rate: l.interest_rate })),
-    ]
-      .filter(m => m.interest_rate != null)
-      .map(m => ({ value: m.value, rate: (m.interest_rate as number) / 100 })),
+  // Manual assets/liabilities (lib/forecastInputs.ts forecastManual): entries the
+  // user gave an explicit rate are pulled out of the volatile investment pool and
+  // grown steadily at their own rate in the sim instead; a debt with a monthly
+  // payment is paid down on its schedule; anything else stays in the pool (legacy).
+  const manualIn = useMemo(
+    () => forecastManual(breakdown?.manualAssets ?? [], breakdown?.manualLiabilities ?? []),
     [breakdown],
   );
+  const manualRated = manualIn.rated;
+  const debtsIn = manualIn.debts;
   // The investment pools start from the accounts total minus the rated sleeve, so
-  // those dollars aren't double-counted (they compound in the sleeve instead).
-  const manualSleeveTotal = manualRated.reduce((t, m) => t + m.value, 0);
-  const effLiquidAccounts = Math.max(0, effBaseAccounts - manualSleeveTotal);
+  // those dollars aren't double-counted (they compound in the sleeve instead), and
+  // plus what the paid-down debts owe (the sim subtracts their balance each year).
+  const manualSleeveTotal = manualIn.sleeveTotal;
+  const effLiquidAccounts = Math.max(0, effBaseAccounts - manualSleeveTotal + manualIn.debtOwed);
+  // Each paid-down debt's payoff, for its pin and the Spending line (months from
+  // today; null = the payment never pays it off).
+  const debtPayoffs = useMemo(() => manualIn.payoffs.map(p => ({ name: p.name, yearsFromNow: p.months == null ? 0 : p.months / 12 })), [manualIn]);
+  const debtNote = useMemo(() => {
+    if (!manualIn.debts.length) return null;
+    const yearly = manualIn.debts.reduce((t, d) => t + 12 * d.payment, 0);
+    const never = manualIn.payoffs.some(p => p.months == null);
+    const last = Math.max(...manualIn.payoffs.map(p => p.months ?? 0));
+    const month = monthAfter(localTodayIso(), last);
+    return { yearly, ends: never || !month ? null : fmtMonth(`${month}-01`) };
+  }, [manualIn]);
 
   // Starting pool balances by tax bucket (excluded accounts dropped). Each
   // tax-advantaged bucket starts at what its accounts hold; money outside the
@@ -722,10 +733,12 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
     kidAges, events, earners, pools0, contribByBucket, baseRE: effBaseRE,
     hsaLast, collegeOn, gradOn, spendingAdjust: 1, glidePath,
     realEstate: realEstate ?? undefined, manualAssets: manualRated, runs: RUNS,
+    // Only when there are any, so a plan without debts is the input it was.
+    ...(debtsIn.length ? { debts: debtsIn } : {}),
     yearNow, taxYearNow: taxYear0,
     ...(simTax ? { tax: simTax } : {}),
     ...simExtras,
-  }), [A, currentAge0, infl, costPerKid, kidIndependentAge, kidAges, events, earners, pools0, contribByBucket, effBaseRE, hsaLast, collegeOn, gradOn, glidePath, realEstate, manualRated, simTax, simExtras, yearNow, taxYear0]);
+  }), [A, currentAge0, infl, costPerKid, kidIndependentAge, kidAges, events, earners, pools0, contribByBucket, effBaseRE, hsaLast, collegeOn, gradOn, glidePath, realEstate, manualRated, debtsIn, simTax, simExtras, yearNow, taxYear0]);
   // Apply lever overrides: retirement age (earner 0), a spending multiplier,
   // extra yearly saving and the return (lib/forecastScenarios.ts applyLevers).
   // The plan's own simulation, without levers: whether it replays past markets,
@@ -1158,8 +1171,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         label: n > 1 || ssMarks.length === 1 ? 'Social Security starts' : (ssMarks.find(m => m.age === age)?.label ?? 'Social Security starts'),
       }));
     })(),
-    // Each mortgage's payoff, the first required withdrawal and the plan's end.
-    ...planMilestones({ currentAge0, endAge: A.endAge, payoffs, rmdAge, hasPretax: pools0.pretax > 0.5 || contribByBucket.pretax > 0 || earners.some((e, i) => (i === 0 || e.enabled) && (e.employerMatch ?? 0) > 0) }),
+    // Each mortgage's and manual debt's payoff, the first required withdrawal and the plan's end.
+    ...planMilestones({ currentAge0, endAge: A.endAge, payoffs, debtPayoffs, rmdAge, hasPretax: pools0.pretax > 0.5 || contribByBucket.pretax > 0 || earners.some((e, i) => (i === 0 || e.enabled) && (e.employerMatch ?? 0) > 0) }),
     ...[...new Set(collegeMarks)].map(age => {
       const n = collegeMarks.filter(a => a === age).length;
       return { key: 'c' + age, age, icon: '🎓', label: n > 1 ? `${n} kids start college` : 'A kid starts college', plural: 'Kids start college', tone: 'var(--accent-2)', section: 'family' };
@@ -1526,7 +1539,7 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
         },
     spending: {
       short: spendingShort({ living: firstLiving, housing: firstHousing }, n => money(n)),
-      detail: spendingSummary({ living: firstLiving, housing: firstHousing }, n => money(n), ruleOn ? RULE_LABELS[spendRule.kind].toLowerCase() : undefined),
+      detail: spendingSummary({ living: firstLiving, housing: firstHousing, debts: debtNote }, n => money(n), ruleOn ? RULE_LABELS[spendRule.kind].toLowerCase() : undefined),
     },
     savings: {
       short: savingsShort({ total: totalBal, contribPerYear: totalContribAnnual + matchAnnual, connected: hasAccounts }, n => money(n)),
@@ -1632,9 +1645,10 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             </div>
             {/* "What your plan supports" counts only what can be drawn for spending
                 (lib/forecastSolve.ts investableOf), so say why its figure is lower. */}
-            {effBaseAccounts - investableNow > 0.5 && (
+            {Math.abs(effBaseAccounts - investableNow) > 0.5 && (
               <p style={{ margin: '8px 0 0', fontSize: 12 }}>
-                {[manualSleeveTotal > 0.5 && `${money(manualSleeveTotal)} grows at its own fixed rate`, pools0.college > 0.5 && `${money(pools0.college)} is in 529s`].filter(Boolean).join(' and ')}, so
+                {[manualSleeveTotal > 0.5 && `${money(manualSleeveTotal)} grows at its own fixed rate`, pools0.college > 0.5 && `${money(pools0.college)} is in 529s`,
+                  manualIn.debtOwed > 0.5 && `the ${money(manualIn.debtOwed)} owed on debts is paid down from spending`].filter(Boolean).join(' and ')}, so
                 the plan’s answers count {money(investableNow)} as investable savings.
               </p>
             )}
@@ -2022,6 +2036,14 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
                 In {yearLabel(firstBand.age)} the forecast spends <strong>{money(firstSpending)}</strong>: {money(firstLiving)} living + {money(firstHousing)} housing
                 {Math.abs(firstOther) > 0.5 && <> {firstOther > 0 ? '+' : '−'} {money(Math.abs(firstOther))} from life events{firstOther < 0 ? ' that cut spending' : ' and college'}</>}
                 <FitTip label="About living and housing spending" text="Housing is added on top of Annual spending: mortgage payments until payoff, plus property tax, insurance and HOA, each growing at its own rate (set under Rates). Living is everything else the forecast spends that year: your Annual spending plus any kids, college or life events. If your tracked spending already includes these housing costs, lower Annual spending." />
+              </p>
+            )}
+            {/* Manual debts with a payment: counted inside Annual spending, flat, until payoff. */}
+            {debtNote && (
+              <p className="fc-spend-split">
+                Annual spending includes <strong>{money(debtNote.yearly)}</strong> a year of debt payments, which stay flat and
+                {debtNote.ends ? <> stop when the debts are paid off (the last in {debtNote.ends}).</> : <> go on: a payment doesn’t cover its debt’s interest.</>}
+                <FitTip label="About debt payments" text="A manual liability with a monthly payment (Dashboard) is paid down on its schedule. Your spending comes from the Budget, where a loan payment is ordinary spending, so the payments are taken to be inside Annual spending already: the rest of it grows with inflation, the payments stay the same dollars, and each stops when its debt is paid off. A spending rule never trims them." />
               </p>
             )}
             <SpendingRule rule={spendRule} onChange={setSpendRule} paths={sim.paths} historical={histOn} />

@@ -36,6 +36,11 @@ describe('folded section summaries', () => {
     expect(spendingSummary({ living: 19392, housing: 86284 }, money)).toBe('$19,392 living + $86,284 housing');
     expect(spendingSummary({ living: 60000, housing: 0 }, money)).toBe('$60,000 a year');
     expect(spendingSummary({ living: 60000, housing: 0 }, money, 'guardrails')).toBe('$60,000 a year · guardrails');
+    expect(spendingSummary({ living: 60000, housing: 0, debts: { yearly: 4944, ends: 'Jan 2030' } }, money))
+      .toBe('$60,000 a year · incl. $4,944 a year of debt payments until Jan 2030');
+    expect(spendingSummary({ living: 60000, housing: 1000, debts: { yearly: 720, ends: null } }, money, 'guardrails'))
+      .toBe('$60,000 living + $1,000 housing · incl. $720 a year of debt payments that never pay the debt off · guardrails');
+    expect(spendingSummary({ living: 60000, housing: 0, debts: { yearly: 0, ends: null } }, money)).toBe('$60,000 a year');
   });
   it('savings: total, buckets and contributions', () => {
     expect(savingsSummary({ total: 358649, buckets: ['taxable', 'Roth'], contribPerYear: 0, connected: true }, money)).toBe('$358,649 in taxable and Roth · $0 a year going in');

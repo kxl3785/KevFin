@@ -125,13 +125,16 @@ export function payoffPlanYear(yearsFromNow: number): number {
 
 // The plan's dated milestones for the pin lane besides retirement, Social Security
 // and college: each mortgage's payoff (its own pin, in the plan year holding its
-// last payment), the first required withdrawal (when there is pre-tax money) and
-// the end of the plan. Ages are the first person's; pins on one age share a pin
-// in the lane. Only milestones after today and within the plan are returned.
+// last payment), each manual debt's payoff the same way ("Car loan paid off"; a
+// debt whose payment never pays it off has none), the first required withdrawal
+// (when there is pre-tax money) and the end of the plan. Ages are the first
+// person's; pins on one age share a pin in the lane. Only milestones after today
+// and within the plan are returned.
 export interface PlanMilestone { key: string; age: number; icon: string; label: string; plural?: string; tone: string; section: string }
 export function planMilestones(o: {
   currentAge0: number; endAge: number;
   payoffs: { name: string; yearsFromNow: number }[];
+  debtPayoffs?: { name: string; yearsFromNow: number }[];
   rmdAge: number; hasPretax: boolean;
 }): PlanMilestone[] {
   const out: PlanMilestone[] = [];
@@ -141,6 +144,12 @@ export function planMilestones(o: {
     const age = o.currentAge0 + payoffPlanYear(p.yearsFromNow);
     if (age <= o.currentAge0 || age > o.endAge) return;
     out.push({ key: `payoff${i}`, age, icon: '🔑', label: several ? `${p.name} paid off` : 'Mortgage paid off', plural: 'Mortgages paid off', tone: 'var(--teal)', section: 'home' });
+  });
+  (o.debtPayoffs ?? []).forEach((p, i) => {
+    if (!(p.yearsFromNow > 0)) return;
+    const age = o.currentAge0 + payoffPlanYear(p.yearsFromNow);
+    if (age <= o.currentAge0 || age > o.endAge) return;
+    out.push({ key: `debt${i}`, age, icon: '✅', label: `${p.name} paid off`, plural: 'Debts paid off', tone: 'var(--teal)', section: 'spending' });
   });
   if (o.hasPretax && o.rmdAge > o.currentAge0 && o.rmdAge <= o.endAge) {
     out.push({ key: 'rmd', age: o.rmdAge, icon: '📤', label: 'Required withdrawals start', tone: 'var(--muted)', section: 'savings' });

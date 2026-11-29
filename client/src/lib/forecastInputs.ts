@@ -1,4 +1,5 @@
-import type { Pools } from './forecastSim.ts';
+import type { Pools, SimDebt } from './forecastSim.ts';
+import { payoff } from '@shared/liability';
 import { federalTax, payrollTax } from './taxCalc.ts';
 import { taxParamsFor, type FilingStatus } from './taxTables.ts';
 
@@ -34,6 +35,47 @@ export function startingPools(buckets: Pools, liquidTotal: number): StartingPool
   return {
     pools: { taxable: 0, pretax: buckets.pretax * scale, roth: buckets.roth * scale, hsa: buckets.hsa * scale, college: buckets.college * scale },
     outsideAccounts, debtBeyondTaxable,
+  };
+}
+
+// --- Manual entries -------------------------------------------------------------
+// How the Dashboard's manual assets and liabilities enter the Forecast:
+//  - an entry with a rate (an asset's growth rate, a debt's APR) and, for a debt,
+//    no monthly payment: the fixed-rate sleeve (`rated`), compounding at its rate;
+//  - a debt with a monthly payment: paid down on its schedule (`debts`, see
+//    SimInput.debts), held outside the pools like the sleeve;
+//  - anything else stays in the pools (a debt without a rate reduces taxable).
+// The pools start from the accounts total, which nets every manual entry, so
+// they leave out what the sleeve holds (`sleeveTotal`, a debt there counting
+// negative) and add back what the paid-down debts owe (`debtOwed`): each dollar is
+// counted once. `payoffs` names each paid-down debt with its payoff month (null
+// when the payment never pays it off), for the milestone pins.
+export interface FcManualAssetIn { value: number; interest_rate: number | null }
+export interface FcLiabilityIn { name: string; balance: number; interest_rate: number | null; monthly_payment: number | null }
+export interface ForecastManual {
+  rated: { value: number; rate: number }[];
+  debts: SimDebt[];
+  sleeveTotal: number;
+  debtOwed: number;
+  payoffs: { name: string; months: number | null }[];
+}
+export function forecastManual(assets: FcManualAssetIn[], liabilities: FcLiabilityIn[]): ForecastManual {
+  const paying = (l: FcLiabilityIn) => l.monthly_payment != null && l.monthly_payment > 0 && l.balance > 0;
+  const rated = [
+    ...assets,
+    // A debt with an APR and no payment compounds at it, as a negative entry.
+    ...liabilities.filter(l => !paying(l)).map(l => ({ value: -l.balance, interest_rate: l.interest_rate })),
+  ].filter(m => m.interest_rate != null).map(m => ({ value: m.value, rate: (m.interest_rate as number) / 100 }));
+  const paid = liabilities.filter(paying);
+  const debts = paid.map(l => ({ balance: l.balance, aprPct: l.interest_rate ?? 0, payment: l.monthly_payment as number }));
+  return {
+    rated, debts,
+    sleeveTotal: rated.reduce((t, m) => t + m.value, 0),
+    debtOwed: debts.reduce((t, d) => t + d.balance, 0),
+    payoffs: paid.map(l => {
+      const p = payoff(l.balance, l.interest_rate, l.monthly_payment);
+      return { name: l.name, months: p.kind === 'paid' ? p.months : null };
+    }),
   };
 }
 
