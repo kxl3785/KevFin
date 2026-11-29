@@ -1166,6 +1166,9 @@ function RateField({ rate, onSave, text = GROWTH_RATE_TEXT }: { rate: number | n
           style={{ width: 64, padding: '4px 6px', fontSize: 12 }}
           aria-label={text.aria}
           autoFocus
+          // Select the old figure so typing replaces it (as EditableField does):
+          // appending to a $412 payment saved $41,260.
+          onFocus={e => e.target.select()}
           onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
         />
         <span style={{ fontSize: 12, color: 'var(--muted)' }}>{text.unit}</span>
@@ -1336,7 +1339,7 @@ function AddManualLiability({ onAdded }: { onAdded: () => void }) {
   return (
     <form onSubmit={submit} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
       <input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Car loan" aria-label="Debt name" style={{ flex: 2, minWidth: 140 }} />
-      <input value={balance} onChange={e => setBalance(e.target.value)} placeholder="Balance owed" aria-label="Balance owed" style={{ flex: 1, minWidth: 100 }} />
+      <input value={balance} onChange={e => setBalance(e.target.value)} placeholder="Balance owed" aria-label="Balance owed" style={{ flex: 1, minWidth: 120 }} />
       <input value={apr} onChange={e => setApr(e.target.value)} placeholder="APR %" aria-label="APR" title="Optional annual interest rate" style={{ flex: 1, minWidth: 70 }} />
       <input value={payment} onChange={e => setPayment(e.target.value)} placeholder="Payment /mo" aria-label="Monthly payment" title="Optional: what you pay each month" style={{ flex: 1, minWidth: 100 }} />
       <select value={type} onChange={e => setType(e.target.value as LiabilityType)} aria-label="Type of debt"

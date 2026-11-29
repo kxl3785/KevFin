@@ -2034,7 +2034,8 @@ export default function Forecast({ onNavigate, privacy, onTogglePrivacy }: {
             {firstHousing > 0.5 && firstBand && (
               <p className="fc-spend-split">
                 In {yearLabel(firstBand.age)} the forecast spends <strong>{money(firstSpending)}</strong>: {money(firstLiving)} living + {money(firstHousing)} housing
-                {Math.abs(firstOther) > 0.5 && <> {firstOther > 0 ? '+' : '−'} {money(Math.abs(firstOther))} from life events{firstOther < 0 ? ' that cut spending' : ' and college'}</>}
+                {/* The three figures are rounded apart, so a dollar or so either way is rounding, not a life event. */}
+                {Math.abs(firstOther) >= 2 && <> {firstOther > 0 ? '+' : '−'} {money(Math.abs(firstOther))} from life events{firstOther < 0 ? ' that cut spending' : ' and college'}</>}
                 <FitTip label="About living and housing spending" text="Housing is added on top of Annual spending: mortgage payments until payoff, plus property tax, insurance and HOA, each growing at its own rate (set under Rates). Living is everything else the forecast spends that year: your Annual spending plus any kids, college or life events. If your tracked spending already includes these housing costs, lower Annual spending." />
               </p>
             )}

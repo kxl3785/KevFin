@@ -662,8 +662,11 @@ a.link-btn:hover { text-decoration: underline; }
     grid-template-areas: "name name name name" ". rate value remove";
   }
   .db-asset-row.has-note { grid-template-areas: "name name name name" ". rate value remove" "note note note note"; }
-  .db-liab-row { grid-template-columns: minmax(0, 1fr) auto auto auto auto; column-gap: 10px; grid-template-areas: "name name name name name" ". rate pay value remove"; }
-  .db-liab-row.has-note { grid-template-areas: "name name name name name" ". rate pay value remove" "note note note note note"; }
+  /* A debt has one more figure than fits beside Remove at phone width, so Remove
+     moves up beside the name: still two lines, plus the note. */
+  .db-liab-row { grid-template-areas: "name name name remove" ". rate pay value"; }
+  .db-liab-row.has-note { grid-template-areas: "name name name remove" ". rate pay value" "note note note note"; }
+  .db-liab-row .db-asset-remove { align-self: start; }
   .db-asset-name { grid-area: name; }
   .db-asset-rate { grid-area: rate; }
   .db-asset-pay { grid-area: pay; }
