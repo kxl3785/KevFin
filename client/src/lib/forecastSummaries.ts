@@ -31,10 +31,17 @@ export function ssSummary(list: { enabled: boolean; annual: number; claimAge: nu
 }
 
 // Spending, split the way the forecast spends it in its first year: everyday
-// living plus housing (mortgage until payoff, property tax, insurance, HOA).
-export function spendingSummary(s: { living: number; housing: number }, money: Money, rule?: string): string {
+// living plus housing (mortgage until payoff, property tax, insurance, HOA). With
+// manual debts paid down, it names their payments (inside living, a fixed amount
+// a year) and when they end: `ends` is the last payoff ("Jan 2030"), or null when
+// a payment never pays its debt off.
+export interface DebtPaymentsNote { yearly: number; ends: string | null }
+export function spendingSummary(s: { living: number; housing: number; debts?: DebtPaymentsNote | null }, money: Money, rule?: string): string {
   const base = s.housing > 0.5 ? `${money(s.living)} living + ${money(s.housing)} housing` : `${money(s.living)} a year`;
-  return rule ? `${base} · ${rule}` : base;
+  const debts = s.debts && s.debts.yearly > 0.5
+    ? ` · incl. ${money(s.debts.yearly)} a year of debt payments ${s.debts.ends ? `until ${s.debts.ends}` : 'that never pay the debt off'}`
+    : '';
+  return rule ? `${base}${debts} · ${rule}` : base + debts;
 }
 
 // Savings: the invested total, which tax buckets hold it (names as written in a

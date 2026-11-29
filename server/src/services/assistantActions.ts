@@ -136,9 +136,35 @@ async function resolve(action: AssistantAction): Promise<Resolved> {
 
     case 'set_manual_asset_value':
     case 'set_manual_asset_category': {
-      const row = getDb().prepare('SELECT id, name, category, value FROM manual_assets WHERE id = ?')
-        .get(action.id) as { id: number; name: string; category: string; value: number } | undefined;
+      const row = getDb().prepare('SELECT id, name, category, value, kind FROM manual_assets WHERE id = ?')
+        .get(action.id) as { id: number; name: string; category: string; value: number; kind: string } | undefined;
       if (!row) throw new ActionError('That manual asset is not in your data.');
+      const isDebt = row.kind === 'liability';
+      if (action.type === 'set_manual_asset_value' && isDebt) {
+        // A debt's value is the balance owed, given and shown as a positive number
+        // (stored negative); setting it restarts the monthly pay-down from it.
+        const before = -row.value, after = Math.abs(action.value);
+        return {
+          preview: {
+            title: `Change the balance owed on “${row.name}”`,
+            before: fmtMoney(before),
+            after: fmtMoney(after),
+            detail: 'Changes your net worth from today; earlier history is not rewritten. A monthly payment, if set, pays it down from this balance.',
+            noop: Math.abs(before - after) < 0.005,
+          },
+          run: () => {
+            setManualAssetValue(row.id, after);
+            takeSnapshot();
+            return `Changed the balance owed on “${row.name}” from ${fmtMoney(before)} to ${fmtMoney(after)}.`;
+          },
+        };
+      }
+      if (action.type === 'set_manual_asset_value' && action.value < 0) {
+        throw new ActionError("An asset's value can't be negative. A debt goes under Manual liabilities on the Dashboard.");
+      }
+      if (action.type === 'set_manual_asset_category' && isDebt) {
+        throw new ActionError(`“${row.name}” is a debt, which has a type rather than a category. Change it on the Dashboard.`);
+      }
       if (action.type === 'set_manual_asset_value') {
         return {
           preview: {

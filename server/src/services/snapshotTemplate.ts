@@ -166,6 +166,22 @@ export function renderSnapshotHtml(payload: EncryptedPayload, info: ViewerInfo):
     return html;
   }
 
+  // Debts entered by hand: the balance owed (a positive figure, shown as a debt),
+  // with its APR and monthly payment when given.
+  var DEBT_LABEL={auto_loan:"Car loan",student_loan:"Student loan",personal_loan:"Personal loan",credit_card:"Credit card",medical:"Medical bill",tax:"Taxes owed",family:"Family or friend",other:"Other"};
+  function manualLiabilitiesCard(debts){
+    if(!debts||!debts.length) return "";
+    var html='<div class="card"><h2>Manual Liabilities</h2>';
+    debts.forEach(function(d){
+      var terms=[DEBT_LABEL[d.liability_type]||"Other"];
+      if(d.interest_rate!=null) terms.push(d.interest_rate+"% APR");
+      if(d.monthly_payment) terms.push(money(d.monthly_payment)+"/mo");
+      html+='<div class="row"><span>'+esc(d.name)+' <span class="tag">('+esc(terms.join(" · "))+')</span></span><span class="neg">'+money(d.balance)+' owed</span></div>';
+    });
+    html+='</div>';
+    return html;
+  }
+
   function allocationCard(al){
     if(!al||!al.byAssetClass||!al.byAssetClass.length) return "";
     var slices=al.byAssetClass.slice().sort(function(a,b){ return b.value-a.value; });
@@ -229,7 +245,7 @@ export function renderSnapshotHtml(payload: EncryptedPayload, info: ViewerInfo):
     html+='<div class="card"><h2>Net Worth History</h2>'+(chart(hist)||'<p class="muted">Not enough history to chart.</p>')+'</div>';
 
     html+='<div class="two"><div>'+accountsCard(bd)+'</div><div>'
-      +realEstateCard(bd.properties)+manualAssetsCard(bd.manualAssets)+'</div></div>';
+      +realEstateCard(bd.properties)+manualAssetsCard(bd.manualAssets)+manualLiabilitiesCard(bd.manualLiabilities)+'</div></div>';
 
     html+=allocationCard(data.allocation)+performanceCard(data.performance)+budgetCard(data.budget);
 

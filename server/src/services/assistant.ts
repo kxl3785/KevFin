@@ -12,6 +12,8 @@ import { getStoredReport } from './reportCache.js';
 import { reportHtmlToText } from '../util/reportText.js';
 import { writeSetupHelp, setupInstructions } from './setupHelp.js';
 import { propertyLabels, scrubText, scrubDeep, addressRedactor } from '../util/privacyScrub.js';
+import { LIABILITY_TYPE_LABELS, payoff, monthAfter } from '../shared/liability.js';
+import type { ManualLiability } from '../shared/apiTypes.js';
 
 // The stored quarterly report as text, when the user has the report open.
 export const REPORT_FILE = 'quarterly_report.txt';
@@ -183,6 +185,22 @@ const money = (n: number | null | undefined) =>
 
 interface Snapshot { date: string; accounts_total: number; real_estate_total: number; net_worth: number }
 
+// One debt for the model: the balance owed (positive), APR, payment and where the
+// schedule ends ("Car loan (car loan): owes $14,200 · 5.9% APR · $412 a month ·
+// paid off by 2031-03"). Exported for its test.
+export function liabilityLine(l: ManualLiability, todayIso: string): string {
+  const parts = [`owes ${money(l.balance)}`];
+  if (l.interest_rate != null) parts.push(`${l.interest_rate}% APR`);
+  if (l.monthly_payment) {
+    parts.push(`${money(l.monthly_payment)} a month`);
+    const p = payoff(l.balance, l.interest_rate, l.monthly_payment);
+    parts.push(p.kind === 'paid'
+      ? `paid off by ${monthAfter(todayIso, p.months)} (the balance pays itself down each month)`
+      : `the payment does not cover the interest, so the balance grows`);
+  } else parts.push('no monthly payment given');
+  return `  - ${l.name} (${LIABILITY_TYPE_LABELS[l.liability_type]?.toLowerCase() ?? 'other'}): ${parts.join(' · ')}`;
+}
+
 // A function that swaps every property's street address for its town, as a last
 // pass over anything about to be shown to the model. Never throws.
 function redactAddresses(): (text: string) => string {
@@ -225,7 +243,7 @@ export async function buildFinancialContext(): Promise<string> {
   } catch (e) { console.error('[assistant] net worth context failed:', e); }
 
   try {
-    const { accounts, manualAssets, properties } = getCurrentBreakdown();
+    const { accounts, manualAssets, manualLiabilities, properties } = getCurrentBreakdown();
     const visible = accounts.filter(a => !a.hidden);
     if (visible.length) {
       const lines = visible.map(a => `  - ${a.name} (${a.org_name}, ${a.category}): ${money(a.balance)}`);
@@ -234,6 +252,11 @@ export async function buildFinancialContext(): Promise<string> {
     if (manualAssets.length) {
       const lines = manualAssets.map(a => `  - ${a.name} (${a.category}): ${money(a.value)}`);
       parts.push(`## Manual assets\n${lines.join('\n')}`);
+    }
+    if (manualLiabilities.length) {
+      const today = new Date().toISOString().slice(0, 10);
+      const lines = manualLiabilities.map(l => liabilityLine(l, today));
+      parts.push(`## Manual liabilities (debts entered by hand, already subtracted in net worth)\n${lines.join('\n')}`);
     }
     if (properties.length) {
       // Town and state only: the model has no use for the street address.
@@ -338,9 +361,11 @@ export async function exportChatData(dir: string, clientForecast?: unknown, opts
     writeJson('accounts.json', {
       accounts: b.accounts,
       manualAssets: b.manualAssets,
+      manualLiabilities: b.manualLiabilities,
       // `place` stands in for the street address, which is not shared.
       properties: b.properties.map(({ address: _address, ...p }, i) => ({ ...p, place: places[i] })),
-    }, 'All accounts (including hidden), manual assets, and properties, with their ids, balances and categories. ' +
+    }, 'All accounts (including hidden), manual assets, manual liabilities (debts: `balance` is the amount owed, a positive ' +
+      'number, `interest_rate` its APR in percent, `monthly_payment` dollars a month), and properties, with their ids, balances and categories. ' +
       'A property is identified by its id and `place` (town and state); its street address is not included.');
   } catch (e) { console.error('[assistant] export accounts failed:', e); }
 
@@ -510,7 +535,10 @@ export function actionInstructions(categories: string[]): string {
     `\`id\` of a row in transactions.jsonl; amount is a positive number of dollars ` +
     `(money in or out stays as it is).\n` +
     `- set_manual_asset_value {"id","value"} and set_manual_asset_category ` +
-    `{"id","category"}: id is the numeric id of an entry under manualAssets in accounts.json.\n` +
+    `{"id","category"}: id is the numeric id of an entry under manualAssets in accounts.json. ` +
+    `set_manual_asset_value also sets the balance of a debt: id is then the id of an ` +
+    `entry under manualLiabilities, and value is the balance OWED as a positive number ` +
+    `(e.g. 9000 for $9,000 owed). An asset's value cannot be negative. A debt has no category.\n` +
     `- set_account_category {"id","category"} and set_account_hidden {"id","hidden"}: ` +
     `id is the id of an entry under accounts in accounts.json; hidden true leaves ` +
     `the account out of net worth.\n` +

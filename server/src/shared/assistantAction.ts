@@ -118,7 +118,7 @@ export const ACTION_LIMITS = {
   maxIdChars: 200,               // transaction / account ids
   maxReasonChars: 240,
   maxTxnAmount: 10_000_000,      // a single transaction, in dollars
-  maxAssetValue: 1_000_000_000,  // a manual asset (or liability, negative), in dollars
+  maxAssetValue: 1_000_000_000,  // a manual asset, or a liability's balance owed, in dollars
 } as const;
 
 export type ActionResult =

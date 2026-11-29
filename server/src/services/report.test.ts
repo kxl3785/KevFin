@@ -350,6 +350,16 @@ describe('renderReportHtml', () => {
     // If every account is idle, show them rather than an empty table.
     expect(renderReportHtml(model({ accounts: accounts.slice(2) }))).toContain('Idle A');
   });
+  it('lists manual liabilities as debts, with the balance owed, APR and payment', () => {
+    const html = renderReportHtml(model({ debts: [
+      { name: 'Car loan', type: 'Car loan', balance: 14200, apr: 5.9, payment: 412 },
+      { name: 'Loan from a sibling', type: 'Family or friend', balance: 2500, apr: null, payment: null },
+    ] }));
+    expect(html).toContain('<th>Debt</th>');
+    expect(html).toContain('<td class="r num">$14,200</td><td class="r num">5.9%</td><td class="r num">$412/mo</td>');
+    expect(html).toContain('<td class="r num">$2,500</td><td class="r num mut">—</td><td class="r num mut">—</td>');
+    expect(renderReportHtml(model())).not.toContain('<th>Debt</th>');
+  });
   it('shows cash flow as three figures and gives legends a share and an amount', () => {
     const html = renderReportHtml(model());
     expect(html).toContain('<p class="stat-k">Spending</p><p class="stat-v">$1,150</p><p class="stat-n">includes mortgage payments</p>');

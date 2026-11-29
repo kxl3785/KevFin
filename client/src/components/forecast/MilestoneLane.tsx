@@ -135,7 +135,12 @@ export default function MilestoneLane({ events, marks, ageToX, left, right, star
     ...(focus ? { onFocus: () => setHot({ from: 'key', entry, age }), onBlur: clearHot } : {}),
   });
 
-  const ageList = (e: KeyEntry<Item>) => e.ages.length > 1 ? `ages ${e.ages.slice(0, -1).join(', ')} and ${e.ages[e.ages.length - 1]}` : `age ${e.ages[0]}`;
+  // Two milestones folded into one entry can fall in the same year (two debts paid
+  // off at 42): the age is then said once, not "42 · 42".
+  const ageList = (e: KeyEntry<Item>) => {
+    const ages = [...new Set(e.ages)];
+    return ages.length > 1 ? `ages ${ages.slice(0, -1).join(', ')} and ${ages[ages.length - 1]}` : `age ${ages[0]}`;
+  };
 
   // One key entry: age(s) in bold, the emoji, the name. A single life event or a
   // plan milestone is one button (as before); a folded run of life events has a
@@ -147,7 +152,7 @@ export default function MilestoneLane({ events, marks, ageToX, left, right, star
     const name = <><span aria-hidden="true" className="fc-lane-emoji">{e.icon}</span> <span className={quiet ? 'fc-lane-auto' : undefined}>{e.name}</span></>;
     const ages = (wrapAge?: (it: Item, i: number) => React.ReactNode) => (
       <span className="fc-lane-ages">
-        {e.items.map((it, i) => (
+        {(wrapAge ? e.items : e.items.filter((it, i, all) => all.findIndex(x => x.age === it.age) === i)).map((it, i) => (
           <span key={it.id} className="fc-lane-agewrap">
             {i > 0 && <span aria-hidden="true" className="fc-lane-sep">·</span>}
             {wrapAge ? wrapAge(it, i) : <span className="fc-lane-age">{it.age}</span>}

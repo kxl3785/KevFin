@@ -192,6 +192,10 @@ function buildFaq(meta: AssumptionsMeta | null): Record<View, PageFaqContent> {
           a: 'The cost of kids you have today is already baked into your spending, so the model drops spending by the per-kid cost as each child reaches the independence age (the empty-nest effect) rather than adding it on top.',
         },
         {
+          q: 'How are debts like a car loan modeled?',
+          a: 'A manual liability with a monthly payment is paid down on its schedule, and its balance owed is subtracted from net worth each year. Its payments are counted inside your spending, as a loan payment already is in your tracked spending; they stay the same dollars instead of rising with inflation, and stop when the debt is paid off. A debt without a payment stays as it is: with an APR it grows at that rate.',
+        },
+        {
           q: 'How are account tax types determined?',
           a: (
             <>
