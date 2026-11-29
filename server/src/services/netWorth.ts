@@ -3,6 +3,7 @@ import { refreshAllAccounts } from './simplefin.js';
 import { refreshAllPlaid } from './plaid.js';
 import { refreshAllProperties } from './zillow.js';
 import { recomputeMortgageBalances } from './mortgage.js';
+import { applyLiabilityPaydown } from './liabilities.js';
 import { taxBucket, TAX_BUCKETS, type TaxBucket } from '../util/taxBucket.js';
 import { recordRealObservation } from './observations.js';
 import { ProviderRefreshError } from './refreshErrors.js';
@@ -17,6 +18,8 @@ export function takeSnapshot(): void {
 
   // Refresh amortized mortgage balances so equity reflects paydown to date.
   recomputeMortgageBalances();
+  // ...and pay manual debts with a monthly payment down on their schedule.
+  applyLiabilityPaydown();
 
   const { accounts_total } = db.prepare(`
     SELECT
