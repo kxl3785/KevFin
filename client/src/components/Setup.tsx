@@ -11,6 +11,7 @@ import { THEMES } from '../lib/theme.ts';
 import SecContactEmail, { SEC_PRIVACY_NOTE } from './SecContactEmail.tsx';
 import { prefetchClaudeAuth, setAssistantEnabled, useAssistantEnabled, useClaudeAuth } from './ClaudeLoginGate.tsx';
 import { assistantStatusLine } from '../lib/assistantStatus.ts';
+import { testsSummary, fmtElapsed } from '../lib/testsSummary.ts';
 import AssistantPrivacyNote from './AssistantPrivacy.tsx';
 import CsvExport from './csv/CsvExport.tsx';
 import CsvImportWizard from './csv/CsvImportWizard.tsx';
@@ -512,6 +513,7 @@ interface TestRunResult {
   numFailed: number;
   files: TestFile[];
   error?: string;
+  timedOut?: boolean;
 }
 
 // Run the server's unit test suite on demand and show pass/fail results. Vitest
@@ -525,8 +527,19 @@ function TestsRow() {
   const [result, setResult] = useState<TestRunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastPassedAt, setLastPassedAt] = usePersistentState<string>('mon.lastTestsAt', '');
+  // When the current run started, and a ticking "now" so the button can show
+  // how long it has been going (a slow disk can take minutes).
+  const [startedAt, setStartedAt] = useState(0);
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [running]);
 
   async function run() {
+    const t = Date.now();
+    setStartedAt(t); setNow(t);
     setRunning(true); setError(null); setResult(null);
     try {
       const res = await fetch('/api/tests/run', { method: 'POST' });
@@ -550,6 +563,8 @@ function TestsRow() {
   // Default to available until status loads, to avoid a flash of the "not
   // installed" note; the dev case is by far the common one.
   const available = status?.available ?? true;
+  const summary = result ? testsSummary(result) : null;
+  const tone = summary?.ok ? 'var(--green)' : 'var(--red)';
 
   return (
     <Row
@@ -561,9 +576,7 @@ function TestsRow() {
       expanded={open}
       disabled={!available && !open}
       right={running ? <Spinner />
-        : result ? <span style={{ fontWeight: 600, color: result.success ? 'var(--green)' : 'var(--red)' }}>
-            {result.success ? '✓' : '✕'} {result.numPassed}/{result.numTotal}
-          </span>
+        : summary ? <span style={{ fontWeight: 600, color: tone }}>{summary.badge}</span>
         : undefined}
     >
       {!available ? (
@@ -573,19 +586,28 @@ function TestsRow() {
       ) : (
         <>
           <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '0 0 10px' }}>
-            Covers mortgage amortization, tax bucketing and spending categorization.
+            Runs the app's own checks: the money math, budgeting, investment look-through,
+            imports and the assistant's privacy trimming, against known-correct values.
+            Every check uses its own temporary database, so the run never reads or changes your data.
           </p>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-            {result ? (
-              <span style={{ fontSize: 12.5, fontWeight: 600, color: result.success ? 'var(--green)' : 'var(--red)' }}>
-                {result.success ? '✓' : '✕'} {result.numPassed}/{result.numTotal} passed
-                {result.numFailed > 0 ? ` · ${result.numFailed} failed` : ''} · {(result.durationMs / 1000).toFixed(1)}s
-              </span>
+            {summary ? (
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: tone }}>{summary.line}</span>
             ) : <span />}
             <button className="btn-primary" onClick={run} disabled={running} style={{ whiteSpace: 'nowrap' }}>
-              {running ? 'Running…' : result || error ? '▶ Run again' : '▶ Run tests'}
+              {running ? `Running… ${fmtElapsed(now - startedAt)}` : result || error ? '▶ Run again' : '▶ Run tests'}
             </button>
           </div>
+          {running && (
+            <p style={{ fontSize: 12, color: 'var(--muted)', margin: '8px 0 0' }}>
+              Runs the full test suite; this can take a few minutes on a slow disk.
+            </p>
+          )}
+          {result?.error && (
+            <p style={{ fontSize: 12.5, color: 'var(--red)', margin: '8px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {result.error}
+            </p>
+          )}
           {result && result.files.length > 0 && (
             <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
               {result.files.map(f => {
