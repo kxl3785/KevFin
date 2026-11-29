@@ -42,6 +42,22 @@ export interface TestRunResult {
   error?: string;
 }
 
+/**
+ * The environment the test child runs in: the server's own, minus DB_PATH, so
+ * the run behaves exactly like `npm test`. On a NAS the server's DB_PATH points
+ * at the real database, and one shared DB_PATH for every test file is what made
+ * the lookup tests see each other's stored rows. Nothing needs it: each test
+ * that uses a database sets its own temporary one, and getDb() refuses the
+ * default path under Vitest (db/schema.ts), so no test can open real data.
+ * NODE_ENV is pinned to 'test' (what Vitest would pick) so a production
+ * server's NODE_ENV doesn't leak into the run.
+ */
+export function testChildEnv(parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...parent, CI: 'true', NODE_ENV: 'test' };
+  delete env.DB_PATH;
+  return env;
+}
+
 // Strip terminal color codes so failure messages render cleanly in the browser.
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
 
@@ -71,10 +87,7 @@ export async function runTests(): Promise<TestRunResult> {
         ['run', '--reporter=json', `--outputFile=${outFile}`],
         {
           cwd: SERVER_ROOT, timeout: 120_000, maxBuffer: 20 * 1024 * 1024,
-          // Point DB_PATH at an isolated temp database so a test that opens the
-          // default DB never touches the live one — important when this runs on
-          // the NAS against real data.
-          env: { ...process.env, CI: 'true', DB_PATH: path.join(tmpDir, 'test.db') },
+          env: testChildEnv(process.env),
         },
       );
     } catch {

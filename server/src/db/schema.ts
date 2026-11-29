@@ -9,11 +9,28 @@ import { runMigrations } from './migrations.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Exported so the backup/restore service can copy and swap the underlying file.
 export const DB_PATH = process.env.DB_PATH ?? path.join(__dirname, '../../../data/kevfin.db');
+// Whether DB_PATH above is the built-in default (the real database), decided
+// at the same moment DB_PATH was, so a test that sets the env var later still
+// counts as using the default it actually resolved to.
+const USING_DEFAULT_DB = process.env.DB_PATH === undefined;
 
 let db: Database.Database | undefined;
 
+// A test must never open the real database: under Vitest the default path is
+// refused outright, so a test that forgets its own temporary DB_PATH fails
+// loudly instead of reading (or writing) data/kevfin.db. Exported for its test.
+export function assertNotDefaultDbInTest(usingDefault = USING_DEFAULT_DB, env: NodeJS.ProcessEnv = process.env): void {
+  if (usingDefault && env.VITEST) {
+    throw new Error(
+      'Refusing to open the default database from a test: set DB_PATH to a temporary database '
+      + '(a temp file or ":memory:") before importing db/schema.',
+    );
+  }
+}
+
 export function getDb(): Database.Database {
   if (!db) {
+    assertNotDefaultDbInTest();
     db = new Database(DB_PATH);
     // DELETE (rollback) journaling keeps the DB as a single self-contained file
     // (no persistent -wal/-shm), which is safe for cloud-synced folders.
